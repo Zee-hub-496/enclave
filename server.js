@@ -7,6 +7,7 @@ import { dirname, extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
+import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 
@@ -42,7 +43,7 @@ const checkSealed = (v) => {
   return { cid: v.cid, box: v.box, keys: JSON.stringify(v.keys) };
 };
 
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, backupPath, backupDays = 3 }) {
   const db = openDb(dbPath);
   mkdirSync(filesPath, { recursive: true });
 
@@ -93,6 +94,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM sessions WHERE expires < ?').run(now);
     q('DELETE FROM invites WHERE expires < ?').run(now);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
+    // WAL file mein delete kiya hua data para rehta hai: use khali karein.
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   };
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
   const limit = (key, max, windowMs = 15 * 60_000) => {
@@ -102,7 +105,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
-  const sweeper = setInterval(sweep, 10 * 60_000);
+
+  // ---------- roz ka backup ----------
+  let backup = null;
+  let retryAt = 0;
+  const backupIfDue = async () => {
+    const now = Date.now();
+    if (!backupPath || !backupDays || backup || now < retryAt) return;
+    try {
+      if (now - lastBackup(backupPath) < DAY) return;
+      backup = startBackup({ dbPath, filesPath, dir: backupPath, keep: backupDays });
+      await backup.done;
+      log('Backup done.');
+    } catch (e) {
+      retryAt = Date.now() + 60 * 60_000;
+      if (!closing) log(`BACKUP FAILED: ${e.message}. Trying again in an hour.`);
+    } finally { backup = null; }
+  };
+  let closing = false;
+  backupIfDue();
+  const sweeper = setInterval(() => { sweep(); backupIfDue(); }, 10 * 60_000);
   sweeper.unref();
 
   // ---------- live connections ----------
@@ -775,14 +797,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   heartbeat.unref();
 
   const close = () => new Promise((resolve) => {
+    closing = true;
+    const stopped = backup?.stop();
     clearInterval(sweeper);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();
-    server.close(() => setTimeout(() => { db.close(); resolve(); }, 50));
+    server.close(() => setTimeout(async () => { await stopped; db.close(); resolve(); }, 50));
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, sweep, firstInvite, close };
+  return { server, db, sockets, sweep, backupIfDue, firstInvite, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -796,6 +820,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     maxUserMb: Number(process.env.MAX_USER_MB) || 500,
     maxUsers: Number(process.env.MAX_USERS) || 2000,
     ttlDays,
+    backupPath: process.env.BACKUP_PATH,
+    backupDays: Number(process.env.BACKUP_DAYS ?? 3), // 0 = band
     trustProxy: process.env.TRUST_PROXY === '1',
   });
   app.server.listen(port, () => {

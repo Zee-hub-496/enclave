@@ -4,7 +4,7 @@ Private messaging on your own server, open to anyone you want to let in. Message
 
 **Included:** contacts by username or invite link, contact requests, block and report, direct and group chats, photos, videos, files (up to 25 MB), voice notes, replies, emoji reactions, edit, forward, delete for everyone, typing indicators, sent / delivered / seen ticks, online and last seen, profile photos, mute, automatic message deletion, account deletion, an admin page, an Android app, and an installable web app for iPhone, iPad, Windows, Mac and Linux with notifications.
 
-**Not included:** voice and video calls, status posts, searching inside messages, finding people by phone number, password reset.
+**Not included:** voice and video calls, status posts, finding people by phone number, password reset.
 
 ## Install or update on a home server
 
@@ -18,7 +18,7 @@ sudo bash update.sh
 sudo tailscale funnel --bg 3000
 ```
 
-The script backs up existing data, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
+The script copies existing data to `enclave-backups` next to this folder, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
 
 On a first install, get the invite code for the admin account with:
 
@@ -27,6 +27,29 @@ sudo docker logs baithak
 ```
 
 The Docker container and volume are still called `baithak`, the app's first name, so that existing data stays attached.
+
+## Backups
+
+The server makes a full backup when it first starts and then every day, and keeps the newest three. They are in `enclave-backups`, next to this folder. Photos and files that have not changed are not stored twice. `update.sh` also keeps a copy from before each of the last three updates.
+
+See the backups:
+
+```bash
+sudo bash restore.sh
+```
+
+Bring one back (how things were just before is saved first):
+
+```bash
+sudo bash restore.sh 2026-01-31_0310
+```
+
+- **The backups are on the same disk as the app.** If that disk fails, both are gone. Copy the folder to another computer now and then.
+- A message that was deleted stays in the backups, still encrypted, for up to three more days, and longer in the copies made by `update.sh`. To keep fewer days: `sudo BACKUP_DAYS=1 bash update.sh`. `0` turns daily backups off.
+- A backup is skipped if it would leave less than 300 MB free. The reason is in `sudo docker logs baithak`.
+- Keep the folder private. It holds everything the server can see.
+
+With Docker Compose the daily backups are in the `backups` volume, and `restore.sh` does not apply.
 
 ## Install on a VPS with a domain
 
@@ -59,7 +82,7 @@ Open http://localhost:3000 and use the invite code shown in the terminal. The fi
 
 ## Who sees whom
 
-- Anyone can create an account. To allow invited people only, open **My profile > Admin** and turn off "Anyone can create an account".
+- Anyone can create an account. To allow invited people only, open **Settings > Admin** and turn off "Anyone can create an account".
 - Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
 - Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
@@ -67,7 +90,7 @@ Open http://localhost:3000 and use the invite code shown in the terminal. The fi
 
 ## iPhone, iPad and computers
 
-- **iPhone and iPad (iOS 16.4 or later):** open the link in Safari, tap Share, then Add to Home Screen. Open Enclave from there, log in, and turn on notifications in My profile.
+- **iPhone and iPad (iOS 16.4 or later):** open the link in Safari, tap Share, then Add to Home Screen. Open Enclave from there, log in, and turn on notifications in Settings.
 - **Windows, Mac, Linux:** open the link in Chrome or Edge and choose Install, or simply use it in the browser.
 
 Notifications here pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when. The Android app does not use this.
@@ -108,7 +131,7 @@ Known limits:
 - Anyone holding an unlocked phone or a logged-in browser can read the chats there.
 - **In a browser**, the app's code comes from the server (not so in the Android app). Someone who takes over the server could change that code to capture **future** messages.
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
-- Database backups may contain (encrypted) messages that were deleted later.
+- Backups keep (encrypted) messages for some days after they were deleted. See Backups.
 - This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
 
 ## Settings
@@ -119,6 +142,8 @@ Known limits:
 | `MESSAGE_DAYS` | Days before messages and files are deleted. `0` = never | 7 |
 | `DB_PATH` | Database file | `data/baithak.db` |
 | `FILES_PATH` | Folder for encrypted photos and files | `files/` next to the database |
+| `BACKUP_PATH` | Folder for daily backups. Not set = no backups. `update.sh` sets it | not set |
+| `BACKUP_DAYS` | How many daily backups to keep. `0` = none | 3 |
 | `MAX_STORAGE_MB` | Total space for files | 5000 |
 | `MAX_USER_MB` | Space for each person's files | 500 |
 | `MAX_USERS` | Most accounts allowed | 2000 |

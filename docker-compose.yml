@@ -5,8 +5,11 @@ services:
     environment:
       TRUST_PROXY: "1"
       MESSAGE_DAYS: ${MESSAGE_DAYS:-7}
+      BACKUP_PATH: /backup
+      BACKUP_DAYS: ${BACKUP_DAYS:-3}
     volumes:
       - chat:/data
+      - backups:/backup
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
@@ -16,4 +19,5 @@ services:
       - certs:/data
 volumes:
   chat:
+  backups:
   certs:

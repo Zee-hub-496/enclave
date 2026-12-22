@@ -1,12 +1,13 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { createApp } from '../server.js';
+import { lastBackup, listBackups, makeBackup } from '../backup.js';
 import { openDb } from '../db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from '../push.js';
 
@@ -400,4 +401,83 @@ test('salt se pata nahi chalta ke member kaun hai, aur password guessing rukti h
   let last;
   for (let i = 0; i < 11; i++) last = await c.call('login', { username: 'sara', authKey: b(32) });
   assert.equal(last.error, 'too_many');
+});
+
+const DAY = 86_400_000;
+const setup = (name) => {
+  const root = join(dir, name);
+  const o = { dbPath: join(root, 'data', 'baithak.db'), filesPath: join(root, 'data', 'files'), dir: join(root, 'backups'), keep: 2 };
+  mkdirSync(o.filesPath, { recursive: true });
+  return o;
+};
+
+test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti', () => {
+  const o = setup('bk');
+  const db = openDb(o.dbPath);
+  assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
+  assert.equal(db.prepare('PRAGMA synchronous').get().synchronous, 2);
+  const addFile = (id, text) => {
+    writeFileSync(join(o.filesPath, id), text);
+    db.prepare('INSERT INTO files VALUES (?, ?, ?, ?, ?)').run(id, 'c', 'ali', text.length, 1);
+  };
+  addFile('one', 'pehli');
+  writeFileSync(join(o.filesPath, 'stray'), 'database mein nahi');
+  mkdirSync(join(o.dir, '2020-01-01_000000_before-update'), { recursive: true });
+  const t0 = Date.now() - 5 * DAY;
+  const first = makeBackup({ ...o, now: t0 });
+  assert.ok(Math.abs(lastBackup(o.dir) - t0) < 60_000);
+  addFile('two', 'doosri');
+  const second = makeBackup({ ...o, now: t0 + DAY });
+  assert.deepEqual(readdirSync(join(o.dir, second, 'files')).sort(), ['one', 'two']);
+  assert.equal(statSync(join(o.dir, first, 'files', 'one')).ino, statSync(join(o.dir, second, 'files', 'one')).ino);
+  assert.notEqual(statSync(join(o.dir, second, 'files', 'two')).ino, statSync(join(o.filesPath, 'two')).ino);
+
+  db.prepare("DELETE FROM files WHERE id = 'one'").run();
+  rmSync(join(o.filesPath, 'one'));
+  const third = makeBackup({ ...o, now: t0 + 2 * DAY });
+  assert.deepEqual(listBackups(o.dir), [second, third]);
+  assert.deepEqual(readdirSync(join(o.dir, third, 'files')), ['two']);
+  assert.equal(readFileSync(join(o.dir, second, 'files', 'one'), 'utf8'), 'pehli');
+  assert.ok(existsSync(join(o.dir, '2020-01-01_000000_before-update'))); // hamara folder nahi, haath nahi lagaya
+
+  // Jagah kam ho to purane backup waise hi rehte hain aur adhoora kuch nahi bachta.
+  assert.throws(() => makeBackup({ ...o, reserve: 1e18 }), /free disk space/);
+  assert.deepEqual(listBackups(o.dir), [second, third]);
+  assert.equal(existsSync(join(o.dir, '.unfinished')), false);
+  db.close();
+});
+
+test('server khud backup banata hai, aur us se wapas chal parta hai', async () => {
+  const o = setup('bk2');
+  const logs = [];
+  const a = createApp({ ...o, backupPath: o.dir, log: (l) => logs.push(l) });
+  for (let i = 0; i < 100 && !logs.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(logs, ['Backup done.']);
+  await a.backupIfDue();
+  const [name] = listBackups(o.dir);
+  assert.equal(listBackups(o.dir).length, 1); // aaj ka ban chuka
+
+  // Delete kiya hua data WAL file mein bhi nahi rehta.
+  a.db.exec("INSERT INTO meta VALUES ('x', 'NISHANI-NISHANI'); DELETE FROM meta WHERE key = 'x'");
+  a.sweep();
+  assert.equal(statSync(`${o.dbPath}-wal`).size, 0);
+  assert.equal(readFileSync(o.dbPath).includes('NISHANI'), false);
+  await a.close();
+  assert.equal(existsSync(`${o.dbPath}-wal`), false);
+
+  const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 3);
+  await b2.close();
+});
+
+test('backup na ban sake to server chalta rehta hai aur batata hai', async () => {
+  const o = setup('bk3');
+  writeFileSync(o.dir, 'folder ki jagah file');
+  const logs = [];
+  const a = createApp({ ...o, backupPath: o.dir, log: (l) => logs.push(l) });
+  for (let i = 0; i < 100 && !logs.length; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.match(logs[0], /^BACKUP FAILED/);
+  await a.backupIfDue();
+  assert.equal(logs.length, 1); // foran dobara koshish nahi
+  await a.close();
 });
