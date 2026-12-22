@@ -1,52 +1,56 @@
 <!doctype html>
-<html lang="ur-Latn">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#13242a">
-  <meta name="apple-mobile-web-app-title" content="Baithak">
-  <title>Baithak</title>
+  <meta name="apple-mobile-web-app-title" content="Enclave">
+  <title>Enclave</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/libsodium.js" defer></script>
   <script src="/vendor/sodium.js" defer></script>
+  <link rel="modulepreload" href="/crypto.js">
+  <link rel="modulepreload" href="/net.js">
+  <link rel="modulepreload" href="/media.js">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
+  <p id="boot" class="boot" role="status">Loading Enclave…</p>
   <main id="auth" class="auth" hidden>
     <div class="auth-card">
       <img src="/icon.svg" alt="" width="56" height="56">
-      <h1>Baithak</h1>
-      <p class="lede">Doston ki private chat. Messages sirf aap aur aap ke dost parh sakte hain.</p>
+      <h1>Enclave</h1>
+      <p class="lede">Private messaging for your circle. Only you and the people you talk to can read your messages.</p>
       <p id="wait" class="hint" role="status" hidden></p>
 
       <form id="login" novalidate>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
         <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
         <p class="error" role="alert"></p>
-        <button class="primary">Login karein</button>
-        <button type="button" class="link" data-show="signup">Invite code hai? Naya account banayein</button>
+        <button class="primary">Log in</button>
+        <button type="button" class="link" data-show="signup">Have an invite? Create an account</button>
       </form>
 
       <form id="signup" novalidate hidden>
-        <label>Invite link ya code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
-        <label>Aap ka naam <input name="name" autocomplete="name" maxlength="40" required></label>
+        <label>Invite link or code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+        <label>Your name <input name="name" autocomplete="name" maxlength="40" required></label>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="uhint" required></label>
-        <p class="hint" id="uhint">3 se 20 characters: a-z, 0-9 aur _</p>
+        <p class="hint" id="uhint">3 to 20 characters: a-z, 0-9 and _</p>
         <label>Password <input name="password" type="password" autocomplete="new-password" aria-describedby="phint" required></label>
-        <p class="hint" id="phint">Kam se kam 10 characters. Isay sambhal kar rakhein: password bhool gaye to messages wapas nahi khul sakte.</p>
+        <p class="hint" id="phint">At least 10 characters. Keep it safe: if you forget it, your messages cannot be recovered.</p>
         <p class="error" role="alert"></p>
-        <button class="primary">Account banayein</button>
-        <button type="button" class="link" data-show="login">Pehle se account hai? Login karein</button>
+        <button class="primary">Create account</button>
+        <button type="button" class="link" data-show="login">Already have an account? Log in</button>
       </form>
 
       <div id="apk" class="apk" hidden>
-        <a href="/baithak.apk" download>Android app download karein</a>
-        <p class="hint">Is mein notifications bhi aati hain. Install karne ke baad app mein yehi invite link paste karein.</p>
+        <a href="/enclave.apk" download>Download the Android app</a>
+        <p class="hint">Includes notifications. After installing, paste this same invite link into the app.</p>
       </div>
     </div>
   </main>
@@ -54,13 +58,13 @@
   <div id="app" class="app" hidden>
     <aside class="side">
       <header class="bar">
-        <button id="me" class="me" aria-label="Meri profile aur settings"></button>
-        <strong class="brand">Baithak</strong>
-        <button id="new-group" class="icon" aria-label="Naya group"><svg><use href="#i-group"/></svg></button>
-        <button id="invite" class="icon" aria-label="Dost bulayein" hidden><svg><use href="#i-add"/></svg></button>
+        <button id="me" class="me" aria-label="My profile and settings"></button>
+        <strong class="brand">Enclave</strong>
+        <button id="new-group" class="icon" aria-label="New group"><svg><use href="#i-group"/></svg></button>
+        <button id="invite" class="icon" aria-label="Invite someone" hidden><svg><use href="#i-add"/></svg></button>
       </header>
-      <p id="offline" class="offline" role="status" hidden>Connection toot gaya. Dobara jor rahe hain…</p>
-      <div class="search"><input id="search" type="search" placeholder="Chat dhoondein" aria-label="Chat dhoondein" autocomplete="off"></div>
+      <p id="offline" class="offline" role="status" hidden>Connection lost. Reconnecting…</p>
+      <div class="search"><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></div>
       <nav id="chats" class="chats" aria-label="Chats"></nav>
     </aside>
 
@@ -68,18 +72,18 @@
       <div id="nochat" class="nochat"><p id="nochat-text"></p></div>
       <div id="open" class="open" hidden>
         <header class="bar">
-          <button id="back" class="icon" aria-label="Wapas list par"><svg><use href="#i-back"/></svg></button>
+          <button id="back" class="icon" aria-label="Back to chats"><svg><use href="#i-back"/></svg></button>
           <button id="chat-info" class="chat-head"></button>
         </header>
         <div id="warning" class="warning" role="alert" hidden>
-          <p><strong id="warning-who"></strong> Kisi aur zariye (call ya mulaqat) se poochein ke kya unhon ne account dobara banaya hai.</p>
-          <button id="accept-key" class="quiet">Pooch liya, nayi key manzoor hai</button>
+          <p><strong id="warning-who"></strong> Check with them by phone or in person that they created a new account.</p>
+          <button id="accept-key" class="quiet">I checked, accept the new key</button>
         </div>
         <div id="scroll" class="scroll" tabindex="0" aria-label="Messages">
-          <button id="older" class="quiet older" hidden>Purane messages</button>
+          <button id="older" class="quiet older" hidden>Older messages</button>
           <ol id="messages" class="messages"></ol>
         </div>
-        <button id="to-end" class="to-end" aria-label="Aakhri message par jayein" hidden><svg><use href="#i-down"/></svg></button>
+        <button id="to-end" class="to-end" aria-label="Go to latest message" hidden><svg><use href="#i-down"/></svg></button>
 
         <div id="context" class="context" hidden>
           <div><strong id="context-title"></strong><span id="context-text" dir="auto"></span></div>
@@ -88,70 +92,70 @@
         <div id="emoji" class="emoji" hidden></div>
         <form id="composer" class="composer">
           <button type="button" id="emoji-open" class="icon" aria-label="Emoji" aria-expanded="false"><svg><use href="#i-smile"/></svg></button>
-          <button type="button" id="attach" class="icon" aria-label="Photo ya file lagayein"><svg><use href="#i-clip"/></svg></button>
-          <textarea id="text" rows="1" maxlength="8000" dir="auto" placeholder="Message likhein" aria-label="Message"></textarea>
-          <button id="send" class="primary send" aria-label="Bhejein"><svg><use href="#i-send"/></svg></button>
-          <button type="button" id="mic" class="primary send" aria-label="Voice note record karein"><svg><use href="#i-mic"/></svg></button>
+          <button type="button" id="attach" class="icon" aria-label="Attach a photo or file"><svg><use href="#i-clip"/></svg></button>
+          <textarea id="text" rows="1" maxlength="8000" dir="auto" placeholder="Type a message" aria-label="Message"></textarea>
+          <button id="send" class="primary send" aria-label="Send"><svg><use href="#i-send"/></svg></button>
+          <button type="button" id="mic" class="primary send" aria-label="Record a voice note"><svg><use href="#i-mic"/></svg></button>
         </form>
         <div id="recording" class="composer recording" hidden>
-          <button id="rec-cancel" class="icon danger" aria-label="Recording cancel karein"><svg><use href="#i-bin"/></svg></button>
+          <button id="rec-cancel" class="icon danger" aria-label="Discard recording"><svg><use href="#i-bin"/></svg></button>
           <span class="rec-dot" aria-hidden="true"></span><span id="rec-time" class="rec-time" role="timer">0:00</span>
-          <button id="rec-send" class="primary send" aria-label="Voice note bhejein"><svg><use href="#i-send"/></svg></button>
+          <button id="rec-send" class="primary send" aria-label="Send voice note"><svg><use href="#i-send"/></svg></button>
         </div>
       </div>
     </section>
   </div>
 
-  <dialog id="sheet" class="sheet" aria-label="Message ke options"></dialog>
+  <dialog id="sheet" class="sheet" aria-label="Message options"></dialog>
   <dialog id="info" aria-labelledby="info-title"></dialog>
   <dialog id="viewer" class="viewer" aria-label="Photo"></dialog>
 
   <dialog id="preview" aria-labelledby="preview-title">
     <h2 id="preview-title"></h2>
     <div id="preview-body" class="preview-body"></div>
-    <input id="caption" maxlength="2000" dir="auto" placeholder="Sath kuch likhein" aria-label="Caption">
-    <div class="row"><button id="preview-send" class="primary">Bhejein</button><button class="quiet" data-close>Cancel</button></div>
+    <input id="caption" maxlength="2000" dir="auto" placeholder="Add a caption" aria-label="Caption">
+    <div class="row"><button id="preview-send" class="primary">Send</button><button class="quiet" data-close>Cancel</button></div>
   </dialog>
 
   <dialog id="group" aria-labelledby="group-title">
     <form id="group-form" novalidate>
       <h2 id="group-title"></h2>
-      <div class="photo-row"><button type="button" id="group-photo" class="photo-pick" aria-label="Group ki photo chunein"></button>
-        <label>Group ka naam <input name="name" maxlength="40" autocomplete="off"></label></div>
-      <fieldset><legend>Dost chunein</legend><div id="group-people" class="people"></div></fieldset>
+      <div class="photo-row"><button type="button" id="group-photo" class="photo-pick" aria-label="Choose a group photo"></button>
+        <label>Group name <input name="name" maxlength="40" autocomplete="off"></label></div>
+      <fieldset><legend>Members</legend><div id="group-people" class="people"></div></fieldset>
       <p class="error" role="alert"></p>
-      <div class="row"><button class="primary">Save karein</button><button type="button" class="quiet" data-close>Cancel</button></div>
+      <div class="row"><button class="primary">Save</button><button type="button" class="quiet" data-close>Cancel</button></div>
     </form>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="profile-form" novalidate>
-      <h2 id="settings-title">Meri profile</h2>
-      <div class="photo-row"><button type="button" id="my-photo" class="photo-pick" aria-label="Apni photo chunein"></button>
-        <div class="grow"><label>Naam <input name="name" maxlength="40" autocomplete="off"></label><p id="my-username" class="hint"></p></div></div>
-      <label>Status <input name="about" maxlength="120" dir="auto" placeholder="Jaise: Chai par zinda" autocomplete="off"></label>
+      <h2 id="settings-title">My profile</h2>
+      <div class="photo-row"><button type="button" id="my-photo" class="photo-pick" aria-label="Choose your photo"></button>
+        <div class="grow"><label>Name <input name="name" maxlength="40" autocomplete="off"></label><p id="my-username" class="hint"></p></div></div>
+      <label>Status <input name="about" maxlength="120" dir="auto" placeholder="For example: At work" autocomplete="off"></label>
       <p class="error" role="alert"></p>
-      <div class="row"><button class="primary">Save karein</button><button type="button" class="quiet" data-close>Band karein</button></div>
+      <div class="row"><button class="primary">Save</button><button type="button" class="quiet" data-close>Close</button></div>
     </form>
     <div class="settings-more">
-      <button id="web-notify" class="quiet" hidden>Is browser mein notifications on karein</button>
+      <button id="web-notify" class="quiet" hidden>Turn on notifications in this browser</button>
       <p id="ttl" class="hint"></p>
-      <button id="logout" class="quiet danger">Logout</button>
+      <button id="logout" class="quiet danger">Log out</button>
     </div>
   </dialog>
 
   <dialog id="invite-dialog" aria-labelledby="invite-title">
-    <h2 id="invite-title">Dost ko bulayein</h2>
-    <p>Yeh link sirf ek dost ke liye hai. Ek dafa istemal hone ke baad, ya <span id="invite-days"></span> din mein, khatam ho jata hai.</p>
+    <h2 id="invite-title">Invite someone</h2>
+    <p>This link is for one person. It expires after one use, or in <span id="invite-days"></span> days.</p>
     <input id="invite-link" readonly aria-label="Invite link">
-    <div class="row"><button id="copy" class="primary">Link copy karein</button><button class="quiet" data-close>Band karein</button></div>
+    <div class="row"><button id="copy" class="primary">Copy link</button><button class="quiet" data-close>Close</button></div>
   </dialog>
 
   <input id="pick-media" type="file" accept="image/*,video/*" multiple hidden>
   <input id="pick-camera" type="file" accept="image/*" capture="environment" hidden>
   <input id="pick-file" type="file" multiple hidden>
   <input id="pick-avatar" type="file" accept="image/*" hidden>
-  <noscript>Is app ke liye JavaScript zaroori hai.</noscript>
+  <noscript>This app needs JavaScript.</noscript>
 
   <svg hidden>
     <defs>

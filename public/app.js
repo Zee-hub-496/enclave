@@ -40,7 +40,7 @@ const muted = store('muted');
 
 const directId = (a, b) => [a, b].sort().join(':');
 const peerOf = (chat) => chat.id.split(':').find((u) => u !== me.username);
-const personName = (username) => (username === me.username ? 'Aap' : people.get(username)?.name ?? username);
+const personName = (username) => (username === me.username ? 'You' : people.get(username)?.name ?? username);
 const titleOf = (chat) => (chat.kind === 'group' ? chat.title : personName(peerOf(chat)));
 const photoOf = (chat) => (chat.kind === 'group' ? chat.photo : people.get(peerOf(chat))?.photo);
 const isMuted = (id) => !!muted.all()[id];
@@ -203,7 +203,7 @@ async function resync() {
 
 async function start() {
   await refresh();
-  $('auth').hidden = true;
+  $('boot').hidden = $('auth').hidden = true;
   $('app').hidden = false;
   render();
   if (chats.has(wanted)) openChat(wanted);
@@ -308,7 +308,7 @@ function addMessage(chat, raw) {
 function notifyBrowser(chat) {
   if (native || !document.hidden || isMuted(chat.id) || window.Notification?.permission !== 'granted') return;
   try {
-    const n = new Notification(titleOf(chat), { body: 'Naya message', tag: chat.id, icon: '/icon-192.png' });
+    const n = new Notification(titleOf(chat), { body: 'New message', tag: chat.id, icon: '/icon-192.png' });
     n.onclick = () => { window.focus(); openChat(chat.id); n.close(); };
   } catch { /* phone browsers yeh tareeqa nahi mante */ }
 }
@@ -346,7 +346,7 @@ async function flush(lane) {
         if (e.code === 'signed_out') return signOut();
         if (e.code === 'offline') { setTimeout(() => flush(lane), 3000); return; }
         if (!e.code) console.error(e);
-        item.failed = e.code === 'server' ? 'Nahi gaya' : errorText(e);
+        item.failed = e.code === 'server' ? 'Not sent.' : errorText(e);
       }
       if (list[0] === item) list.shift();
       if (me) render();
@@ -419,7 +419,7 @@ async function react(item, emoji) {
 }
 
 async function removeMessage(item) {
-  if (!confirm('Yeh message sab ke liye delete karein?')) return;
+  if (!confirm('Delete this message for everyone?')) return;
   if (!item.id) { chats.get(item.chat).items.delete(item.cid); return render(); }
   try { await api('delete', { id: item.id }); } catch (e) { if (e.code !== 'no_message') alert(errorText(e)); }
 }
@@ -438,13 +438,13 @@ function offerFiles(files) {
   files = [...files];
   if (!files.length || !chat || blockedBy(chat)) return;
   const small = files.filter((f) => f.type.startsWith('image/') || f.size <= settings.maxFile);
-  if (small.length < files.length) alert(`${Math.floor(settings.maxFile / 1048576)} MB se bari file nahi ja sakti.`);
+  if (small.length < files.length) alert(`Files can be up to ${Math.floor(settings.maxFile / 1048576)} MB.`);
   if (!small.length) return;
   picked = small;
   const first = picked[0];
   const kind = first.type.split('/')[0];
   const url = URL.createObjectURL(first);
-  $('preview-title').textContent = picked.length > 1 ? `${picked.length} files bhejein` : `${titleOf(chat)} ko bhejein`;
+  $('preview-title').textContent = picked.length > 1 ? `Send ${picked.length} files` : `Send to ${titleOf(chat)}`;
   $('preview-body').replaceChildren(
     kind === 'image' ? h('img', { src: url, alt: '' })
       : kind === 'video' ? h('video', { src: url, controls: true })
@@ -488,7 +488,7 @@ async function saveFile(file) {
       native.saveChunk(btoa(text));
     }
     native.saveEnd();
-  } catch (e) { alert(e.code === 'no_file' ? 'Yeh file server se delete ho chuki hai.' : errorText(e)); }
+  } catch (e) { alert(e.code === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
 }
 
 async function forward(item, chat) {
@@ -516,7 +516,7 @@ async function record() {
     recording.chat = chat.id;
   } catch {
     recording = null;
-    return alert('Mic ki ijazat nahi mili. Phone ya browser ki settings mein mic on karein.');
+    return alert('Microphone access is blocked. Allow it in your phone or browser settings.');
   }
   $('rec-time').textContent = '0:00';
   render();
@@ -571,12 +571,12 @@ const sizeText = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB`
 function dayName(ts) {
   const midnight = (d) => new Date(d).setHours(0, 0, 0, 0);
   const days = Math.round((midnight(Date.now()) - midnight(ts)) / 86_400_000);
-  if (days <= 0) return 'Aaj';
-  if (days === 1) return 'Kal';
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
   return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 function previewOf(c) {
-  if (!c) return 'Yeh message khul nahi saka';
+  if (!c) return 'This message could not be opened';
   const label = { image: '📷 Photo', video: '🎬 Video', voice: `🎤 Voice note ${minutes(c.file?.seconds ?? 0)}`, file: `📄 ${c.file?.name}` }[c.kind];
   return label ? (c.text ? `${label}: ${c.text}` : label) : c.text;
 }
@@ -586,7 +586,7 @@ function statusOf(chat, item) {
   if (others.length && others.every((m) => m.read >= item.id)) return 'read';
   return others.length && others.every((m) => m.delivered >= item.id) ? 'two' : 'one';
 }
-const STATUS = { clock: 'Bhej rahe hain', one: 'Bhej diya', two: 'Pohanch gaya', read: 'Dekh liya' };
+const STATUS = { clock: 'Sending', one: 'Sent', two: 'Delivered', read: 'Seen' };
 function tick(status) {
   const svg = icon(status === 'read' ? 'two' : status, status === 'read' ? 'read' : '');
   svg.removeAttribute('aria-hidden');
@@ -606,7 +606,9 @@ function stateText(chat) {
   if (chat.kind === 'group') return [...chat.members.keys()].map(personName).join(', ');
   const p = people.get(peerOf(chat));
   if (p.online) return 'Online';
-  return p.lastSeen ? `Aakhri dafa ${dayName(p.lastSeen)} ${clock(p.lastSeen)}` : `@${p.username}`;
+  if (!p.lastSeen) return `@${p.username}`;
+  const day = dayName(p.lastSeen);
+  return `Last seen ${/^\d/.test(day) ? `on ${day}` : day.toLowerCase()} at ${clock(p.lastSeen)}`;
 }
 // Jis dost ki key badal jaye us se baat tab tak band jab tak user tasdeeq na kare.
 const blockedBy = (chat) => (chat.kind === 'direct' && people.get(peerOf(chat))?.keyChanged ? peerOf(chat) : null);
@@ -627,7 +629,7 @@ function render(toBottom = false) {
   renderList();
   renderChat(toBottom);
   const unread = [...chats.values()].reduce((n, c) => n + (isMuted(c.id) ? 0 : c.unread), 0);
-  document.title = unread ? `(${unread}) Baithak` : 'Baithak';
+  document.title = unread ? `(${unread}) Enclave` : 'Enclave';
   tellNative();
 }
 
@@ -648,9 +650,9 @@ function renderList() {
   $('invite').hidden = !me.isAdmin;
   $('new-group').hidden = !people.size;
 
-  reconcile($('chats'), list.length ? list.map(listRow) : [h('p', { className: 'empty', textContent: search ? 'Koi chat nahi mili.' : 'Abhi yahan koi dost nahi hai.' })]);
-  $('nochat-text').textContent = people.size ? 'Baat shuru karne ke liye koi chat chunein.'
-    : me.isAdmin ? 'Baithak abhi khali hai. Upar + wale button se pehla invite link banayein.' : 'Abhi yahan koi aur dost nahi hai.';
+  reconcile($('chats'), list.length ? list.map(listRow) : [h('p', { className: 'empty', textContent: search ? 'No chats found.' : 'No one else is here yet.' })]);
+  $('nochat-text').textContent = people.size ? 'Select a chat to start messaging.'
+    : me.isAdmin ? 'No one else is here yet. Use the + button above to create your first invite link.' : 'No one else is here yet.';
 }
 
 function listRow(chat) {
@@ -659,9 +661,9 @@ function listRow(chat) {
   const last = chat.last;
   const mine = last?.from === me.username;
   const status = mine ? statusOf(chat, last) : null;
-  const text = !last ? 'Abhi koi message nahi'
+  const text = !last ? 'No messages yet'
     : (mine ? '' : chat.kind === 'group' ? `${personName(last.from)}: ` : '') + previewOf(last.content);
-  const when = last && (dayName(last.ts) === 'Aaj' ? clock(last.ts) : dayName(last.ts));
+  const when = last && (dayName(last.ts) === 'Today' ? clock(last.ts) : dayName(last.ts));
   const online = chat.kind === 'direct' && people.get(peerOf(chat)).online;
   const photo = photoOf(chat);
   const signature = JSON.stringify([title, typing, status, text, when, online, photo?.length, photo?.slice(-24), chat.unread, isMuted(chat.id), chat.id === current]);
@@ -680,7 +682,7 @@ function listRow(chat) {
         !typing && status && tick(status),
         h('span', { className: `row-last cut${typing ? ' live' : ''}`, dir: 'auto', textContent: typing ?? text }),
         isMuted(chat.id) && icon('mute'),
-        chat.unread ? h('span', { className: 'badge', textContent: chat.unread, ariaLabel: `${chat.unread} naye messages` }) : null)));
+        chat.unread ? h('span', { className: 'badge', textContent: chat.unread, ariaLabel: `${chat.unread} new messages` }) : null)));
   listRows.set(chat.id, { signature, el });
   return el;
 }
@@ -702,7 +704,7 @@ function renderChat(toBottom = false) {
 
   const blocked = blockedBy(chat);
   $('warning').hidden = !blocked;
-  if (blocked) $('warning-who').textContent = `${personName(blocked)} ki security key badal gayi hai.`;
+  if (blocked) $('warning-who').textContent = `${personName(blocked)} has a new security key.`;
   $('text').disabled = !!blocked;
   $('composer').hidden = !!recording;
   $('recording').hidden = !recording;
@@ -711,7 +713,7 @@ function renderChat(toBottom = false) {
   $('send').hidden = !hasText && !edit;
   $('mic').hidden = hasText || !!edit;
   $('context').hidden = !reply && !edit;
-  $('context-title').textContent = edit ? 'Message badal rahe hain' : reply ? personName(reply.from) : '';
+  $('context-title').textContent = edit ? 'Editing message' : reply ? personName(reply.from) : '';
   $('context-text').textContent = previewOf((edit ?? reply)?.content);
   $('older').hidden = !chat.more;
 
@@ -725,11 +727,11 @@ function renderChat(toBottom = false) {
     const d = dayName(item.ts);
     if (d !== day) { rows.push(note(chat, `day ${d}`, 'day', d)); previous = null; }
     day = d;
-    if (chat.firstUnread && item.id === chat.firstUnread) { rows.push(note(chat, 'unread', 'unread-line', 'Naye messages')); previous = null; }
+    if (chat.firstUnread && item.id === chat.firstUnread) { rows.push(note(chat, 'unread', 'unread-line', 'New messages')); previous = null; }
     rows.push(messageRow(chat, item, previous?.from !== item.from));
     previous = item;
   }
-  if (!rows.length && chat.loaded) rows.push(note(chat, 'empty', 'day', 'Yahan ke messages sirf is chat ke log parh sakte hain.'));
+  if (!rows.length && chat.loaded) rows.push(note(chat, 'empty', 'day', 'Only the people in this chat can read its messages.'));
   reconcile($('messages'), rows);
   if (toBottom || nearEnd) scroll.scrollTop = scroll.scrollHeight;
   else if (Math.abs(scroll.scrollHeight - scroll.scrollTop - fromEnd) > 1 && scroll.scrollTop < 200) scroll.scrollTop = scroll.scrollHeight - fromEnd;
@@ -761,7 +763,7 @@ function messageRow(chat, item, first) {
   el.className = `message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}`;
   const bubble = h('div', { className: 'bubble' });
   if (first && !mine && chat.kind === 'group') bubble.append(h('div', { className: `sender n${hue(item.from)}`, textContent: personName(item.from) }));
-  if (c?.forwarded) bubble.append(h('div', { className: 'tag', textContent: 'Forward kiya gaya' }));
+  if (c?.forwarded) bubble.append(h('div', { className: 'tag', textContent: 'Forwarded' }));
   if (c?.reply) {
     bubble.append(button({ className: 'quote' }, () => jumpTo(c.reply.cid),
       h('strong', { textContent: personName(c.reply.from) }), h('span', { dir: 'auto', textContent: String(c.reply.text) })));
@@ -773,8 +775,8 @@ function messageRow(chat, item, first) {
   bubble.append(...[body, meta].filter(Boolean));
   el.replaceChildren(bubble,
     ...(item.reactions.length ? [reactionRow(item)] : []),
-    ...(item.failed ? [button({ className: 'retry', textContent: `${item.failed} Dobara bhejein` }, () => resend(item))] : []),
-    button({ className: 'more', ariaLabel: 'Message ke options' }, () => openSheet(chat.id, item.cid), icon('down')));
+    ...(item.failed ? [button({ className: 'retry', textContent: `${item.failed} Try again` }, () => resend(item))] : []),
+    button({ className: 'more', ariaLabel: 'Message options' }, () => openSheet(chat.id, item.cid), icon('down')));
   if (!old) {
     onLongPress(bubble.parentElement, () => openSheet(chat.id, item.cid));
   }
@@ -804,7 +806,7 @@ function fileView(item) {
   if (kind === 'image' || (kind === 'video' && item.openVideo)) {
     const w = Math.min(Math.max(Number(file.w) || 300, 90), 10000);
     const ht = Math.min(Math.max(Number(file.h) || 300, 90), 10000);
-    const box = button({ className: 'picture', ariaLabel: 'Photo kholein' }, () => kind === 'image' && openViewer(item));
+    const box = button({ className: 'picture', ariaLabel: 'Open photo' }, () => kind === 'image' && openViewer(item));
     const shown = Math.min(300, w, (360 * w) / ht);
     box.style.width = `${Math.max(120, shown)}px`;
     box.style.maxWidth = 'calc(100% + 10px)';
@@ -819,11 +821,11 @@ function fileView(item) {
     box.append(img);
     if (percent) box.append(h('span', { className: 'cover' }, percent));
     const ready = item.blob && !file.id ? Promise.resolve({ url: (item.localUrl ??= URL.createObjectURL(item.blob)) }) : media.fileBlob(file);
-    ready.then(({ url }) => { img.src = url; img.className = ''; }, () => { img.alt = 'Photo nahi khul saki'; });
+    ready.then(({ url }) => { img.src = url; img.className = ''; }, () => { img.alt = 'Photo could not be opened'; });
     return box;
   }
   if (kind === 'video') {
-    const box = button({ className: 'file', ariaLabel: `Video chalayein, ${sizeText(file.size)}` }, async () => {
+    const box = button({ className: 'file', ariaLabel: `Play video, ${sizeText(file.size)}` }, async () => {
       if (sending) return;
       try { item.openVideo = (await media.fileBlob(file)).url; renderChat(); } catch (e) { alert(errorText(e)); }
     }, percent ?? h('span', { className: 'round' }, icon('play')), h('span', { className: 'row-main' }, h('span', { textContent: 'Video' }), h('small', { textContent: sizeText(file.size) })));
@@ -845,10 +847,10 @@ function fileView(item) {
       media.seek(item.cid, ((e.clientX - r.left) / r.width) * seconds);
     });
     return h('div', { className: 'voice' },
-      button({ className: 'icon', disabled: sending, ariaLabel: active && player.playing ? 'Rokein' : 'Voice note sunein' },
+      button({ className: 'icon', disabled: sending, ariaLabel: active && player.playing ? 'Pause' : 'Play voice note' },
         () => media.togglePlay(item.cid, file).catch((e) => alert(errorText(e))), icon(active && player.playing ? 'pause' : 'play')),
       wave,
-      active ? button({ className: 'speed', ariaLabel: 'Raftaar badlein', textContent: `${player.speed}x` }, media.nextSpeed) : null,
+      active ? button({ className: 'speed', ariaLabel: 'Change speed', textContent: `${player.speed}x` }, media.nextSpeed) : null,
       h('span', { className: 'voice-time', textContent: minutes(active && player.at ? player.at : seconds) }));
   }
   return button({ className: 'file', disabled: sending }, () => saveFile(file), percent ?? icon('file'),
@@ -892,42 +894,42 @@ function openSheet(chatId, cid) {
     ...(usable ? [h('div', { className: 'quick' }, ...QUICK.map((e) => button({ textContent: e, className: own === e ? 'own' : '' }, () => { sheet.close(); react(item, e); })))] : []),
     h('div', { className: 'actions' },
       usable && act('Reply', () => { Object.assign(draft(), { reply: item, edit: null }); render(); $('text').focus(); }),
-      c?.text && act('Text copy karein', () => copyText(c.text)),
-      c?.file?.id && act('Save karein', () => saveFile(c.file)),
+      c?.text && act('Copy text', () => copyText(c.text)),
+      c?.file?.id && act('Save', () => saveFile(c.file)),
       usable && act('Forward', () => chooseChat(item)),
       usable && mine && c.kind === 'text' && act('Edit', () => {
         Object.assign(draft(), { edit: item, reply: null });
         $('text').value = c.text;
         grow(); render(); $('text').focus();
       }),
-      mine && (item.id || item.failed) && act('Sab ke liye delete', () => removeMessage(item), 'danger'),
-      button({ textContent: 'Band karein' }, () => sheet.close())));
+      mine && (item.id || item.failed) && act('Delete for everyone', () => removeMessage(item), 'danger'),
+      button({ textContent: 'Close' }, () => sheet.close())));
   sheet.showModal();
 }
 async function copyText(text) {
   if (native) return native.copy(text);
-  try { await navigator.clipboard.writeText(text); } catch { alert('Is browser ne copy ki ijazat nahi di.'); }
+  try { await navigator.clipboard.writeText(text); } catch { alert('This browser did not allow copying.'); }
 }
 function chooseChat(item) {
   const list = [...chats.values()].filter((c) => !blockedBy(c)).sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0));
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Kis ko forward karein?' }),
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Forward to' }),
     h('div', { className: 'people' }, ...list.map((c) => button({ className: 'person' }, () => { $('info').close(); forward(item, c); openChat(c.id); },
       avatar(titleOf(c), photoOf(c), c.id, 'small'), titleOf(c)))), closeRow());
   $('info').showModal();
 }
-const closeRow = () => h('div', { className: 'row' }, button({ className: 'quiet', textContent: 'Band karein' }, () => $('info').close()));
+const closeRow = () => h('div', { className: 'row' }, button({ className: 'quiet', textContent: 'Close' }, () => $('info').close()));
 
 function openViewer(item) {
   const { file, text } = item.content;
   if (!file.id) return;
   media.fileBlob(file).then(({ url }) => {
     $('viewer').replaceChildren(
-      h('div', { className: 'bar' }, button({ className: 'icon', ariaLabel: 'Band karein' }, () => $('viewer').close(), icon('close')),
+      h('div', { className: 'bar' }, button({ className: 'icon', ariaLabel: 'Close' }, () => $('viewer').close(), icon('close')),
         h('span', { className: 'grow', textContent: `${personName(item.from)}, ${dayName(item.ts)} ${clock(item.ts)}` }),
-        button({ className: 'quiet', textContent: 'Save karein' }, () => saveFile({ ...file, name: file.name.replace(/\.\w+$/, '') + (file.type === 'image/gif' ? '.gif' : '.jpg') }))),
+        button({ className: 'quiet', textContent: 'Save' }, () => saveFile({ ...file, name: file.name.replace(/\.\w+$/, '') + (file.type === 'image/gif' ? '.gif' : '.jpg') }))),
       h('img', { src: url, alt: 'Photo' }), text ? h('p', { dir: 'auto', textContent: text }) : '');
     $('viewer').showModal();
-  }, () => alert('Yeh photo server se delete ho chuki hai.'));
+  }, () => alert('This photo is no longer on the server.'));
 }
 
 // ---------- chat ki maloomat ----------
@@ -937,38 +939,38 @@ $('chat-info').addEventListener('click', () => {
   const direct = chat.kind === 'direct';
   const p = direct && people.get(peerOf(chat));
   const done = (fn) => () => { info.close(); fn(); };
-  const mute = button({ textContent: isMuted(chat.id) ? 'Notifications on karein' : 'Notifications band karein (mute)' },
+  const mute = button({ textContent: isMuted(chat.id) ? 'Unmute notifications' : 'Mute notifications' },
     done(() => { muted.set(chat.id, isMuted(chat.id) ? undefined : true); render(); }));
   const head = h('div', { className: 'info-head' }, avatar(titleOf(chat), photoOf(chat), chat.id, 'big'),
     h('h2', { id: 'info-title', textContent: titleOf(chat) }),
-    h('p', { dir: 'auto', textContent: direct ? `@${p.username}${p.about ? ` · ${p.about}` : ''}` : `Group · ${chat.members.size} log` }));
+    h('p', { dir: 'auto', textContent: direct ? `@${p.username}${p.about ? ` · ${p.about}` : ''}` : `Group · ${chat.members.size} members` }));
   if (direct) {
     info.replaceChildren(head, h('div', { className: 'actions' }, mute,
-      me.isAdmin && button({ className: 'danger', textContent: 'Baithak se nikalein' }, () => removePerson(p))),
+      me.isAdmin && button({ className: 'danger', textContent: 'Remove from Enclave' }, () => removePerson(p))),
     h('h3', { textContent: 'Security number' }),
-    h('p', { className: 'hint', textContent: 'Yeh number dost ke phone par bhi dekhein, aamne samne ya call par. Dono aik jaisay hon to beech mein koi teesra nahi hai.' }),
+    h('p', { className: 'hint', textContent: 'Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.' }),
     h('p', { id: 'safety', className: 'safety' }, ...crypt.safetyNumber(me, p).map((g) => h('span', { textContent: g }))), closeRow());
   } else {
     const owner = chat.owner === me.username;
     info.replaceChildren(head, h('div', { className: 'actions' }, mute,
-      owner && button({ textContent: 'Naam, photo ya members badlein' }, done(() => editGroup(chat))),
-      button({ className: 'danger', textContent: owner ? 'Group delete karein' : 'Group chhor dein' }, () => leaveGroup(chat, owner))),
+      owner && button({ textContent: 'Edit name, photo or members' }, done(() => editGroup(chat))),
+      button({ className: 'danger', textContent: owner ? 'Delete group' : 'Leave group' }, () => leaveGroup(chat, owner))),
     h('h3', { textContent: 'Members' }),
     h('div', { className: 'people' }, ...[...chat.members.keys()].map((u) => {
       const who = people.get(u);
       return button({ className: 'person', disabled: !who }, done(() => openChat(directId(me.username, u))),
         avatar(who?.name ?? me.name, who ? who.photo : me.photo, who ? directId(me.username, u) : me.username, 'small'),
-        h('span', { className: 'grow cut', textContent: personName(u) }), chat.owner === u && h('small', { textContent: 'Malik' }));
+        h('span', { className: 'grow cut', textContent: personName(u) }), chat.owner === u && h('small', { textContent: 'Owner' }));
     })), closeRow());
   }
   info.showModal();
 });
 async function removePerson(p) {
-  if (!confirm(`${p.name} ka account aur us ke saare messages delete ho jayenge. Pakka?`)) return;
+  if (!confirm(`This deletes ${p.name}’s account and all of their messages. Continue?`)) return;
   try { await api('remove', { username: p.username }); $('info').close(); } catch (e) { alert(errorText(e)); }
 }
 async function leaveGroup(chat, owner) {
-  if (!confirm(owner ? 'Group aur us ke saare messages sab ke liye delete ho jayenge. Pakka?' : 'Is group se nikal jayein?')) return;
+  if (!confirm(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?')) return;
   try { await api('leave', { chat: chat.id }); groups.set(chat.id, undefined); $('info').close(); } catch (e) { alert(errorText(e)); }
 }
 $('accept-key').addEventListener('click', () => {
@@ -982,7 +984,7 @@ let photoFor = null; // { set(photo) } - photo chunne ke baad kahan lagani hai
 let groupDraft = null;
 function editGroup(chat) {
   groupDraft = { chat, photo: chat?.photo ?? null };
-  $('group-title').textContent = chat ? 'Group badlein' : 'Naya group';
+  $('group-title').textContent = chat ? 'Edit group' : 'New group';
   const form = $('group-form');
   form.elements.name.value = chat ? chat.title : '';
   form.querySelector('.error').textContent = '';
@@ -995,11 +997,11 @@ function editGroup(chat) {
   $('group').showModal();
 }
 $('new-group').addEventListener('click', () => editGroup(null));
-onSubmit($('group-form'), 'Save ho raha hai…', async (data, form) => {
+onSubmit($('group-form'), 'Saving…', async (data, form) => {
   const members = [...form.querySelectorAll('[name=member]:checked')].map((i) => i.value);
   const name = data.name.trim();
-  if (!name) throw failure('local', 'Group ka naam likhein.');
-  if (!members.length) throw failure('local', 'Kam se kam ek dost chunein.');
+  if (!name) throw failure('local', 'Enter a group name.');
+  if (!members.length) throw failure('local', 'Choose at least one member.');
   const { chat, photo } = groupDraft;
   const id = chat?.id ?? `g:${crypt.randomId()}`;
   const all = [me.username, ...members];
@@ -1022,11 +1024,11 @@ $('me').addEventListener('click', () => {
   paint();
   $('my-photo').onclick = () => { photoFor = (photo) => { myPhoto = photo; paint(); }; $('pick-avatar').click(); };
   $('my-username').textContent = `@${me.username}`;
-  $('ttl').textContent = settings.ttlDays ? `Messages ${settings.ttlDays} din baad khud delete ho jate hain.` : 'Messages khud delete nahi hote.';
+  $('ttl').textContent = settings.ttlDays ? `Messages are deleted automatically after ${settings.ttlDays} days.` : 'Messages are kept until you delete them.';
   $('web-notify').hidden = !!native || !window.Notification || Notification.permission !== 'default';
   $('settings').showModal();
 });
-onSubmit($('profile-form'), 'Save ho raha hai…', async ({ name, about }) => {
+onSubmit($('profile-form'), 'Saving…', async ({ name, about }) => {
   if (!name.trim()) throw failure('bad_name');
   await saveProfile(name.trim(), myPhoto, about.trim());
   $('settings').close();
@@ -1040,7 +1042,7 @@ $('pick-avatar').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  try { photoFor(await media.prepareAvatar(f)); } catch { alert('Yeh photo nahi khul saki.'); }
+  try { photoFor(await media.prepareAvatar(f)); } catch { alert('This photo could not be opened.'); }
 });
 
 // ---------- chat kholna aur likhna ----------
@@ -1127,9 +1129,9 @@ $('emoji-open').addEventListener('click', () => {
 $('attach').addEventListener('click', () => {
   const sheet = $('sheet');
   const pick = (label, id) => button({ textContent: label }, () => { sheet.close(); $(id).click(); });
-  sheet.replaceChildren(h('div', { className: 'actions' }, pick('Photo ya video', 'pick-media'),
+  sheet.replaceChildren(h('div', { className: 'actions' }, pick('Photo or video', 'pick-media'),
     matchMedia('(pointer: coarse)').matches && pick('Camera', 'pick-camera'), pick('File', 'pick-file'),
-    button({ textContent: 'Band karein' }, () => sheet.close())));
+    button({ textContent: 'Close' }, () => sheet.close())));
   sheet.showModal();
 });
 for (const id of ['pick-media', 'pick-camera', 'pick-file']) {
@@ -1145,7 +1147,7 @@ $('invite').addEventListener('click', async () => {
     const { code, days } = await api('invite', {});
     $('invite-link').value = `${location.origin}/#invite=${code}`;
     $('invite-days').textContent = days;
-    $('copy').textContent = native ? 'Dost ko bhejein' : 'Link copy karein';
+    $('copy').textContent = native ? 'Share link' : 'Copy link';
     $('invite-dialog').showModal();
   } catch (e) { alert(errorText(e)); }
 });
@@ -1154,15 +1156,15 @@ $('copy').addEventListener('click', async () => {
   $('invite-link').select();
   try {
     await navigator.clipboard.writeText($('invite-link').value);
-    $('copy').textContent = 'Copy ho gaya';
+    $('copy').textContent = 'Copied';
   } catch {
-    $('copy').textContent = 'Link select hai, khud copy karein';
+    $('copy').textContent = 'Link selected, copy it manually';
   }
 });
 
 // ---------- login / signup ----------
 function showAuth(which) {
-  $('app').hidden = true;
+  $('boot').hidden = $('app').hidden = true;
   $('auth').hidden = false;
   for (const id of ['login', 'signup', 'wait']) $(id).hidden = which !== id;
   [...$(which).querySelectorAll('input')].find((i) => !i.value)?.focus();
@@ -1193,24 +1195,24 @@ function onSubmit(form, busyText, action) {
   });
 }
 
-onSubmit($('login'), 'Khol rahe hain…', async ({ username, password }) => {
+onSubmit($('login'), 'Logging in…', async ({ username, password }) => {
   username = username.trim().toLowerCase();
-  if (!username || !password) throw failure('local', 'Username aur password dono likhein.');
+  if (!username || !password) throw failure('local', 'Enter your username and password.');
   const { salt } = await api('salt', { username });
   const { authKey, wrapKey } = crypt.loginKeys(password, salt);
   const { publicKey, wrappedKey } = await api('login', { username, authKey });
   const secretKey = crypt.unwrapSecretKey(wrappedKey, wrapKey);
-  if (crypt.publicKeyOf(secretKey) !== publicKey) throw failure('local', 'Account ki key theek nahi. Admin se baat karein.');
+  if (crypt.publicKeyOf(secretKey) !== publicKey) throw failure('local', 'This account’s key is not valid. Contact the admin.');
   localStorage.setItem(KEY, JSON.stringify({ username, secretKey }));
   await start();
 });
 
 // Log aksar poora link paste karte hain, sirf code nahi.
 const codeFrom = (text) => text.trim().split('invite=').at(-1);
-onSubmit($('signup'), 'Keys bana rahe hain…', async ({ invite, name, username, password }) => {
+onSubmit($('signup'), 'Creating account…', async ({ invite, name, username, password }) => {
   username = username.trim().toLowerCase();
   if (!/^[a-z0-9_]{3,20}$/.test(username)) throw failure('bad_username');
-  if (password.length < 10) throw failure('local', 'Password kam se kam 10 characters ka rakhein.');
+  if (password.length < 10) throw failure('local', 'Use a password of at least 10 characters.');
   const { secretKey, upload: keys } = crypt.createAccount(password);
   await api('signup', { invite: codeFrom(invite), name, username, ...keys });
   localStorage.setItem(KEY, JSON.stringify({ username, secretKey }));
@@ -1240,11 +1242,11 @@ function signOut() {
   $('text').value = '';
   $('app').classList.remove('in-chat');
   document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-  document.title = 'Baithak';
+  document.title = 'Enclave';
   showAuth('login');
 }
 $('logout').addEventListener('click', async () => {
-  if (outbox.text.length + outbox.file.length && !confirm('Kuch messages abhi bheje nahi gaye. Phir bhi logout karein?')) return;
+  if (outbox.text.length + outbox.file.length && !confirm('Some messages have not been sent yet. Log out anyway?')) return;
   try {
     await api('logout', {});
   } catch (e) {
@@ -1270,7 +1272,7 @@ window.baithak = {
 };
 async function offerApk() {
   if (native || !/Android/.test(navigator.userAgent)) return;
-  const res = await fetch('/baithak.apk', { method: 'HEAD' }).catch(() => null);
+  const res = await fetch('/enclave.apk', { method: 'HEAD' }).catch(() => null);
   $('apk').hidden = !res?.ok;
 }
 
@@ -1295,7 +1297,7 @@ if (localStorage.getItem(KEY)) {
       // Internet ya server band hai: login na hatayein, bas dobara koshish karte rahein.
       if (!e.code) console.error(e);
       showAuth('wait');
-      $('wait').textContent = `${errorText(e)} Dobara koshish ho rahi hai…`;
+      $('wait').textContent = `${errorText(e)} Trying again…`;
       const again = setInterval(() => start().then(() => clearInterval(again), (x) => {
         if (x.code === 'signed_out') { clearInterval(again); signOut(); }
       }), 4000);

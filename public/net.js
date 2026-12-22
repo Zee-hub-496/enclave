@@ -1,16 +1,16 @@
 // Server se baat cheet.
 const ERRORS = {
-  bad_invite: 'Yeh invite code ghalat hai ya khatam ho chuka hai.',
-  bad_username: 'Username 3 se 20 characters ka ho: a-z, 0-9 aur _',
-  bad_name: 'Naam likhein.',
-  username_taken: 'Yeh username kisi aur ne le liya hai.',
-  bad_login: 'Username ya password ghalat hai.',
-  too_many: 'Bohat zyada koshishein ho gayin. Thori dair baad dobara try karein.',
-  too_big: 'Yeh file bohat bari hai.',
-  storage_full: 'Server par jagah khatam ho gayi hai. Admin ko batayein.',
-  offline: 'Server se rabta nahi ho raha. Internet check karein.',
+  bad_invite: 'This invite is not valid or has expired.',
+  bad_username: 'Usernames are 3 to 20 characters: a-z, 0-9 and _',
+  bad_name: 'Enter a name.',
+  username_taken: 'That username is already taken.',
+  bad_login: 'Incorrect username or password.',
+  too_many: 'Too many attempts. Please try again in a few minutes.',
+  too_big: 'This file is too large.',
+  storage_full: 'The server is out of storage. Please tell the admin.',
+  offline: 'Cannot reach the server. Check your internet connection.',
 };
-export const errorText = (e) => (e.code === 'local' ? e.message : ERRORS[e.code] ?? 'Kuch ghalat ho gaya. Dobara try karein.');
+export const errorText = (e) => (e.code === 'local' ? e.message : ERRORS[e.code] ?? 'Something went wrong. Please try again.');
 export const failure = (code, message = code) => Object.assign(new Error(message), { code });
 
 export async function api(path, body) {

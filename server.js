@@ -604,10 +604,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     trustProxy: process.env.TRUST_PROXY === '1',
   });
   app.server.listen(port, () => {
-    console.log(`Baithak chal rahi hai: http://localhost:${port}`);
-    console.log(ttlDays ? `Messages ${ttlDays} din baad khud delete honge.` : 'Messages khud delete nahi honge.');
+    console.log(`Enclave is running: http://localhost:${port}`);
+    console.log(ttlDays ? `Messages are deleted after ${ttlDays} days.` : 'Messages are kept until deleted.');
     if (app.firstInvite) {
-      console.log(`\nPehla account (admin) banane ka invite code:\n\n    ${app.firstInvite}\n`);
+      console.log(`\nInvite code for the first (admin) account:\n\n    ${app.firstInvite}\n`);
     }
   });
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => app.close().then(() => process.exit(0)));

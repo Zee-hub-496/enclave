@@ -1,8 +1,8 @@
 {
-  "name": "baithak",
-  "version": "1.0.0",
+  "name": "enclave",
+  "version": "2.1.0",
   "private": true,
-  "description": "Doston ke liye private, end-to-end encrypted chat",
+  "description": "Private, end-to-end encrypted chat for a small circle",
   "type": "module",
   "engines": {
     "node": ">=22.13"

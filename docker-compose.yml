@@ -10,7 +10,7 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    command: caddy reverse-proxy --from ${DOMAIN:?.env mein DOMAIN likhein} --to app:3000
+    command: caddy reverse-proxy --from ${DOMAIN:?set DOMAIN in .env} --to app:3000
     ports: ["80:80", "443:443"]
     volumes:
       - certs:/data
