@@ -1,0 +1,111 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { minutes, previewOf } from '../lib/format';
+import { recentEmoji } from '../lib/local';
+import { centre, hasMouse, move } from '../lib/motion';
+import type { Chat } from '../types';
+import { sendTyping, stoppedTyping } from '../state/actions';
+import { offerFiles, sendText } from '../state/outbox';
+import { finishRecording, record, useMeter } from '../state/recorder';
+import { personName } from '../state/select';
+import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
+import { Button, Icon, IconButton } from '../ui/basics';
+
+const EMOJI: Record<string, string> = {
+  Smileys: '😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪😎🤓🥳🤗🤔🤨😐😏🙄😬😴🤤😷🤒😮😳🥺😢😭😤😡🤯😱😰😈💀🤡👻',
+  People: '👍👎👌🤞🤟🤘🤙👋👏🙌🙏💪🤝👊🤛🤜👉👈👆👇🤷🤦🙋🏃💃🕺👶👦👧👨👩👴👵',
+  Symbols: '💛💚💙💜🖤🤍💔💕💖💯🔥✨💥💫⭐✅❌❓❗💤🎵🔔🔒🔑',
+  'Food and nature': '🍵🍛🍕🍔🍟🍗🍖🍎🥭🍉🍇🍓🍰🎂🍩🍪🍫🥤🌹🌸🌻🌳🌙🌞🌈🌊🐱🐶🐄🐐🐓🦁',
+  Things: '🎉🎁🎈🏏⚽🏀🎮🎬📷📱💻📚📝📞💰💳🚗🏠🚀🛫🕌🏥🏫⏰📅📍🛒👕👟💍',
+};
+
+export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
+  const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
+  const about = useApp((s) => (reply ? personName(s, reply.from) : ''));
+  const recording = useApp((s) => !!s.recording);
+  const emoji = useApp((s) => s.emoji);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  // Likha hua browser khud sambhalta hai (Urdu keyboard aur autocorrect na tootein); hum sirf bahar se aayi tabdeeli lagate hain.
+  useLayoutEffect(() => {
+    const t = box.current!;
+    if (t.value !== text) t.value = text;
+    t.style.height = 'auto';
+    t.style.height = `${Math.min(t.scrollHeight + 2, 140)}px`;
+  }, [text, recording]);
+  useLayoutEffect(() => { if (hasMouse()) box.current!.focus(); }, []);
+
+  const submit = () => {
+    const t = box.current!;
+    const written = t.value.trim();
+    if (!written || blocked) return;
+    t.value = '';
+    stoppedTyping();
+    void sendText(written);
+  };
+  const insert = (e: string) => {
+    const t = box.current!;
+    t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
+    patchDraft(chat.id, { text: t.value });
+    recentEmoji.add(e);
+  };
+  const hasText = !!text.trim();
+  const about2 = edit ?? reply;
+  return (
+    <>
+      <div id="context" className="context" hidden={!about2}>
+        <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewOf(about2.content)}</span></div>
+        <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
+      </div>
+      <div id="emoji" className="emoji" hidden={!emoji}>{emoji && <Emoji onPick={insert} />}</div>
+      <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="box">
+          <IconButton id="emoji-open" icon="smile" label="Emoji" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
+          <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder="Type a message" aria-label="Message" disabled={blocked}
+            onInput={(e) => {
+              const { value } = e.currentTarget;
+              patchDraft(chat.id, { text: value });
+              if (value.trim()) sendTyping('text');
+            }}
+            onKeyDown={(e) => {
+              // Computer par Enter bhejta hai; phone par Enter nayi line banata hai.
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && hasMouse()) { e.preventDefault(); submit(); }
+            }}
+            onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); offerFiles(e.clipboardData.files); } }} />
+          <IconButton id="attach" icon="clip" label="Attach a photo or file"
+            onClick={(e) => set({ sheet: { menu: 'attach', at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } })} />
+        </div>
+        <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
+        <Button id="mic" className="primary send" aria-label="Record a voice note" hidden={hasText || !!edit} onClick={() => void record()}><Icon name="mic" /></Button>
+      </form>
+      {recording && <Recording />}
+    </>
+  );
+}
+
+function Emoji({ onPick }: { onPick(e: string): void }) {
+  const [recent] = useState(recentEmoji.get); // khula ho to jagah na badle
+  const parts: [string, string[]][] = [['Recent', recent], ...Object.entries(EMOJI).map(([k, v]): [string, string[]] => [k, [...v]])];
+  return parts.filter(([, list]) => list.length).map(([title, list]) => [
+    <h3 key={title}>{title}</h3>, ...list.map((e) => <Button key={title + e} onClick={() => onPick(e)}>{e}</Button>),
+  ]);
+}
+
+function Recording() {
+  const { seconds, levels } = useMeter();
+  return (
+    <div id="recording" className="composer recording">
+      <div className="box">
+        <IconButton id="rec-cancel" className="danger" icon="bin" label="Discard recording" onClick={() => void finishRecording(false)} />
+        <span className="rec-dot" aria-hidden="true" />
+        <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
+        <span id="rec-wave" className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
+      </div>
+      <Button id="rec-send" className="primary send" aria-label="Send voice note" onClick={() => void finishRecording(true)}><Icon name="send" /></Button>
+    </div>
+  );
+}
+function Bar({ level }: { level: number }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { move(ref.current, [{ transform: 'scaleY(.1)' }, { transform: 'none' }], { duration: 180 }); }, []);
+  return <i ref={ref} style={{ height: Math.round(Math.min(1, level * 2.2) * 30) }} />;
+}

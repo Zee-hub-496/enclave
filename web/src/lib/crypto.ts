@@ -1,11 +1,14 @@
 // Saari encryption yahan, user ke browser mein hoti hai. Algorithms libsodium ke hain.
-const s = window.sodium;
+// Files libsodium ki apni hain, bina tabdeeli ke /vendor/ se aati hain.
+import type { Sealed } from '../types';
+
+const s = (globalThis as unknown as { sodium: typeof import('libsodium-wrappers-sumo') }).sodium;
 export const ready = s.ready;
 
-const b64 = (bytes) => s.to_base64(bytes, s.base64_variants.URLSAFE_NO_PADDING);
-const unb64 = (text) => s.from_base64(text, s.base64_variants.URLSAFE_NO_PADDING);
+const b64 = (bytes: Uint8Array): string => s.to_base64(bytes, s.base64_variants.URLSAFE_NO_PADDING);
+const unb64 = (text: string): Uint8Array => s.from_base64(text, s.base64_variants.URLSAFE_NO_PADDING);
 
-function concat(...parts) {
+function concat(...parts: Uint8Array[]) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }
@@ -16,7 +19,7 @@ export const randomId = () => b64(s.randombytes_buf(16));
 
 // Password se do alag keys: ek login ke liye server ko jati hai,
 // doosri secret key ko lock karti hai aur browser se bahar nahi jati.
-function derive(password, salt) {
+function derive(password: string, salt: string) {
   const master = s.crypto_pwhash(32, password.normalize('NFKC'), unb64(salt),
     3, 64 * 1024 * 1024, s.crypto_pwhash_ALG_ARGON2ID13);
   return {
@@ -25,7 +28,7 @@ function derive(password, salt) {
   };
 }
 
-export function createAccount(password) {
+export function createAccount(password: string) {
   const salt = b64(s.randombytes_buf(s.crypto_pwhash_SALTBYTES));
   const { authKey, wrapKey } = derive(password, salt);
   const pair = s.crypto_box_keypair();
@@ -42,28 +45,29 @@ export function createAccount(password) {
 
 export const loginKeys = derive;
 
-export function unwrapSecretKey(wrappedKey, wrapKey) {
+export function unwrapSecretKey(wrappedKey: string, wrapKey: Uint8Array) {
   const raw = unb64(wrappedKey);
   const n = s.crypto_secretbox_NONCEBYTES;
   return b64(s.crypto_secretbox_open_easy(raw.subarray(n), raw.subarray(0, n), wrapKey));
 }
 
-export const publicKeyOf = (secretKey) => b64(s.crypto_scalarmult_base(unb64(secretKey)));
+export const publicKeyOf = (secretKey: string) => b64(s.crypto_scalarmult_base(unb64(secretKey)));
 
-export const sharedKey = (theirPublic, mySecret) => s.crypto_box_beforenm(unb64(theirPublic), unb64(mySecret));
+export const sharedKey = (theirPublic: string, mySecret: string): Uint8Array => s.crypto_box_beforenm(unb64(theirPublic), unb64(mySecret));
 
 // Har cheez (message, reaction, profile, group info) aise lock hoti hai:
 // 1. content ek nayi random key se lock hota hai
 // 2. woh key, content ke hash samet, har member ke liye alag lock hoti hai
 // Hash ki wajah se group ka koi member doosre ke naam se message nahi bana sakta.
 // from/chat/cid andar bhi hote hain, taake server cheezein idhar udhar na kar sake.
-export function seal(content, { from, chat, cid }, recipients) {
+export interface Recipient { username: string; shared: Uint8Array }
+export function seal(content: object, { from, chat, cid }: { from: string; chat: string; cid: string }, recipients: Recipient[]) {
   const k = s.randombytes_buf(32);
   const n1 = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
   const plain = s.pad(s.from_string(JSON.stringify({ v: 2, from, chat, cid, content })), 256);
   const box = concat(n1, s.crypto_secretbox_easy(plain, n1, k));
   const inner = concat(k, s.crypto_generichash(32, box, null));
-  const keys = {};
+  const keys: Record<string, string> = {};
   for (const { username, shared } of recipients) {
     const n2 = s.randombytes_buf(s.crypto_box_NONCEBYTES);
     keys[username] = b64(concat(n2, s.crypto_box_easy_afternm(inner, n2, shared)));
@@ -71,7 +75,9 @@ export function seal(content, { from, chat, cid }, recipients) {
   return { cid, box: b64(box), keys };
 }
 
-export function unseal(sealed, { from, chat }, shared) {
+/** Andar ka data kisi ne bhi banaya ho sakta hai: istemal se pehle shakal jaanchein. */
+export function unseal(sealed: Sealed, { from, chat }: { from: string; chat: string }, shared: Uint8Array): Record<string, unknown> | null {
+  if (!sealed.key) return null;
   try {
     const wrapped = unb64(sealed.key);
     const n = s.crypto_box_NONCEBYTES;
@@ -86,7 +92,7 @@ export function unseal(sealed, { from, chat }, shared) {
 }
 
 // Pehle version ke messages.
-export function decryptV1(shared, message, to) {
+export function decryptV1(shared: Uint8Array, message: { box: string; from: string; cid: string }, to: string) {
   try {
     const raw = unb64(message.box);
     const n = s.crypto_box_NONCEBYTES;
@@ -99,21 +105,22 @@ export function decryptV1(shared, message, to) {
   }
 }
 
-export function encryptFile(bytes) {
+export function encryptFile(bytes: Uint8Array) {
   const key = s.randombytes_buf(32);
   const nonce = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
   return { key: b64(key), data: concat(nonce, s.crypto_secretbox_easy(bytes, nonce, key)) };
 }
-export function decryptFile(data, key) {
+export function decryptFile(data: Uint8Array, key: string) {
   const n = s.crypto_secretbox_NONCEBYTES;
   return s.crypto_secretbox_open_easy(data.subarray(n), data.subarray(0, n), unb64(key));
 }
 
+interface Named { username: string; publicKey: string }
 // Dono doston ke phone par yeh number aik jaisa hona chahiye.
-export function safetyNumber(a, b) {
-  const [x, y] = [a, b].sort((p, q) => (p.username < q.username ? -1 : 1));
+export function safetyNumber(a: Named, b: Named) {
+  const [x, y] = a.username < b.username ? [a, b] : [b, a];
   const hash = s.crypto_generichash(60, JSON.stringify([x.username, x.publicKey, y.username, y.publicKey]), null);
-  const groups = [];
+  const groups: string[] = [];
   for (let i = 0; i < 60; i += 5) {
     const n = hash.subarray(i, i + 5).reduce((acc, byte) => acc * 256 + byte, 0);
     groups.push(String(n % 100000).padStart(5, '0'));

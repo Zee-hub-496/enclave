@@ -1,0 +1,271 @@
+// Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
+import { useEffect, useState, type ReactNode } from 'react';
+import { safetyNumber } from '../lib/crypto';
+import { fileBlob, photoUrl } from '../lib/media';
+import { toast } from '../lib/motion';
+import { api, errorText } from '../lib/net';
+import type { Chat, Item, Person, Relation, Stub } from '../types';
+import { block, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute } from '../state/actions';
+import { openChat } from '../state/open';
+import { forward } from '../state/outbox';
+import { blockedBy, chatList, directId, peer, personName, photoOf, relationOf, sorted, titleOf } from '../state/select';
+import { get, set, useApp, useMe, type InfoView } from '../state/store';
+import { resync } from '../state/sync';
+import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
+import { Dialog } from '../ui/Dialog';
+import { whenText } from '../screens/Message';
+
+const close = () => set({ info: null });
+
+export function Info() {
+  const info = useApp((s) => s.info);
+  return (
+    <Dialog id="info" open={!!info} onClose={close} labelledby="info-title" className={info ? (info.view === 'chat' ? 'page right' : 'bottom') : undefined}>
+      {info && <View key={info.view} info={info} />}
+    </Dialog>
+  );
+}
+function View({ info }: { info: InfoView }) {
+  switch (info.view) {
+    case 'chat': return <ChatInfo id={info.chat} />;
+    case 'person': return <GroupMember person={info.person} />;
+    case 'report': return <Report person={info.person} />;
+    case 'forward': return <Forward item={info.item} />;
+    case 'requests': return <Requests />;
+    case 'blocked': return <Blocked />;
+    case 'admin': return <Admin />;
+  }
+}
+const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
+  <><header className="dialog-head"><h2 id="info-title">{title}</h2><IconButton icon="close" label="Close" onClick={close} /></header>{children}</>
+);
+const Page = ({ title, children }: { title: string; children: ReactNode }) => (
+  <><header className="page-head"><IconButton icon="close" label="Close" onClick={close} /><h2 id="info-title">{title}</h2></header>{children}</>
+);
+
+// ---------- chat ki maloomat ----------
+function ChatInfo({ id }: { id: string }) {
+  const chat = useApp((s) => s.chats.get(id));
+  const title = useApp((s) => (chat ? titleOf(s, chat) : ''));
+  const photo = useApp((s) => (chat ? photoOf(s, chat) : null));
+  const person = useApp((s) => (chat ? peer(s, chat) : undefined));
+  const muted = useApp((s) => !!s.muted[id]);
+  if (!chat || (chat.kind === 'direct' && !person)) return null;
+  const mute = (
+    <Button className="line" role="switch" aria-checked={muted} onClick={() => toggleMute(id)}><Icon name="mute" /><span>Mute notifications</span><i className="switch" /></Button>
+  );
+  return (
+    <Page title={person ? 'Contact info' : 'Group info'}>
+      <div className="info-head">
+        <Avatar name={title} photo={photo} seed={id} className="big" />
+        <strong className="info-name" dir="auto">{title}</strong>
+        <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
+      </div>
+      {person?.about && <section className="lines"><h3>Status</h3><p className="about" dir="auto">{person.about}</p></section>}
+      <Photos chat={chat} />
+      {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
+    </Page>
+  );
+}
+
+function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
+  const me = useMe();
+  return (
+    <>
+      <section className="lines">{mute}</section>
+      <details className="lines verify">
+        <summary className="line"><Icon name="lock" /><span>Security number</span></summary>
+        <p className="hint">Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.</p>
+        <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
+      </details>
+      <section className="lines">
+        <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
+        <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
+        <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
+        {me.isAdmin && <Line icon="bin" danger onClick={() => void removePerson(person).then((done) => { if (done) close(); })}>Remove from Enclave</Line>}
+      </section>
+    </>
+  );
+}
+
+function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const owner = chat.owner === me.username;
+  const open = (who: Person) => {
+    if (!who.friend) return set({ info: { view: 'person', person: who } });
+    close();
+    void openChat(directId(me.username, who.username));
+  };
+  return (
+    <>
+      <section className="lines">{mute}
+        {owner && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
+      </section>
+      <section className="lines"><h3>Members</h3>
+        {[...chat.members.keys()].map((u) => {
+          const who = people.get(u);
+          return (
+            <Button key={u} className="person" disabled={!who} onClick={() => who && open(who)}>
+              <Face username={u} name={who?.name ?? me.name} />
+              <span className="grow cut">{personName({ me, people }, u)}</span>{chat.owner === u && <small>Owner</small>}
+            </Button>
+          );
+        })}
+      </section>
+      <section className="lines">
+        <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
+      </section>
+    </>
+  );
+}
+
+function Photos({ chat }: { chat: Chat }) {
+  const photos = sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file?.thumb).reverse().slice(0, 9);
+  return photos.length > 0 && <section className="lines"><h3>Photos</h3><div className="shots">{photos.map((i) => <Shot key={i.cid} item={i} />)}</div></section>;
+}
+function Shot({ item }: { item: Item }) {
+  const file = item.content!.file!;
+  const [url, setUrl] = useState(() => photoUrl(file.thumb!));
+  useEffect(() => {
+    let gone = false;
+    fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
+    return () => { gone = true; };
+  }, [file.id]);
+  return <Button aria-label={`Photo, ${whenText(item.ts)}`} onClick={(e) => void openViewer(item, e.currentTarget)}><img src={url} alt="" /></Button>;
+}
+
+// ---------- log ----------
+/** Kisi shakhs ke liye munasib buttons, us se taalluq ke hisaab se. */
+export function PersonButtons({ person, relation, done }: { person: Stub; relation: Relation; done?: () => void }) {
+  const go = (path: Parameters<typeof relate>[0]) => () => void relate(path, person.username).then((ok) => { if (ok) done?.(); });
+  const quiet = (label: string, path: 'unlink') => <Button className="quiet" onClick={go(path)}>{label}</Button>;
+  const main = (label: string, path: 'request' | 'accept') => <Button className="primary" onClick={go(path)}>{label}</Button>;
+  return (
+    <div className="row">
+      {relation === 'none' && main('Send contact request', 'request')}
+      {relation === 'sent' && quiet('Cancel request', 'unlink')}
+      {relation === 'received' && <>{main('Accept', 'accept')}{quiet('Decline', 'unlink')}<Button className="quiet danger" onClick={() => void block(person)}>Block</Button></>}
+      {relation === 'friends' && <Button className="primary" onClick={() => { set({ add: false, info: null }); void openChat(directId(get().me!.username, person.username)); }}>Open chat</Button>}
+      {relation === 'blocked' && quiet('Unblock', 'unlink')}
+    </div>
+  );
+}
+
+/** Group ka saathi jo contact nahi hai. */
+function GroupMember({ person }: { person: Person }) {
+  const relation = useApp((s) => relationOf(s, person.username));
+  return (
+    <Sheet title="Group member">
+      <PersonLine person={person} />
+      <PersonButtons person={person} relation={relation} />
+      <div className="actions">
+        {relation !== 'blocked' && <Line icon="block" danger onClick={() => void block(person)}>Block</Line>}
+        <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
+      </div>
+    </Sheet>
+  );
+}
+
+function Requests() {
+  const { requests, sent } = useApp((s) => s.server);
+  const done = () => { const { server } = get(); if (!server.requests.length && !server.sent.length) close(); };
+  const part = (title: string, list: Stub[], relation: Relation) => list.length > 0 && (
+    <><h3>{title}</h3>{list.map((p) => <div key={p.username} className="contact"><PersonLine person={p} /><PersonButtons person={p} relation={relation} done={done} /></div>)}</>
+  );
+  return (
+    <Sheet title="Contact requests">
+      {!requests.length && !sent.length && <p>No requests right now. When someone wants to add you, it appears here.</p>}
+      {part('Received', requests, 'received')}{part('Sent', sent, 'sent')}
+    </Sheet>
+  );
+}
+
+function Blocked() {
+  const blocked = useApp((s) => s.server.blocked);
+  const done = () => { if (!get().server.blocked.length) close(); };
+  return (
+    <Sheet title="Blocked people">
+      {blocked.map((p) => <div key={p.username} className="contact"><PersonLine person={p} /><PersonButtons person={p} relation="blocked" done={done} /></div>)}
+    </Sheet>
+  );
+}
+
+function Report({ person }: { person: Stub }) {
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState('');
+  const send = async () => {
+    if (!reason.trim()) return setError('Describe what happened.');
+    try {
+      await api('report', { username: person.username, reason });
+      close();
+      setTimeout(() => toast('Your report was sent to the admin.')); // dialog band hone ke baad
+    } catch (e) { setError(errorText(e)); }
+  };
+  return (
+    <Sheet title={`Report ${person.name}`}>
+      <p>The admin sees what you write here, your username and theirs. The admin cannot see your messages.</p>
+      <textarea className="reason" maxLength={500} dir="auto" aria-label="What happened?" placeholder="What happened?" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />
+      <p className="error" role="alert">{error}</p>
+      <div className="row"><Button className="primary" onClick={() => void send()}>Send report</Button><Button className="quiet" onClick={close}>Cancel</Button></div>
+    </Sheet>
+  );
+}
+
+function Forward({ item }: { item: Item }) {
+  const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  return (
+    <Sheet title="Forward to">
+      <div className="people">
+        {list.map((c) => (
+          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id); void openChat(c.id); }}>
+            <Avatar name={c.title} photo={c.photo} seed={c.id} className="small" />{c.title}
+          </Button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
+// ---------- admin ----------
+interface AdminData {
+  join: 'open' | 'invite'; users: number; maxUsers: number; online: number; storedMb: number; maxStorageMb: number;
+  reports: (Stub & { id: number; reason: string; reporter: string; ts: number })[];
+}
+function Admin() {
+  const me = useMe();
+  const [data, setData] = useState<AdminData | null>(null);
+  const load = () => api<AdminData>('admin').then(setData, (e: unknown) => { close(); toast(errorText(e)); });
+  useEffect(() => { void load(); }, []);
+  const setJoin = async (open: boolean) => {
+    const join = open ? 'open' : 'invite';
+    setData((d) => d && { ...d, join });
+    try { await api('join-mode', { join }); await resync(); } catch (e) { void load(); toast(errorText(e)); }
+  };
+  const dismiss = async (id: number) => { try { await api('dismiss', { id }); await load(); } catch (e) { toast(errorText(e)); } };
+  if (!data) return <Sheet title="Admin"><p className="hint">Loading…</p></Sheet>;
+  return (
+    <Sheet title="Admin">
+      <dl className="stats">
+        <dt>Accounts</dt><dd>{data.users} of {data.maxUsers}</dd>
+        <dt>Online now</dt><dd>{data.online}</dd>
+        <dt>File storage</dt><dd>{data.storedMb} of {data.maxStorageMb} MB</dd>
+      </dl>
+      <label className="check"><input type="checkbox" checked={data.join === 'open'} onChange={(e) => void setJoin(e.target.checked)} />Anyone can create an account</label>
+      <p className="hint">When this is off, new accounts need an invite link from you.</p>
+      <h3>Reports</h3>
+      {!data.reports.length && <p className="hint">No reports.</p>}
+      {data.reports.map((r) => (
+        <div key={r.id} className="contact">
+          <PersonLine person={r} />
+          <p dir="auto">{r.reason}</p>
+          <small className="hint">Reported by @{r.reporter}, {whenText(r.ts)}</small>
+          <div className="row">
+            <Button className="quiet" onClick={() => void dismiss(r.id)}>Dismiss</Button>
+            {r.username !== me.username && <Button className="quiet danger" onClick={() => void removePerson(r).then((done) => { if (done) void load(); })}>Delete account</Button>}
+          </div>
+        </div>
+      ))}
+    </Sheet>
+  );
+}

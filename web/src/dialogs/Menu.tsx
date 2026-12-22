@@ -1,0 +1,76 @@
+import { useLayoutEffect } from 'react';
+import { flushSync } from 'react-dom';
+import { hasMouse, onPhone } from '../lib/motion';
+import { copyText, replyTo, saveFile, startEdit } from '../state/actions';
+import { react, removeMessage } from '../state/outbox';
+import { blockedBy } from '../state/select';
+import { set, useApp, useMe, type Spot } from '../state/store';
+import { Button, Icon, type IconName } from '../ui/basics';
+import { Dialog } from '../ui/Dialog';
+import type { Picks } from './Picks';
+
+const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+const close = () => set({ sheet: null });
+
+/** Computer par menu wahin khulta hai jahan click hua; phone par neeche se aata hai. */
+export function Menu({ picks }: { picks: Picks }) {
+  const sheet = useApp((s) => s.sheet);
+  const pop = !!sheet?.at && !onPhone() && hasMouse();
+  useLayoutEffect(() => {
+    if (!sheet) return;
+    const el = document.getElementById('sheet')!;
+    el.classList.toggle('pop', pop);
+    el.style.left = el.style.top = '';
+    if (pop && sheet.at) place(el, sheet.at);
+  }, [sheet, pop]);
+  return (
+    <Dialog id="sheet" className="sheet bottom" label="Message options" open={!!sheet} onClose={close}>
+      {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} />}
+      {sheet?.menu === 'attach' && (
+        <div className="actions">
+          <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
+          {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Camera</Act>}
+          <Act icon="file" onClick={() => picks.file()}>File</Act>
+        </div>
+      )}
+      {!pop && <div className="actions"><Act icon="close" onClick={() => {}}>Close</Act></div>}
+    </Dialog>
+  );
+}
+function place(el: HTMLElement, at: Spot) {
+  const { offsetWidth: w, offsetHeight: h } = el;
+  const [right, under] = [at.x + w + 8 > innerWidth, at.y + h + 8 > innerHeight];
+  el.style.left = `${Math.max(8, right ? at.x - w : at.x)}px`;
+  el.style.top = `${Math.max(8, under ? Math.min(at.y - 8, innerHeight - 8) - h : at.y)}px`;
+  el.style.transformOrigin = `${right ? '100%' : '0'} ${under ? '100%' : '0'}`;
+}
+const Act = ({ icon, danger, onClick, children }: { icon: IconName; danger?: boolean; onClick(): void; children: string }) => (
+  <Button className={danger ? 'danger' : ''} onClick={() => {
+    flushSync(close); // pehle band, taake focus agle kaam ko mile
+    onClick();
+  }}><Icon name={icon} />{children}</Button>
+);
+
+function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
+  const me = useMe();
+  const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
+  const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
+  if (!item) return null;
+  const c = item.content;
+  const mine = item.from === me.username;
+  const usable = c && item.id && !locked;
+  const own = item.reactions.find((r) => r.from === me.username)?.emoji;
+  return (
+    <>
+      {usable && <div className="quick">{QUICK.map((e) => <Button key={e} className={own === e ? 'own' : ''} onClick={() => { close(); void react(item, e); }}>{e}</Button>)}</div>}
+      <div className="actions">
+        {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
+        {c?.text && <Act icon="copy" onClick={() => void copyText(c.text)}>Copy text</Act>}
+        {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
+        {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
+        {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
+        {mine && (item.id || item.failed) && <Act icon="bin" danger onClick={() => void removeMessage(item)}>Delete for everyone</Act>}
+      </div>
+    </>
+  );
+}

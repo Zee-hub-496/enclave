@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17191d">
+  <meta name="apple-mobile-web-app-title" content="Enclave">
+  <title>Enclave</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/theme.js"></script>
+  <script src="/vendor/libsodium.js" defer></script>
+  <script src="/vendor/sodium.js" defer></script>
+  <script src="/src/main.tsx" type="module"></script>
+</head>
+<body>
+  <div id="boot" class="boot" role="status"><svg class="logo drawn" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z"/><path class="word" d="M178 250h156a22 22 0 0 1 22 22v62a22 22 0 0 1-22 22h-92l-44 34v-34h-20a22 22 0 0 1-22-22v-62a22 22 0 0 1 22-22z"/></svg><p>Loading Enclave…</p></div>
+  <div id="root"></div>
+  <noscript>This app needs JavaScript.</noscript>
+
+  <svg hidden>
+    <defs>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path class="solid thin" d="M4 4.500l16.500 7.500L4 19.500l2-7.500z"/><path class="cut-line" d="M6.500 12H13"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-add" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.5 0 2.8.3 3.9.8M18 14v6M15 17h6"/></symbol>
+      <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 2.8-6 6.5-6s6.5 2 6.5 6M15.5 4.800a3.5 3.5 0 010 6.400M18 14.500c2.3.8 3.5 2.7 3.5 5.5"/></symbol>
+      <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.500c1.8 2.3 5.2 2.3 7 0M9 9.500v.01M15 9.500v.01"/></symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.500l-8 8a5 5 0 01-7-7l8.5-8.500a3.5 3.5 0 015 5L10 17.500a2 2 0 01-3-3l7.5-7.5"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect class="solid thin" x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></symbol>
+      <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M8 5l11 7-11 7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0110-4.400M18 11c0 5 2 6 2 6H8M4 4l16 16M10 20.500h4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+      <symbol id="i-one" viewBox="0 0 24 24"><path pathLength="1" d="M5 13l4.5 4.500L19 7"/></symbol>
+      <symbol id="i-two" viewBox="0 0 24 24"><path pathLength="1" d="M1.5 13L6 17.5 15.5 7M10.5 16l1.5 1.500L21.5 7"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.5L6.5 5h11L20 13.5V19H4zM4 13.5h4.500l1.500 2.500h4l1.500-2.500H20"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+      <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.500 5L4 10.500 9.500 16M4 10.500h9a7 7 0 017 7V19"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M14.500 5l5.500 5.500-5.500 5.500M20 10.500h-9a7 7 0 00-7 7V19"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M5.500 15.500h-1v-11h11v1"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/></symbol>
+      <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 17l5-4 3.500 3 3-2.500 4.500 4"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.200"/></symbol>
+      <symbol id="i-word" viewBox="0 0 3675 780"><path class="solid thin" d="M77 760V53H581V174H210V350H531V468H210V638H581V760ZM670 760V233H791L798 298Q820 270 848 254Q876 238 906 231Q937 225 963 225Q1038 225 1081 258Q1124 291 1142 346Q1161 401 1161 469V760H1031V488Q1031 461 1027 435Q1023 409 1012 388Q1001 367 981 354Q961 341 927 341Q886 341 857 363Q828 385 814 422Q800 458 800 504V760ZM1498 767Q1417 767 1361 734Q1305 700 1276 640Q1246 579 1246 498Q1246 417 1277 355Q1307 294 1365 259Q1422 225 1504 225Q1568 225 1617 246Q1665 268 1695 310Q1726 351 1732 412H1606Q1595 376 1568 358Q1541 341 1505 341Q1456 341 1428 365Q1399 388 1387 424Q1375 459 1375 497Q1375 537 1388 572Q1401 607 1429 629Q1458 651 1503 651Q1540 651 1569 634Q1598 617 1607 580H1737Q1731 643 1697 684Q1663 726 1612 746Q1560 767 1498 767ZM1820 760V53H1950V760ZM2226 767Q2189 767 2156 757Q2123 747 2097 728Q2071 708 2056 678Q2040 649 2040 609Q2040 556 2061 524Q2082 491 2117 474Q2153 457 2199 451Q2245 445 2294 445H2386Q2386 412 2376 388Q2365 364 2342 350Q2320 336 2284 336Q2262 336 2242 341Q2222 347 2208 358Q2195 368 2189 386H2058Q2064 343 2086 313Q2107 283 2139 263Q2171 244 2210 235Q2248 225 2288 225Q2365 225 2414 255Q2463 284 2487 340Q2510 396 2510 476V760H2395L2392 692Q2369 726 2337 742Q2305 758 2275 763Q2246 767 2226 767ZM2253 663Q2291 663 2321 649Q2352 634 2370 608Q2387 582 2387 549V534H2264Q2249 534 2232 536Q2215 538 2201 545Q2186 551 2177 563Q2169 576 2169 597Q2169 620 2180 634Q2192 648 2211 656Q2231 663 2253 663ZM2750 760 2561 233H2703L2837 652L2970 233H3112L2923 760ZM3402 767Q3320 767 3262 733Q3205 700 3175 639Q3144 579 3144 498Q3144 418 3176 356Q3207 295 3265 260Q3322 225 3403 225Q3463 225 3508 245Q3553 266 3584 303Q3615 340 3630 387Q3646 434 3645 487Q3644 500 3643 512Q3642 524 3640 537H3273Q3276 570 3291 598Q3306 625 3333 641Q3361 657 3402 657Q3427 657 3449 651Q3471 645 3487 632Q3504 620 3510 601H3638Q3625 659 3590 696Q3555 733 3506 750Q3457 767 3402 767ZM3520 443Q3519 413 3505 387Q3491 362 3465 346Q3439 331 3400 331Q3360 331 3333 348Q3306 364 3292 389Q3278 415 3276 443Z"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6.500" width="12.500" height="11" rx="2"/><path d="M15.500 10.500L21 7.500v9l-5.500-3"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0112 0c0 5 2 6.500 2 6.500H4S6 15 6 10zM10 19.500a2.200 2.200 0 004 0"/></symbol>
+      <symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z"/></symbol>
+      <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14.500 7.500L19 12l-4.500 4.500M19 12H9.500"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.500c5-2.500 8 2.500 14 0v9c-6 2.500-9-2.500-14 0"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.500 0 2.800.3 3.900.8M15 17h6"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.500" width="14" height="9.500" rx="2"/><path d="M8 10.500V8a4 4 0 018 0v2.500"/></symbol>
+    </defs>
+  </svg>
+</body>
+</html>

@@ -1,0 +1,133 @@
+// Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
+import * as crypt from '../lib/crypto';
+import { groups, muted, native, pins } from '../lib/local';
+import { fileBlob, toText } from '../lib/media';
+import { toast } from '../lib/motion';
+import { api, codeOf, errorText, failure } from '../lib/net';
+import type { Chat, FileInfo, Item, Stub } from '../types';
+import { openChat } from './open';
+import { lockFor } from './read';
+import { directId } from './select';
+import { ask, get, myself, patchDraft, set, type Spot } from './store';
+import { eyes, resync, resyncSoon, rows, say } from './sync';
+
+export const focusText = () => document.getElementById('text')?.focus();
+
+let lastTyping = 0;
+export function sendTyping(typing: 'text' | 'voice') {
+  if (Date.now() - lastTyping < 2500) return;
+  lastTyping = Date.now();
+  say({ typing, chat: get().current });
+}
+export const stoppedTyping = () => { lastTyping = 0; };
+
+// ---------- messages ----------
+export function replyTo(item: Item) {
+  patchDraft(item.chat, { reply: item, edit: null });
+  focusText();
+}
+export function startEdit(item: Item) {
+  patchDraft(item.chat, { edit: item, reply: null, text: item.content?.text ?? '' });
+  focusText();
+}
+export function openMenu(item: Item, at: Spot | null) {
+  if (!get().sheet) set({ sheet: { menu: 'message', chat: item.chat, cid: item.cid, at } });
+}
+export function jumpTo(cid: string) {
+  const row = rows.get(cid);
+  if (!row?.isConnected) return;
+  row.scrollIntoView({ block: 'center' });
+  row.classList.remove('flash');
+  void row.offsetWidth; // animation dobara shuru ho
+  row.classList.add('flash');
+}
+export async function copyText(text: string) {
+  if (native) { native.copy(text); return toast('Copied'); }
+  try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('This browser did not allow copying.'); }
+}
+export async function saveFile(file: FileInfo) {
+  try {
+    const { blob, url } = await fileBlob(file);
+    if (!native) return Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
+    native.saveStart(file.name, file.type || 'application/octet-stream');
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    for (let i = 0; i < bytes.length; i += 393_216) native.saveChunk(toText(bytes.subarray(i, i + 393_216)));
+    native.saveEnd();
+  } catch (e) { toast(codeOf(e) === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
+}
+export async function openViewer(item: Item, from: Element | null) {
+  const file = item.content?.file;
+  if (!file?.id) return;
+  try {
+    const { url } = await fileBlob(file);
+    await Object.assign(new Image(), { src: url }).decode().catch(() => {});
+    if (get().me) set({ viewer: { item, url, from } });
+  } catch { toast('This photo is no longer on the server.'); }
+}
+
+// ---------- contacts ----------
+/** Taalluq badalna: request, accept, unlink, block. */
+export async function relate(path: 'request' | 'accept' | 'unlink' | 'block', username: string) {
+  try {
+    await api(path, { username });
+    await resync();
+    return true;
+  } catch (e) { toast(errorText(e)); return false; }
+}
+export async function removeContact(p: Stub) {
+  if (await ask(`Remove ${p.name} from your contacts? You will no longer be able to message each other.`, 'Remove')
+    && await relate('unlink', p.username)) set({ info: null });
+}
+export async function block(p: Stub) {
+  if (await ask(`Block ${p.name}? They cannot message you or send you contact requests.`, 'Block')
+    && await relate('block', p.username)) set({ info: null });
+}
+export async function removePerson(p: Stub) {
+  if (!await ask(`This deletes ${p.name}’s account and all of their messages. Continue?`, 'Delete account')) return false;
+  try { await api('remove', { username: p.username }); return true; } catch (e) { toast(errorText(e)); return false; }
+}
+export function acceptKey(p: Stub & { publicKey: string }) {
+  pins.set(myself().username, p.username, p.publicKey);
+  resyncSoon();
+}
+// Invite link: bhejne wala foran contact ban jata hai.
+export async function acceptInvite(code: string, check = true) {
+  if (check && !await ask('Add the person who sent you this link as a contact?', 'Add contact', false)) return;
+  const { username } = await api<{ username: string }>('connect', { code });
+  await resync();
+  set({ add: false });
+  void openChat(directId(myself().username, username));
+}
+
+// ---------- groups ----------
+export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[]) {
+  if (!name) throw failure('local', 'Enter a group name.');
+  if (!members.length) throw failure('local', 'Choose at least one member.');
+  const id = chat?.id ?? `g:${crypt.randomId()}`;
+  const { username } = myself();
+  const all = [username, ...members];
+  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all };
+  await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)) });
+  set({ group: null });
+  await resync();
+  if (!chat) void openChat(id);
+}
+export async function leaveGroup(chat: Chat, owner: boolean) {
+  if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
+  try {
+    await api('leave', { chat: chat.id });
+    groups.set(myself().username, chat.id, undefined);
+    set({ info: null });
+  } catch (e) { toast(errorText(e)); }
+}
+export function toggleMute(id: string) {
+  set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });
+}
+
+// ---------- photo chunna ----------
+let use: ((photo: string) => void) | null = null;
+export function choosePhoto(then: (photo: string) => void) {
+  use = then;
+  document.getElementById('pick-avatar')?.click();
+}
+export const photoChosen = (photo: string) => use?.(photo);

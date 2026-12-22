@@ -1,0 +1,35 @@
+// Is device par mehfooz cheezein. Naam "baithak" hi hain, taake purane users ka login aur data na tootay.
+export const native = typeof window === 'undefined' ? undefined : window.BaithakAndroid;
+
+const read = <T,>(key: string, fallback: T): T => JSON.parse(localStorage.getItem(key) ?? 'null') ?? fallback;
+const write = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+
+export interface Session { username: string; secretKey: string }
+const KEY = 'baithak.session';
+export const session = {
+  get: () => read<Session | null>(KEY, null),
+  set: (s: Session) => write(KEY, s),
+  clear: () => localStorage.removeItem(KEY),
+};
+
+function perUser<T>(name: string) {
+  const key = (user: string) => `baithak.${name}.${user}`;
+  return {
+    all: (user: string) => read<Record<string, T>>(key(user), {}),
+    set(user: string, id: string, value: T | undefined) {
+      const all = this.all(user);
+      if (value === undefined) delete all[id]; else all[id] = value;
+      write(key(user), all);
+      return all;
+    },
+  };
+}
+export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[] }
+export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
+export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
+export const muted = perUser<boolean>('muted');
+
+export const recentEmoji = {
+  get: () => read<string[]>('baithak.emoji', []),
+  add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),
+};

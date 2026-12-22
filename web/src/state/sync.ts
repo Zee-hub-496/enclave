@@ -1,0 +1,359 @@
+// Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
+import * as crypt from '../lib/crypto';
+import { groups, muted, native, pins, session } from '../lib/local';
+import { forgetFiles, stopPlayer } from '../lib/media';
+import { centre, messageOut, transition } from '../lib/motion';
+import { api, codeOf, failure } from '../lib/net';
+import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
+import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
+import { closeChat, forgetPlace, openChat } from './open';
+import { emptyOutbox, flush } from './outbox';
+import { dropRecording } from './recorder';
+import { readGroup, readMessage, readProfile, lockFor, type Eyes } from './read';
+import { contacts, directId, firstSaved, sorted, titleOf } from './select';
+import { dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
+
+let ws: WebSocket | null = null;
+let retry = 0;
+let retryTimer = 0;
+let asleep = false; // app background mein: wahan service ya push notifications sambhalte hain
+let wanted: string | null = null; // notification se aayi chat, login mukammal hone tak
+export const setWanted = (id: string | null) => { wanted ??= id; };
+
+/** Naye message sirf ek dafa harkat ke sath aate hain. */
+export const fresh = new Set<string>();
+/** Screen par maujood messages ke elements: hatane ki harkat aur "yahan jao" ke liye. */
+export const rows = new Map<string, HTMLElement>();
+
+export const eyes = (): Eyes => ({ me: myself(), people: get().people });
+
+// ---------- server se data ----------
+let first = true;
+async function refresh() {
+  const data = await api<MeResponse>('me');
+  const saved = session.get();
+  if (!saved || saved.username !== data.me.username || crypt.publicKeyOf(saved.secretKey) !== data.me.publicKey) throw failure('signed_out');
+  const s = get();
+  const newRequest = data.requests.find((r) => !s.server.requests.some((k) => k.username === r.username));
+  if (newRequest && !first) notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`);
+  first = false;
+
+  const self = crypt.sharedKey(data.me.publicKey, saved.secretKey);
+  const mine = readProfile(data.me.profile, data.me.username, self);
+  const { username, name, isAdmin, publicKey } = data.me;
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '' };
+
+  let known = pins.all(username);
+  const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
+    if (!known[p.username]) known = pins.set(username, p.username, p.publicKey);
+    const keyChanged = known[p.username] !== p.publicKey;
+    const shared = crypt.sharedKey(p.publicKey, me.secretKey);
+    const seen = keyChanged ? null : readProfile(profile, p.username, shared);
+    return [p.username, { ...p, keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '' }];
+  }));
+
+  const see: Eyes = { me, people };
+  const chats = new Map<string, Chat>();
+  for (const raw of data.chats) {
+    const chat = {
+      ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
+      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last),
+    };
+    if (raw.kind === 'group') {
+      const before = groups.all(username)[raw.id];
+      const info = readGroup(see, raw, before);
+      if (info && JSON.stringify(info) !== JSON.stringify(before)) groups.set(username, raw.id, info);
+      Object.assign(chat, { owner: raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [] });
+    }
+    chats.set(raw.id, chat);
+  }
+  // Jin contacts se abhi baat nahi hui woh bhi list mein hon.
+  for (const p of contacts(see)) {
+    const id = directId(username, p.username);
+    if (chats.has(id)) continue;
+    const members = new Map([username, p.username].map((u) => [u, { username: u, read: 0, delivered: 0 }]));
+    chats.set(id, { ...(s.chats.get(id) ?? newChat(id, 'direct')), members });
+  }
+
+  const { info } = s;
+  if (s.recording && !chats.has(s.recording)) dropRecording();
+  set({
+    me, people, chats, server: data, muted: muted.all(username),
+    ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
+    ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
+  });
+  if (s.current && !chats.has(s.current)) closeChat();
+
+  // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
+  if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
+    saveProfile(me.name, me.photo, me.about, true).catch(() => {});
+  }
+}
+
+// Photo aur status contacts aur group ke saathi dekh sakte hain; block kiye hue nahi.
+function profileReaders() {
+  const { server, people } = get();
+  const hidden = new Set(server.blocked.map((b) => b.username));
+  return [...people.values()].filter((p) => !p.keyChanged && !hidden.has(p.username))
+    .sort((a, b) => Number(b.friend) - Number(a.friend)).slice(0, 900).map((p) => p.username);
+}
+export function saveProfile(name: string, photo: string | null, about: string, quiet = false) {
+  const { username } = myself();
+  return api('profile', {
+    name, quiet,
+    ...crypt.seal({ kind: 'profile', photo, about }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
+  });
+}
+
+// Server se data aate waqt live events rok kar rakhte hain aur baad mein lagate hain,
+// warna thora purana jawab naye message ya online status ko mita deta.
+let loading = 0;
+const held: ServerEvent[] = [];
+export async function holdingEvents<T>(work: () => Promise<T>): Promise<T> {
+  loading++;
+  try {
+    return await work();
+  } finally {
+    if (!--loading) for (const e of held.splice(0)) onEvent(e);
+  }
+}
+
+const page = (chat: string, before?: number) =>
+  api<{ messages: RawMessage[]; more: boolean }>(`messages?chat=${encodeURIComponent(chat)}${before ? `&before=${before}` : ''}`);
+
+/** Purane messages ka agla safha. */
+export async function loadOlder(id: string) {
+  const chat = get().chats.get(id);
+  const from = chat && firstSaved(chat)?.id;
+  if (!from) return;
+  await holdingEvents(async () => {
+    const data = await page(id, from);
+    if (!get().me) return;
+    patchChat(id, (c) => ({ more: data.more, items: new Map([...c.items, ...data.messages.map((m) => [m.cid, readMessage(eyes(), m)] as const)]) }));
+  });
+}
+/** Taaza karna. User ne jitna peeche tak dekha tha utna wapas laate hain, taake us ki jagah na khoye. */
+export async function loadChat(id: string) {
+  const chat = get().chats.get(id);
+  const oldest = chat && firstSaved(chat)?.id;
+  const all: RawMessage[] = [];
+  let more = true;
+  for (let n = 0; n < 8 && more; n++) {
+    const data = await page(id, all[0]?.id);
+    all.unshift(...data.messages);
+    more = data.more;
+    if (!oldest || !data.messages.length || all[0]!.id <= oldest) break;
+  }
+  if (!get().me) return;
+  patchChat(id, (c) => {
+    const items = new Map([...c.items].filter(([, i]) => !i.id)); // jo abhi bheje nahi gaye woh rehte hain
+    for (const m of all) items.set(m.cid, readMessage(eyes(), m));
+    return { items, more, loaded: true };
+  });
+}
+
+export async function resync() {
+  await holdingEvents(async () => {
+    await refresh();
+    set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current ? c : { ...c, loaded: false }])) }));
+    const { current } = get();
+    if (current) await loadChat(current);
+  });
+  if (!get().me) return;
+  markRead();
+  openWanted();
+  wanted = null;
+  void flush('text');
+  void flush('file');
+}
+export const resyncSoon = () => void resync().catch(onSyncError);
+
+// Notification dabane par app ke paas aksar purani list hoti hai: jo chahiye woh na mile to server se taza list ke baad kholein.
+function openWanted() {
+  const s = get();
+  if (!s.me || !wanted) return;
+  if (wanted === 'requests' ? !s.server.requests.length : !s.chats.has(wanted)) return;
+  const id = wanted;
+  wanted = null;
+  if (id === 'requests') set({ info: { view: 'requests' } }); else void openChat(id);
+}
+export function openFromOutside(id: string) {
+  wanted = id;
+  openWanted();
+  if (wanted && get().me) resyncSoon();
+}
+
+export async function start() {
+  await refresh();
+  if (!get().me) return;
+  // Login ke baad app mehrab se khulti hai.
+  const hero = document.getElementById('hero');
+  await transition(hero ? 'open' : 'fade', () => set({ phase: 'app' }), hero && centre(hero));
+  openWanted();
+  connect();
+  void keepPush();
+  native?.signedIn();
+}
+
+function connect() {
+  if (asleep) return;
+  const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws = socket;
+  socket.onopen = () => {
+    retry = 0;
+    set({ offline: false });
+    resyncSoon();
+  };
+  socket.onmessage = (e) => onEvent(JSON.parse(e.data as string) as ServerEvent);
+  socket.onclose = () => {
+    if (!get().me || ws !== socket || asleep) return;
+    set({ offline: true });
+    again();
+  };
+}
+function again() {
+  retryTimer = window.setTimeout(reconnect, Math.min(15_000, 500 * 2 ** retry++));
+}
+function reconnect() {
+  api('me').then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
+}
+function onSyncError(e: unknown) {
+  if (codeOf(e) === 'signed_out') return signOut();
+  if (!codeOf(e)) console.error(e);
+  ws?.close();
+}
+export function say(data: object) {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
+}
+
+export function watchConnection() {
+  const hurry = () => {
+    const s = get();
+    if (!s.me || document.hidden || !s.offline) return;
+    clearTimeout(retryTimer);
+    retry = 0;
+    reconnect();
+  };
+  addEventListener('online', hurry);
+  document.addEventListener('visibilitychange', () => {
+    if ((native || pushOn()) && get().me) {
+      asleep = document.hidden;
+      clearTimeout(retryTimer);
+      retry = 0;
+      if (asleep) ws?.close();
+      else reconnect();
+    } else {
+      hurry();
+    }
+    markRead();
+  });
+}
+
+// ---------- live khabrein ----------
+function onEvent(e: ServerEvent) {
+  const s = get();
+  if (!s.me) return;
+  if (loading) { held.push(e); return; }
+  if (e.type === 'members' || e.type === 'chats') return resyncSoon();
+  if (e.type === 'presence') {
+    const p = s.people.get(e.username);
+    if (p) set({ people: new Map(s.people).set(p.username, { ...p, online: e.online, lastSeen: e.lastSeen ?? p.lastSeen }) });
+    return;
+  }
+  const chat = s.chats.get('message' in e ? e.message.chat : e.chat);
+  if (!chat) return resyncSoon();
+  switch (e.type) {
+    case 'message': return addMessage(chat.id, e.message);
+    case 'update': {
+      const item = readMessage(eyes(), e.message);
+      return patchChat(chat.id, (c) => ({
+        items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
+        last: c.last?.id === item.id ? item : c.last,
+      }));
+    }
+    case 'receipt': {
+      const m = chat.members.get(e.username);
+      if (m) patchChat(chat.id, (c) => ({ members: new Map(c.members).set(m.username, { ...m, read: Math.max(m.read, e.read ?? 0), delivered: Math.max(m.delivered, e.delivered ?? 0) }) }));
+      return;
+    }
+    case 'read':
+      if (!(chat.last?.id && chat.last.from !== s.me.username && chat.last.id > e.id)) patchChat(chat.id, () => ({ unread: 0 }));
+      return;
+    case 'typing': {
+      const until = Date.now() + 5000;
+      patchChat(chat.id, (c) => ({ typing: new Map(c.typing).set(e.username, { kind: e.kind, until }) }));
+      setTimeout(() => {
+        if (get().chats.get(chat.id)?.typing.get(e.username)?.until === until) stopTyping(chat.id, e.username);
+      }, 5000);
+      return;
+    }
+    case 'deleted': {
+      const item = [...chat.items.values()].find((i) => i.id === e.id);
+      const drop = () => {
+        const now = get().chats.get(chat.id);
+        if (item) dropItem(chat.id, item.cid);
+        if (now && (now.last?.id === e.id || now.unread)) resyncSoon();
+      };
+      if (item && chat.id === s.current) void messageOut(rows.get(item.cid)).then(drop); else drop();
+    }
+  }
+}
+const stopTyping = (id: string, username: string) => patchChat(id, (c) => {
+  const typing = new Map(c.typing);
+  typing.delete(username);
+  return { typing };
+});
+
+export function addMessage(id: string, raw: RawMessage) {
+  const s = get();
+  const chat = s.chats.get(id);
+  if (!chat || !s.me) return;
+  const item: Item = readMessage(eyes(), raw);
+  const isNew = !chat.last?.id || chat.last.id < raw.id;
+  const mine = raw.from === s.me.username;
+  if (isNew && !chat.items.has(raw.cid) && s.current === id) fresh.add(raw.cid);
+  patchChat(id, (c) => {
+    const typing = new Map(c.typing);
+    if (!mine) typing.delete(raw.from);
+    return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine) };
+  });
+  if (!isNew || mine) return;
+  if (s.current === id && !document.hidden) markRead();
+  else if (!s.muted[id]) notifyBrowser(id, titleOf(get(), chat), 'New message');
+}
+
+export function markRead() {
+  const s = get();
+  const chat = s.current && s.chats.get(s.current);
+  if (!chat || document.hidden || !chat.unread || !chat.loaded) return;
+  const last = sorted(chat).findLast((i) => i.id);
+  if (!last) return;
+  patchChat(chat.id, () => ({ unread: 0 }));
+  api('read', { chat: chat.id, id: last.id }).catch(() => {});
+}
+
+// ---------- bahar nikalna ----------
+export function signOut() {
+  native?.signedOut();
+  if (!native) forgetPush();
+  session.clear();
+  clearTimeout(retryTimer);
+  dropRecording();
+  stopPlayer();
+  forgetFiles();
+  emptyOutbox();
+  rows.clear();
+  fresh.clear();
+  first = true;
+  asleep = false;
+  forgetPlace();
+  forgetEveryone(); // pehle me = null, taake socket band hone par dobara connect na ho
+  set({ phase: 'auth', auth: 'login' });
+  ws?.close();
+  ws = null;
+}
+export const signedOut = (e: unknown) => {
+  if (codeOf(e) !== 'signed_out') return false;
+  signOut();
+  return true;
+};

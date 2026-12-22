@@ -1,0 +1,161 @@
+import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { dayName, midnight } from '../lib/format';
+import { calm, move, onPhone, toast } from '../lib/motion';
+import { errorText } from '../lib/net';
+import type { Chat, Item } from '../types';
+import { acceptKey } from '../state/actions';
+import { goBack } from '../state/open';
+import { offerFiles } from '../state/outbox';
+import { blockedBy, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { set, useApp, useMe } from '../state/store';
+import { loadOlder } from '../state/sync';
+import { Avatar, Button, Icon, IconButton } from '../ui/basics';
+import { Composer } from './Composer';
+import { MessageRow } from './Message';
+import { Seek } from './Seek';
+
+/** key={chat.id} ke sath banta hai: har chat ki talash, emoji aur scroll apna hota hai. */
+export function ChatView({ chat }: { chat: Chat }) {
+  const [seeking, setSeeking] = useState(false);
+  const changed = useApp((s) => blockedBy(s, chat));
+  return (
+    <div id="open" className={`open${seeking ? ' seeking' : ''}`}>
+      <Head chat={chat} onSeek={() => setSeeking(true)} />
+      {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
+      {changed && (
+        <div id="warning" className="warning" role="alert">
+          <p><strong id="warning-who">{changed.name} has a new security key.</strong> Check with them by phone or in person that they created a new account.</p>
+          <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
+        </div>
+      )}
+      <Messages chat={chat} />
+      <Composer chat={chat} blocked={!!changed} />
+    </div>
+  );
+}
+
+function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
+  const title = useApp((s) => titleOf(s, chat));
+  const photo = useApp((s) => photoOf(s, chat));
+  const typing = useApp((s) => typingText(s, chat));
+  const state = useApp((s) => stateText(s, chat));
+  return (
+    <header className="bar chat-bar">
+      <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
+      <Button id="chat-info" className="chat-head" onClick={() => set({ info: { view: 'chat', chat: chat.id } })}>
+        <Avatar name={title} photo={photo} seed={chat.id} className="small" />
+        <span className="row-main"><strong className="cut">{title}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
+      </Button>
+      <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
+    </header>
+  );
+}
+
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; first: boolean; status: Status | null };
+
+function layOut(chat: Chat, me: string): Row[] {
+  const list: Row[] = [];
+  let day = 0;
+  let previous = '';
+  for (const item of sorted(chat)) {
+    const d = midnight(item.ts);
+    if (d !== day) { list.push({ key: `day ${d}`, day: dayName(item.ts) }); previous = ''; }
+    day = d;
+    if (chat.firstUnread && item.id === chat.firstUnread) { list.push({ key: 'unread', unread: true }); previous = ''; }
+    list.push({ key: item.cid, item, first: previous !== item.from, status: item.from === me ? statusOf(me, chat, item) : null });
+    previous = item.from;
+  }
+  return list;
+}
+
+function Messages({ chat }: { chat: Chat }) {
+  const { username } = useMe();
+  const today = useApp((s) => s.today);
+  const toEnd = useApp((s) => s.toEnd);
+  const typing = useApp((s) => !!typingText(s, chat));
+  const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const firstKey = list.find((r) => 'item' in r)?.key ?? '';
+  const ol = useRef<HTMLOListElement>(null);
+  useLayoutEffect(() => {
+    if (!onPhone()) move(ol.current, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280 });
+  }, []);
+  return (
+    <Scroller toEnd={toEnd} firstKey={firstKey} settled={chat.loaded} list={ol}>
+      {chat.more && <Older id={chat.id} />}
+      {!chat.loaded && !list.length && <div id="skeleton" className="skeleton" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
+      <ol id="messages" ref={ol} className="messages">
+        {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
+          : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
+            : <MessageRow key={r.key} item={r.item} first={r.first} status={r.status} group={chat.kind === 'group'} />))}
+        {chat.loaded && !list.length && <li className="day">Only the people in this chat can read its messages.</li>}
+        {typing && chat.loaded && <li className="dots" aria-hidden="true"><i /><i /><i /></li>}
+      </ol>
+    </Scroller>
+  );
+}
+
+/** Upar pohanchne par purane messages khud aate hain. Button un ke liye hai jo keyboard istemal karte hain, ya jab internet ruk jaye. */
+function Older({ id }: { id: string }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const busy = useRef(false);
+  const load = async (say: boolean) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await loadOlder(id); } catch (e) { if (say) toast(errorText(e)); } finally { busy.current = false; }
+  };
+  useEffect(() => {
+    const watch = new IntersectionObserver(([e]) => { if (e?.isIntersecting) void load(false); }, { root: document.getElementById('scroll'), rootMargin: '400px 0px 0px' });
+    watch.observe(ref.current!);
+    return () => watch.disconnect();
+  }); // har safhe ke baad dobara dekhe ke abhi bhi nazar aa raha hai
+  return <Button id="older" ref={ref} className="quiet older" onClick={() => void load(true)}>Older messages</Button>;
+}
+
+interface ScrollerProps { toEnd: number; firstKey: string; settled: boolean; list: React.RefObject<HTMLOListElement | null>; children: ReactNode }
+interface Before { nearEnd: boolean; fromEnd: number; tall: number }
+/** Naye message par neeche rehna, purane aane par jagah na chhorna. Class is liye ke badalne se theek pehle ki paimaish chahiye. */
+class Scroller extends Component<ScrollerProps, { far: boolean }> {
+  override state = { far: false };
+  box = createRef<HTMLDivElement>();
+  watch: ResizeObserver | null = null;
+
+  get left() { const s = this.box.current!; return s.scrollHeight - s.scrollTop - s.clientHeight; }
+  end = () => { const s = this.box.current!; s.scrollTop = s.scrollHeight; this.look(); };
+  look = () => { const far = this.left >= 300; if (far !== this.state.far) this.setState({ far }); };
+
+  override componentDidMount() {
+    this.end();
+    // Keyboard khulne par aakhri message nazar aata rahe.
+    this.watch = new ResizeObserver(() => { if (!this.state.far) this.end(); });
+    this.watch.observe(this.box.current!);
+  }
+  override componentWillUnmount() { this.watch?.disconnect(); }
+  override getSnapshotBeforeUpdate(): Before {
+    const s = this.box.current!;
+    return { nearEnd: this.left < 90, fromEnd: s.scrollHeight - s.scrollTop, tall: this.props.list.current?.offsetHeight ?? 0 };
+  }
+  override componentDidUpdate(was: ScrollerProps, state: { far: boolean }, before: Before) {
+    if (state.far !== this.state.far) return;
+    const s = this.box.current!;
+    const list = this.props.list.current;
+    const down = was.toEnd !== this.props.toEnd || before.nearEnd;
+    const older = was.firstKey !== this.props.firstKey;
+    // Naya message aaye to purane jhatke ke bajaye upar khisakte hain.
+    const grew = (list?.offsetHeight ?? 0) - before.tall;
+    if (!calm() && down && was.settled && !older && grew > 0 && grew < 500 && s.scrollHeight > s.clientHeight + 1) {
+      move(list, [{ transform: `translateY(${grew}px)` }, { transform: 'none' }], { duration: 340 });
+    }
+    if (down) s.scrollTop = s.scrollHeight;
+    else if (older && Math.abs(s.scrollHeight - s.scrollTop - before.fromEnd) > 1) s.scrollTop = s.scrollHeight - before.fromEnd;
+    this.look();
+  }
+  override render() {
+    return (
+      <>
+        <div id="scroll" ref={this.box} className="scroll" tabIndex={0} aria-label="Messages" onScroll={this.look}
+          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); offerFiles(e.dataTransfer.files); }}>{this.props.children}</div>
+        <Button id="to-end" className="to-end" aria-label="Go to latest message" hidden={!this.state.far} onClick={this.end}><Icon name="down" /></Button>
+      </>
+    );
+  }
+}

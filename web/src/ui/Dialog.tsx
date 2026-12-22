@@ -1,0 +1,47 @@
+import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
+
+interface Props {
+  id: string;
+  open: boolean;
+  onClose(returned: string): void;
+  className?: string;
+  label?: string;
+  labelledby?: string;
+  outside?: boolean; // bahar dabane se band ho
+  children?: ReactNode;
+}
+
+/**
+ * Browser ka apna <dialog>: Escape, focus aur "peeche kuch na dabe" sab muft.
+ * Band hote waqt aakhri mawad rehta hai, taake jane ki animation khali na dikhe. Har dafa khulne par nayi shuruaat hoti hai.
+ * Band hamesha state se hota hai: el.close() seedha bulane par "close" event der se aata hai, aur us waqfe mein khulne wala naya dialog kho jata.
+ */
+export function Dialog({ id, open, onClose, className, label, labelledby, outside = true, children }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const kept = useRef<{ children: ReactNode; times: number; open: boolean }>({ children: null, times: 0, open: false });
+  const k = kept.current;
+  if (open) {
+    if (!k.open) k.times++;
+    k.children = children;
+  }
+  k.open = open;
+
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    if (open && !el.open) {
+      el.returnValue = '';
+      el.showModal();
+      el.scrollTop = 0;
+    }
+    if (!open && el.open) el.close();
+  }, [open]);
+
+  return (
+    <dialog id={id} ref={ref} className={className} aria-label={label} aria-labelledby={labelledby}
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(''); } }}
+      onClose={(e) => { const el = e.currentTarget; if (e.target === el && !el.open) onClose(el.returnValue); }}
+      onClick={(e) => { if (outside && e.target === e.currentTarget) onClose(''); }}>
+      <Fragment key={k.times}>{k.children}</Fragment>
+    </dialog>
+  );
+}

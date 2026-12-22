@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import * as crypt from '../src/lib/crypto';
+import { codeFrom, dayName, initials, isBigEmoji, previewOf, splitLinks } from '../src/lib/format';
+import { safeType, squeeze } from '../src/lib/media';
+import { checked, readGroup, readMessage, recipients, type Eyes } from '../src/state/read';
+import { chatList, statusOf } from '../src/state/select';
+import { newChat } from '../src/state/store';
+import type { Chat, Me, Person, RawChat, RawMessage } from '../src/types';
+
+// Teen log, asli keys ke sath
+const keys = Object.fromEntries(['ali', 'sara', 'omar'].map((u) => [u, crypt.createAccount('lamba password 1')]));
+const pub = (u: string) => keys[u]!.upload.publicKey;
+const shared = (mine: string, theirs: string) => crypt.sharedKey(pub(theirs), keys[mine]!.secretKey);
+const eyesOf = (u: string, changed: string[] = []): Eyes => ({
+  me: { username: u, name: u, self: shared(u, u), publicKey: pub(u), secretKey: keys[u]!.secretKey } as Me,
+  people: new Map(Object.keys(keys).filter((o) => o !== u).map((o) => [o, { username: o, name: o.toUpperCase(), friend: true, shared: shared(u, o), publicKey: pub(o), keyChanged: changed.includes(o) } as Person])),
+});
+const lock = (from: string, to: string[]) => to.map((username) => ({ username, shared: shared(from, username) }));
+function message(from: string, chat: string, content: object, reader: string, claimed = from): RawMessage {
+  const cid = crypt.randomId();
+  const s = crypt.seal(content, { from, chat, cid }, lock(from, ['ali', 'sara', 'omar']));
+  return { id: 1, chat, cid, from: claimed, ts: 1, box: s.box, key: s.keys[reader], reactions: [] };
+}
+
+describe('encryption', () => {
+  it('password se wohi key wapas milti hai, ghalat password se nahi', () => {
+    const { secretKey, upload } = keys.ali!;
+    const { authKey, wrapKey } = crypt.loginKeys('lamba password 1', upload.salt);
+    expect(authKey).toBe(upload.authKey);
+    expect(crypt.unwrapSecretKey(upload.wrappedKey, wrapKey)).toBe(secretKey);
+    expect(() => crypt.unwrapSecretKey(upload.wrappedKey, crypt.loginKeys('ghalat password', upload.salt).wrapKey)).toThrow();
+  });
+  it('message dost kholta hai; doosre ka naam, doosri chat ya badla hua box nahi khulta', () => {
+    const raw = message('ali', 'ali:sara', { kind: 'text', text: 'Salam' }, 'sara');
+    expect(readMessage(eyesOf('sara'), raw).content?.text).toBe('Salam');
+    expect(readMessage(eyesOf('sara'), { ...raw, from: 'omar' }).content).toBeNull();
+    expect(readMessage(eyesOf('sara'), { ...raw, chat: 'g:x' }).content).toBeNull();
+    expect(readMessage(eyesOf('sara'), { ...raw, cid: crypt.randomId() }).content).toBeNull();
+    expect(readMessage(eyesOf('sara'), { ...raw, box: `${raw.box.slice(0, -4)}AAAA` }).content).toBeNull();
+    expect(readMessage(eyesOf('omar'), raw).content).toBeNull();
+    expect(readMessage(eyesOf('sara', ['ali']), raw).content).toBeNull(); // key badal chuki
+  });
+  it('group ka member doosre ke naam se message nahi bana sakta', () => {
+    const cid = crypt.randomId();
+    const s = crypt.seal({ kind: 'text', text: 'naqli' }, { from: 'ali', chat: 'g:x', cid }, lock('omar', ['sara']));
+    const raw = { id: 1, chat: 'g:x', cid, ts: 1, box: s.box, key: s.keys.sara, reactions: [] };
+    expect(readMessage(eyesOf('sara'), { ...raw, from: 'ali' }).content).toBeNull();
+    expect(readMessage(eyesOf('sara'), { ...raw, from: 'omar' }).content).toBeNull();
+  });
+  it('files aur security number', () => {
+    const bytes = new Uint8Array([1, 2, 3, 250]);
+    const { key, data } = crypt.encryptFile(bytes);
+    expect(crypt.decryptFile(data, key)).toEqual(bytes);
+    const [a, b] = ['ali', 'sara'].map((username) => ({ username, publicKey: pub(username) }));
+    expect(crypt.safetyNumber(a!, b!)).toEqual(crypt.safetyNumber(b!, a!));
+    expect(crypt.safetyNumber(a!, b!)).toHaveLength(12);
+  });
+});
+
+describe('badla hua app jo bhi bheje', () => {
+  it('ghalat shakal rad hoti hai', () => {
+    for (const c of [null, 5, 'x', {}, { kind: 'naya' }, { kind: 'text', text: { a: 1 } }, { kind: 'image' }, { kind: 'file', file: { id: 'x' } }]) expect(checked(c)).toBeNull();
+  });
+  it('baqi saaf ho kar aata hai', () => {
+    const c = checked({ kind: 'voice', reply: { cid: 1, from: {}, text: [] }, file: { id: 'x', key: 'y', name: {}, size: 'q', w: '<b>', h: Infinity, seconds: -1, peaks: [null, 'a', 99, 0.5], thumb: {} } });
+    expect(c?.file).toEqual({ id: 'x', key: 'y', name: 'file', type: '', size: 0, thumb: '', w: 0, h: 0, seconds: 0, peaks: [0, 0, 1, 0.5] });
+    expect(c?.reply).toEqual({ cid: '', from: '', text: '' });
+  });
+  it('HTML aur SVG kabhi apni type se nahi khulte', () => {
+    expect(safeType('image/png')).toBe('image/png');
+    for (const t of ['text/html', 'image/svg+xml', 'text/javascript', 'application/pdf;x']) expect(safeType(t)).toBe('application/octet-stream');
+  });
+});
+
+describe('groups', () => {
+  const raw = (from: string, version: number, members: unknown[], name = 'Chai') => {
+    const cid = crypt.randomId();
+    const s = crypt.seal({ kind: 'group', version, name, photo: 4, members }, { from, chat: 'g:x', cid }, lock(from, ['sara']));
+    return { id: 'g:x', kind: 'group', members: [], unread: 0, last: null, owner: from, info: { cid, box: s.box, key: s.keys.sara, from } } as RawChat;
+  };
+  it('server purani maloomat ya naya malik nahi de sakta', () => {
+    const v2 = readGroup(eyesOf('sara'), raw('ali', 2, ['ali', 'sara', null, {}]), undefined)!;
+    expect(v2).toEqual({ owner: 'ali', version: 2, name: 'Chai', photo: null, members: ['ali', 'sara'] });
+    expect(readGroup(eyesOf('sara'), raw('ali', 1, ['ali', 'sara', 'omar']), v2)).toBe(v2);
+    expect(readGroup(eyesOf('sara'), raw('omar', 9, ['omar', 'sara']), v2)).toBe(v2);
+    expect(readGroup(eyesOf('sara'), raw('ali', 3, ['ali', 'sara'], 'Naya'), v2)?.name).toBe('Naya');
+  });
+  it('message sirf malik ki list walon ke liye lock hota hai', () => {
+    const member = (username: string) => [username, { username, read: 0, delivered: 0 }] as const;
+    const chat: Chat = { ...newChat('g:x', 'group'), members: new Map([member('ali'), member('sara'), member('omar')]), sealedMembers: ['ali', 'sara'] };
+    expect(recipients(eyesOf('ali'), chat).map((r) => r.username)).toEqual(['ali', 'sara']); // omar ko server ne ghusaya
+    expect(recipients(eyesOf('ali', ['sara']), chat).map((r) => r.username)).toEqual(['ali']);
+  });
+});
+
+describe('dikhana', () => {
+  it('din, naam, links, emoji', () => {
+    const now = new Date(2026, 11, 22, 1, 0).getTime();
+    expect(dayName(now - 30 * 60_000, now)).toBe('Today');
+    expect(dayName(now - 2 * 3_600_000, now)).toBe('Yesterday');
+    expect(dayName(now - 3 * 86_400_000, now)).toBe('Saturday');
+    expect(dayName(new Date(2025, 0, 5).getTime(), now)).toBe('5 Jan 2025');
+    expect([initials('Ali Raza'), initials('sara'), initials('🌙'), initials('محمد علی')]).toEqual(['AR', 'S', '?', 'مع']);
+    expect(splitLinks('dekho https://a.b/c?d=1 yahan')).toEqual(['dekho ', 'https://a.b/c?d=1', ' yahan']);
+    expect([isBigEmoji('🎉🔥'), isBigEmoji('❤️'), isBigEmoji('ok 🎉'), isBigEmoji('')]).toEqual([true, true, false, false]);
+    expect(codeFrom(' https://x.y/#invite=abc ')).toBe('abc');
+    expect(previewOf({ kind: 'voice', text: '', file: { name: 'voice', type: '', size: 1, seconds: 65 } })).toBe('Voice note 1:05');
+    expect(squeeze([0, 0.5, 1, 0.25], 2)).toEqual([0.5, 1]);
+  });
+  it('ticks aur list ki tarteeb', () => {
+    const at = (username: string, read: number, delivered: number) => [username, { username, read, delivered }] as const;
+    const item = (id: number | undefined, ts: number) => ({ id, chat: 'c', cid: `${ts}`, from: 'ali', ts, content: null, reactions: [] });
+    const chat = (id: string, ts: number, more: Partial<Chat> = {}): Chat => ({ ...newChat(id, id.startsWith('g:') ? 'group' : 'direct'), last: item(1, ts), ...more });
+    const g = chat('g:x', 5, { members: new Map([at('ali', 9, 9), at('sara', 3, 5), at('omar', 4, 4)]), title: 'Cricket' });
+    expect([undefined, 3, 4, 5].map((id) => statusOf('ali', g, item(id, 1)))).toEqual(['clock', 'read', 'two', 'one']);
+    const { me, people } = eyesOf('ali');
+    const s = { me, people, current: null, chats: new Map([chat('ali:sara', 1), g, chat('ali:omar', 9, { unread: 2 })].map((c) => [c.id, c])) };
+    const ids = (...a: ['all' | 'unread' | 'groups', string]) => chatList(s, ...a).map((c) => c.id);
+    expect(ids('all', '')).toEqual(['ali:omar', 'g:x', 'ali:sara']);
+    expect(ids('unread', '')).toEqual(['ali:omar']);
+    expect(ids('groups', '')).toEqual(['g:x']);
+    expect(ids('all', 'CRI')).toEqual(['g:x']);
+  });
+});

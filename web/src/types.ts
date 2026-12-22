@@ -1,0 +1,141 @@
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file';
+
+export interface FileInfo {
+  id?: string;
+  key?: string;
+  name: string;
+  type: string;
+  size: number;
+  thumb?: string;
+  w?: number;
+  h?: number;
+  seconds?: number;
+  peaks?: number[];
+}
+export interface Quote { cid: string; from: string; text: string }
+export interface Content {
+  kind: Kind;
+  text: string;
+  file?: FileInfo;
+  reply?: Quote | null;
+  forwarded?: boolean;
+}
+export interface Reaction { from: string; emoji: string }
+
+export interface Item {
+  id?: number; // server ne qabool kiya to milti hai
+  chat: string;
+  cid: string;
+  from: string;
+  ts: number;
+  edited?: boolean;
+  content: Content | null; // null: khul nahi saka
+  reactions: Reaction[];
+  blob?: Blob; // sirf bhejne ke dauran
+  failed?: string | null;
+}
+
+export interface Member { username: string; read: number; delivered: number }
+export interface Typing { kind: 'text' | 'voice'; until: number }
+
+export interface Chat {
+  id: string;
+  kind: 'direct' | 'group';
+  members: ReadonlyMap<string, Member>;
+  unread: number;
+  last: Item | null;
+  items: ReadonlyMap<string, Item>;
+  more: boolean;
+  loaded: boolean;
+  typing: ReadonlyMap<string, Typing>;
+  firstUnread?: number | null;
+  // sirf group
+  owner?: string;
+  version: number;
+  title: string;
+  photo: string | null;
+  sealedMembers: string[];
+}
+
+export interface Sealed { cid: string; box: string; key?: string }
+export interface Person {
+  username: string;
+  name: string;
+  publicKey: string;
+  friend: boolean;
+  online: boolean;
+  lastSeen?: number | null;
+  keyChanged: boolean;
+  shared: Uint8Array;
+  photo: string | null;
+  about: string;
+}
+export interface Me {
+  username: string;
+  name: string;
+  isAdmin: boolean;
+  publicKey: string;
+  secretKey: string;
+  self: Uint8Array;
+  photo: string | null;
+  about: string;
+}
+export interface Stub { username: string; name: string; ts?: number }
+
+// ---------- server ke jawab ----------
+export interface RawMessage {
+  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean;
+  box: string; key?: string; v1?: boolean;
+  reactions: (Sealed & { from: string })[];
+}
+export interface RawChat {
+  id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;
+  owner?: string; info?: (Sealed & { from: string }) | null;
+}
+export interface Settings {
+  ttlDays: number;
+  maxFile: number;
+  vapid: string;
+  canInvite: boolean;
+  reports: number;
+  requests: Stub[];
+  sent: Stub[];
+  blocked: Stub[];
+}
+export interface MeResponse extends Settings {
+  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[] };
+  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
+  chats: RawChat[];
+}
+export type ServerEvent =
+  | { type: 'members' }
+  | { type: 'chats' }
+  | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
+  | { type: 'message'; message: RawMessage }
+  | { type: 'update'; message: RawMessage }
+  | { type: 'receipt'; chat: string; username: string; read?: number; delivered?: number }
+  | { type: 'read'; chat: string; id: number }
+  | { type: 'typing'; chat: string; username: string; kind: 'text' | 'voice' }
+  | { type: 'deleted'; chat: string; id: number };
+
+export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
+export type Theme = 'system' | 'light' | 'dark';
+
+/** Android app ke andar MainActivity deta hai. */
+export interface Native {
+  signedIn(): void;
+  signedOut(): void;
+  chats(json: string): void;
+  theme?(dark: boolean): void;
+  share(text: string): void;
+  copy(text: string): void;
+  saveStart(name: string, type: string): void;
+  saveChunk(base64: string): void;
+  saveEnd(): void;
+}
+declare global {
+  interface Window {
+    BaithakAndroid?: Native;
+    baithak: { open(id: string): void; back(): boolean };
+  }
+}

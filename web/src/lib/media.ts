@@ -1,0 +1,167 @@
+// Photos, voice notes aur files.
+import { create } from 'zustand';
+import type { FileInfo } from '../types';
+import { decryptFile } from './crypto';
+import { download, failure } from './net';
+
+export interface Opened { url: string; blob: Blob }
+const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
+
+export function fileBlob(file: FileInfo): Promise<Opened> {
+  const { id, key } = file;
+  if (!id || !key) return Promise.reject(failure('no_file'));
+  let job = urls.get(id);
+  if (!job) {
+    job = download(id).then((data) => {
+      const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
+      return { blob, url: URL.createObjectURL(blob) };
+    });
+    job.catch(() => urls.delete(id));
+    urls.set(id, job);
+  }
+  return job;
+}
+export const rememberBlob = (id: string, blob: Blob) => urls.set(id, Promise.resolve({ blob, url: URL.createObjectURL(blob) }));
+
+export function forgetFiles() {
+  for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
+  urls.clear();
+}
+
+// HTML ya SVG jaisi file browser mein khul kar code na chala sake.
+export const safeType = (type: string) => (/^(image\/(jpeg|png|gif|webp|avif)|video\/(mp4|webm|quicktime|3gpp)|audio\/[\w.+-]+(;.*)?|application\/pdf)$/.test(type) ? type : 'application/octet-stream');
+
+const photoUrls = new Map<string, string>(); // chhoti tasveerein (base64) -> blob URL; CSP data: ki ijazat nahi deta
+export function photoUrl(b64: string) {
+  let url = photoUrls.get(b64);
+  if (!url) {
+    let bytes;
+    try { bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return undefined; }
+    url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    photoUrls.set(b64, url);
+  }
+  return url;
+}
+
+const canvasBlob = (canvas: HTMLCanvasElement, quality: number) => new Promise<Blob>((ok, no) => {
+  canvas.toBlob((b) => (b ? ok(b) : no(new Error('canvas'))), 'image/jpeg', quality);
+});
+export function toText(bytes: Uint8Array) {
+  let text = '';
+  for (const b of bytes) text += String.fromCharCode(b);
+  return btoa(text);
+}
+const toBase64 = async (blob: Blob) => toText(new Uint8Array(await blob.arrayBuffer()));
+function draw(source: ImageBitmap, w: number, h: number, crop = { x: 0, y: 0, w: source.width, h: source.height }) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(source, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+  return canvas;
+}
+
+// Photo ko dobara banane se us mein chhupi location (GPS) bhi nikal jati hai.
+export async function preparePhoto(blob: Blob) {
+  const img = await createImageBitmap(blob);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const [w, h] = [Math.max(1, Math.round(img.width * scale)), Math.max(1, Math.round(img.height * scale))];
+  const out = blob.type === 'image/gif' ? blob : await canvasBlob(draw(img, w, h), 0.82);
+  const t = 32 / Math.max(w, h);
+  const thumb = await toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(w * t)), Math.max(1, Math.round(h * t))), 0.5));
+  return { blob: out, w, h, thumb };
+}
+
+export async function prepareAvatar(blob: Blob) {
+  const img = await createImageBitmap(blob);
+  const side = Math.min(img.width, img.height);
+  return toBase64(await canvasBlob(draw(img, 192, 192,
+    { x: (img.width - side) / 2, y: (img.height - side) / 2, w: side, h: side }), 0.75));
+}
+
+// ---------- voice note ----------
+export async function startRecording(onTick: (seconds: number, level: number) => void) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find((t) => MediaRecorder.isTypeSupported(t));
+  const recorder = new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 32_000 });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => chunks.push(e.data);
+
+  const audio = new AudioContext();
+  const analyser = audio.createAnalyser();
+  analyser.fftSize = 512;
+  audio.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Uint8Array(analyser.fftSize);
+  const levels: number[] = [];
+  const began = Date.now();
+  const timer = setInterval(() => {
+    analyser.getByteTimeDomainData(samples);
+    const level = Math.max(...samples.map((v) => Math.abs(v - 128))) / 128;
+    levels.push(level);
+    onTick((Date.now() - began) / 1000, level);
+  }, 100);
+  recorder.start();
+
+  const stop = () => new Promise<void>((resolve) => {
+    clearInterval(timer);
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      void audio.close();
+      resolve();
+    };
+    recorder.stop();
+  });
+  return {
+    cancel: stop,
+    async finish() {
+      const seconds = (Date.now() - began) / 1000;
+      await stop();
+      return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 36) };
+    },
+  };
+}
+export type Recorder = Awaited<ReturnType<typeof startRecording>>;
+
+export function squeeze(levels: number[], count: number) {
+  const top = Math.max(0.05, ...levels);
+  return Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * levels.length) / count);
+    const part = levels.slice(from, Math.max(Math.floor(((i + 1) * levels.length) / count), from + 1));
+    return Math.round((Math.max(0, ...part) / top) * 100) / 100;
+  });
+}
+
+// ---------- player: ek waqt mein ek hi awaz ----------
+export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: 1 }));
+let audio: HTMLAudioElement | null = null;
+function speaker() {
+  if (audio) return audio;
+  const a = audio = new Audio();
+  const sync = () => usePlayer.setState({ playing: !a.paused, at: a.currentTime });
+  for (const e of ['play', 'pause', 'timeupdate']) a.addEventListener(e, sync);
+  a.addEventListener('ended', () => { a.currentTime = 0; sync(); });
+  return a;
+}
+
+export async function togglePlay(cid: string, file: FileInfo) {
+  const a = speaker();
+  if (usePlayer.getState().cid === cid) return a.paused ? a.play() : a.pause();
+  const { url } = await fileBlob(file);
+  a.src = url;
+  a.playbackRate = usePlayer.getState().speed;
+  usePlayer.setState({ cid, at: 0 });
+  await a.play();
+}
+export function seekVoice(cid: string, seconds: number) {
+  if (usePlayer.getState().cid === cid) speaker().currentTime = seconds;
+}
+export function nextSpeed() {
+  const speed = ({ 1: 1.5, 1.5: 2 } as Record<number, number>)[usePlayer.getState().speed] ?? 1;
+  speaker().playbackRate = speed;
+  usePlayer.setState({ speed });
+}
+export function stopPlayer() {
+  audio?.pause();
+  audio?.removeAttribute('src');
+  usePlayer.setState({ cid: null, playing: false, at: 0 });
+}

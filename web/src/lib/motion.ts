@@ -1,20 +1,28 @@
+import { flushSync } from 'react-dom';
+
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 export const calm = () => quiet.matches || document.hidden;
 export const SPRING = 'cubic-bezier(.25, 1.18, .4, 1)';
 export const GLIDE = 'cubic-bezier(.22, .9, .3, 1)';
 
-export function move(el, frames, options) {
-  if (calm() || !el?.animate) return null;
+export function move(el: HTMLElement | null | undefined, frames: Keyframe[], options?: KeyframeAnimationOptions) {
+  if (!el || calm()) return null;
   return el.animate(frames, { duration: 300, easing: GLIDE, ...options });
 }
-const settled = (animation) => animation?.finished?.catch(() => {});
+const settled = (animation: Animation | null) => animation?.finished?.catch(() => {});
 
 // Poori screen badalna: phone par chat andar/bahar khisakti hai, theme aur login daire mein khulte hain.
 let turn = 0;
-export function transition(kind, update, at) {
+export type Turn = 'into' | 'back' | 'open' | 'fade';
+export interface Spot { x: number; y: number }
+export function transition(kind: Turn | null, update: () => void, at?: Spot | null): Promise<unknown> {
   let done = false;
-  const run = () => { if (!done) { done = true; update(); } };
+  const run = () => {
+    if (done) return;
+    done = true;
+    flushSync(update); // naya screen isi waqt banna chahiye, browser us ki tasveer leta hai
+  };
   if (!kind || calm() || !document.startViewTransition) { run(); return Promise.resolve(); }
   const root = document.documentElement;
   const mine = ++turn;
@@ -29,43 +37,25 @@ export function transition(kind, update, at) {
   t.finished.catch(() => {}).then(() => { if (turn === mine) delete root.dataset.turn; });
   return t.updateCallbackDone.catch(() => {});
 }
-export const centre = (el) => {
+export const centre = (el: Element): Spot => {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
 };
 
-// List ki tarteeb badle to rows apni nayi jagah tak khisakti hain.
-export function flip(parent, change) {
-  if (calm()) return change();
-  const before = new Map([...parent.children].map((el) => [el, el.getBoundingClientRect().top]));
-  change();
-  let n = 0;
-  for (const el of parent.children) {
-    const was = before.get(el);
-    if (was === undefined) {
-      if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 18, fill: 'backwards' });
-      n++;
-      continue;
-    }
-    const by = was - el.getBoundingClientRect().top;
-    if (by) move(el, [{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 380 });
-  }
-}
-
-export function messageIn(el, mine) {
+export function messageIn(el: HTMLElement, mine: boolean) {
   move(el, [
     { opacity: 0, transform: mine ? 'translate(10px, 22px) scale(.9)' : 'translate(-8px, 12px) scale(.94)' },
     { opacity: 1, transform: 'none' },
   ], { duration: 300, easing: SPRING });
 }
-export const messageOut = async (el) => settled(el?.isConnected && move(el, [
+export const messageOut = async (el?: HTMLElement | null) => settled(!el?.isConnected ? null : move(el, [
   { height: `${el.offsetHeight}px`, opacity: 1, transform: 'none' },
   { height: `${el.offsetHeight}px`, opacity: 0, transform: 'scale(.86)', offset: 0.5 },
-  { height: 0, marginTop: 0, opacity: 0, transform: 'scale(.86)' },
+  { height: '0', marginTop: '0', opacity: 0, transform: 'scale(.86)' },
 ], { duration: 300, fill: 'forwards' }));
 
 // Sirf emoji wala message: woh emoji ur kar bikharte hain.
-export function burst(el, emoji) {
+export function burst(el: HTMLElement, emoji: string) {
   if (calm()) return;
   const layer = document.createElement('span');
   layer.className = 'burst';
@@ -74,7 +64,7 @@ export function burst(el, emoji) {
   const parts = [...emoji.matchAll(/\p{Extended_Pictographic}\uFE0F?/gu)].map((m) => m[0]);
   for (let i = 0; i < 10; i++) {
     const s = document.createElement('i');
-    s.textContent = parts[i % parts.length];
+    s.textContent = parts[i % parts.length] ?? '';
     layer.append(s);
     const angle = -Math.PI / 2 + (i - 4.5) * 0.27;
     const far = 90 + Math.random() * 90;
@@ -89,7 +79,7 @@ export function burst(el, emoji) {
 }
 
 // Photo apni jagah se bari ho kar khulti hai, aur wahin wapas jati hai.
-export function zoom(img, from, back = false) {
+export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false): Promise<unknown> {
   const to = img.getBoundingClientRect();
   if (!from?.width || !to.width || !img.naturalWidth) return Promise.resolve();
   const fit = Math.min(to.width / img.naturalWidth, to.height / img.naturalHeight);
@@ -97,34 +87,36 @@ export function zoom(img, from, back = false) {
   const scale = Math.max(from.width / w, from.height / h);
   const x = from.left + from.width / 2 - (to.left + to.width / 2);
   const y = from.top + from.height / 2 - (to.top + to.height / 2);
-  const small = { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0.4 };
-  const full = { transform: 'none', opacity: 1 };
+  const small: Keyframe = { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0.4 };
+  const full: Keyframe = { transform: 'none', opacity: 1 };
   return Promise.resolve(settled(move(img, back ? [full, small] : [small, full], { duration: back ? 220 : 340 })));
 }
 
 // Message ko daayein khiskana = jawab dena.
-export function onSwipe(el, sign, action) {
-  let start = null;
+export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => void, signal: AbortSignal) {
+  let start: Spot | null = null;
   let by = 0;
-  let icon = null;
+  let icon: HTMLElement | null = null;
   el.addEventListener('touchstart', (e) => {
-    start = e.touches.length === 1 && !e.target.closest('.wave, video') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    const t = e.touches[0]!;
+    start = e.touches.length === 1 && !(e.target as Element).closest('.wave, video') ? { x: t.clientX, y: t.clientY } : null;
     by = 0;
-  }, { passive: true });
+  }, { passive: true, signal });
   el.addEventListener('touchmove', (e) => {
     if (!start) return;
-    const dx = e.touches[0].clientX - start.x;
-    if (!by && Math.abs(e.touches[0].clientY - start.y) > 10) { start = null; return; }
+    const t = e.touches[0]!;
+    const dx = t.clientX - start.x;
+    if (!by && Math.abs(t.clientY - start.y) > 10) { start = null; return; }
     if (dx < 12 && !by) return;
     if (!icon) { icon = sign(); el.append(icon); }
     const was = by;
     by = Math.max(0.1, Math.min(76, (dx - 12) * 0.62));
     el.style.transform = `translateX(${by}px)`;
-    icon.style.opacity = Math.min(1, by / 48);
+    icon.style.opacity = String(Math.min(1, by / 48));
     icon.classList.toggle('ready', by > 48);
     if (by > 48 && was <= 48) navigator.vibrate?.(12);
-  }, { passive: true });
-  const end = (e) => {
+  }, { passive: true, signal });
+  const end = (e: TouchEvent) => {
     if (!start || !by) { start = null; return; }
     const go = e.type === 'touchend' && by > 48;
     move(el, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 320, easing: SPRING });
@@ -134,13 +126,13 @@ export function onSwipe(el, sign, action) {
     by = 0;
     if (go) action();
   };
-  el.addEventListener('touchend', end);
-  el.addEventListener('touchcancel', end);
+  el.addEventListener('touchend', end, { signal });
+  el.addEventListener('touchcancel', end, { signal });
 }
 
-// ---------- chhoti ittila aur sawal: browser ke purane dabbon ki jagah ----------
-const front = () => [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
-export function toast(text) {
+// Chhoti ittila. Khule dialog ke andar lagti hai, warna us ke peeche chhup jati.
+const front = () => [...document.querySelectorAll<HTMLElement>('dialog[open]')].at(-1) ?? document.body;
+export function toast(text: string) {
   document.querySelector('.toast')?.remove();
   const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
   el.setAttribute('role', 'alert');
@@ -149,13 +141,20 @@ export function toast(text) {
   el.addEventListener('click', leave);
   setTimeout(leave, Math.max(3500, text.length * 75));
 }
-export function ask(text, yes, danger = true) {
-  const box = document.getElementById('confirm');
-  document.getElementById('confirm-text').textContent = text;
-  const button = document.getElementById('confirm-yes');
-  button.textContent = yes;
-  button.classList.toggle('stop', danger);
-  box.returnValue = '';
-  box.showModal();
-  return new Promise((resolve) => box.addEventListener('close', () => resolve(box.returnValue === 'yes'), { once: true }));
+
+/** Dair tak dabana ya right-click. e sirf right-click par hota hai. */
+export function onLongPress(el: HTMLElement, action: (e?: MouseEvent) => void, signal: AbortSignal) {
+  let timer = 0;
+  const cancel = () => clearTimeout(timer);
+  el.addEventListener('touchstart', () => { timer = window.setTimeout(() => { navigator.vibrate?.(15); action(); }, 450); }, { passive: true, signal });
+  for (const e of ['touchend', 'touchmove', 'touchcancel']) el.addEventListener(e, cancel, { passive: true, signal });
+  el.addEventListener('contextmenu', (e) => {
+    if ((e.target as Element).closest('a')) return;
+    e.preventDefault();
+    cancel();
+    if (!document.querySelector('dialog[open]')) action(e);
+  }, { signal });
 }
+
+export const onPhone = () => matchMedia('(max-width: 760px)').matches;
+export const hasMouse = () => matchMedia('(pointer: fine)').matches;

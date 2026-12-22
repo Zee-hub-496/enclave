@@ -1,0 +1,167 @@
+// Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
+import * as crypt from '../lib/crypto';
+import { create } from 'zustand';
+import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
+import { toast } from '../lib/motion';
+import { api, codeOf, errorText, failure, upload } from '../lib/net';
+import type { Content, Item, Quote, RawMessage } from '../types';
+import { previewOf } from '../lib/format';
+import { recipients } from './read';
+import { addMessage, eyes, fresh, signOut } from './sync';
+import { blockedBy } from './select';
+import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
+
+type Lane = 'text' | 'file';
+interface Waiting { chat: string; cid: string }
+const outbox: Record<Lane, Waiting[]> = { text: [], file: [] };
+const flushing: Record<Lane, boolean> = { text: false, file: false };
+export const useUploads = create<Record<string, number>>()(() => ({}));
+
+export const unsent = () => outbox.text.length + outbox.file.length;
+export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; };
+const find = ({ chat, cid }: Waiting) => get().chats.get(chat)?.items.get(cid);
+const lineUp = (item: Item) => {
+  const lane = item.blob ? 'file' : 'text';
+  outbox[lane].push({ chat: item.chat, cid: item.cid });
+  void flush(lane);
+};
+
+function queue(chat: string, content: Content, blob?: Blob) {
+  const item: Item = { chat, cid: crypt.randomId(), from: myself().username, ts: Date.now(), content, blob, reactions: [] };
+  const open = get().current === chat;
+  if (open) fresh.add(item.cid);
+  putItem(item);
+  if (open) set((s) => ({ toEnd: s.toEnd + 1 }));
+  lineUp(item);
+}
+
+export async function flush(lane: Lane) {
+  if (flushing[lane] || !get().me) return;
+  flushing[lane] = true;
+  const list = outbox[lane];
+  try {
+    while (list[0]) {
+      const at = list[0];
+      try {
+        await deliver(at);
+      } catch (e) {
+        const code = codeOf(e);
+        if (code === 'signed_out') return signOut();
+        if (code === 'offline') { setTimeout(() => void flush(lane), 3000); return; }
+        const item = find(at);
+        if (item) putItem({ ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) });
+      }
+      if (list[0] === at) list.shift();
+    }
+  } finally {
+    flushing[lane] = false;
+  }
+}
+
+async function deliver(at: Waiting) {
+  let item = find(at);
+  if (!item?.content) return; // bhejne se pehle hi mita diya
+  const { blob } = item;
+  const { file } = item.content;
+  if (blob && file && !file.id) {
+    const { key, data } = crypt.encryptFile(new Uint8Array(await blob.arrayBuffer()));
+    const id = await upload(at.chat, data, (p) => useUploads.setState({ [at.cid]: p }));
+    rememberBlob(id, blob);
+    item = { ...item, content: { ...item.content, file: { ...file, id, key } } };
+    if (!find(at)) return;
+    putItem(item); // dobara koshish ho to file phir se upload na ho
+  }
+  const chat = get().chats.get(at.chat);
+  if (!chat) throw failure('no_chat');
+  const sealed = crypt.seal(item.content!, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
+  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id });
+  addMessage(chat.id, message);
+}
+
+export function resend(item: Item) {
+  putItem({ ...item, failed: null });
+  lineUp(item);
+}
+
+const quoteOf = (item: Item | null | undefined): Quote | null => item ? { cid: item.cid, from: item.from, text: previewOf(item.content).slice(0, 160) } : null;
+/** Jis message ka jawab de rahe hain woh ek hi dafa istemal hota hai. */
+function takeReply(chat: string) {
+  const reply = quoteOf(get().drafts.get(chat)?.reply);
+  if (reply) patchDraft(chat, { reply: null });
+  return reply;
+}
+export function canWrite() {
+  const s = get();
+  const chat = s.current ? s.chats.get(s.current) : undefined;
+  return chat && !blockedBy(s, chat) ? chat : null;
+}
+
+export async function sendText(text: string) {
+  const chat = canWrite();
+  if (!text || !chat) return;
+  const { edit } = get().drafts.get(chat.id) ?? emptyDraft;
+  const reply = takeReply(chat.id);
+  patchDraft(chat.id, emptyDraft);
+  if (!edit) return queue(chat.id, { kind: 'text', text, reply });
+  if (!edit.content || text === edit.content.text) return;
+  try {
+    await api('edit', { id: edit.id, ...crypt.seal({ ...edit.content, text }, { from: myself().username, chat: chat.id, cid: edit.cid }, recipients(eyes(), chat)) });
+  } catch (e) { toast(errorText(e)); }
+}
+
+export async function sendFile(chat: string, f: File, text = '') {
+  const reply = takeReply(chat);
+  const base = { name: (f.name || 'file').slice(0, 120), type: f.type, size: f.size };
+  if (f.type.startsWith('image/')) {
+    try {
+      const { blob, ...shape } = await preparePhoto(f);
+      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, type: blob.type, size: blob.size } }, blob);
+    } catch { /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */ }
+  }
+  if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
+  queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
+}
+export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
+  queue(chat, { kind: 'voice', text: '', reply: takeReply(chat), file: { name: 'voice', type: blob.type, size: blob.size, seconds, peaks } }, blob);
+}
+
+/** Chunne se pehle jaanch: bari files yahin ruk jati hain. */
+export function offerFiles(list: Iterable<File>) {
+  const files = [...list];
+  if (!files.length || !canWrite()) return;
+  const { maxFile } = get().server;
+  const small = files.filter((f) => f.type.startsWith('image/') || f.size <= maxFile);
+  if (small.length < files.length) toast(`Files can be up to ${Math.floor(maxFile / 1048576)} MB.`);
+  if (small.length) set({ preview: small });
+}
+
+export async function forward(item: Item, chat: string) {
+  if (!item.content) return;
+  const { file, kind, text } = item.content;
+  if (!file) return queue(chat, { kind, text, forwarded: true });
+  try {
+    const { blob } = await fileBlob(file);
+    const { id: _id, key: _key, ...shape } = file;
+    queue(chat, { kind, text, file: shape, forwarded: true }, blob);
+  } catch (e) { toast(errorText(e)); }
+}
+
+export async function react(item: Item, emoji: string) {
+  const s = get();
+  const chat = s.chats.get(item.chat);
+  const now = chat?.items.get(item.cid);
+  if (!chat || !now?.id) return;
+  const me = myself().username;
+  const same = now.reactions.find((r) => r.from === me)?.emoji === emoji;
+  try {
+    await api('react', same ? { id: now.id } : {
+      id: now.id, ...crypt.seal({ kind: 'react', target: item.cid, emoji }, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)),
+    });
+  } catch (e) { toast(errorText(e)); }
+}
+
+export async function removeMessage(item: Item) {
+  if (!await ask('Delete this message for everyone?', 'Delete')) return;
+  if (!item.id) return dropItem(item.chat, item.cid);
+  try { await api('delete', { id: item.id }); } catch (e) { if (codeOf(e) !== 'no_message') toast(errorText(e)); }
+}

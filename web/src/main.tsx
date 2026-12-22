@@ -1,0 +1,80 @@
+import './style.css';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import * as crypt from './lib/crypto';
+import { session } from './lib/local';
+import { toast } from './lib/motion';
+import { api, codeOf, errorText } from './lib/net';
+import { acceptInvite } from './state/actions';
+import { watchChats, watchWorker } from './state/notify';
+import { closeChat, goBack } from './state/open';
+import { finishRecording } from './state/recorder';
+import { get, set } from './state/store';
+import { openFromOutside, setWanted, signOut, start, watchConnection } from './state/sync';
+import { watchTheme } from './state/theme';
+import { Boundary } from './ui/Boundary';
+import { watchInstall } from './ui/Install';
+
+// ---------- Android app aur service worker yahan se baat karte hain ----------
+window.baithak = {
+  // Notification dabane par woh chat khulti hai.
+  open: openFromOutside,
+  // Phone ka back button. false ka matlab: app khud peeche chali jaye.
+  back() {
+    const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
+    const s = get();
+    if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape jaisa
+    else if (s.emoji) set({ emoji: false });
+    else if (s.recording) void finishRecording(false);
+    else if (s.current) goBack();
+    else return false;
+    return true;
+  },
+};
+
+watchTheme();
+watchInstall();
+watchChats();
+watchConnection();
+watchWorker();
+addEventListener('popstate', () => { if (get().me && !(history.state as { chat?: string } | null)?.chat) closeChat(); });
+setInterval(() => { const today = new Date().setHours(0, 0, 0, 0); if (today !== get().today) set({ today }); }, 30_000);
+
+createRoot(document.getElementById('root')!).render(<StrictMode><Boundary><App /></Boundary></StrictMode>);
+
+// ---------- shuruaat ----------
+await crypt.ready;
+history.replaceState(null, '');
+// Invite code # ke baad hota hai, is liye link kholne par server ke log mein nahi jata.
+const fromLink = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? '';
+function linkWhileSignedIn(code: string) {
+  history.replaceState(history.state, '', '/');
+  if (code) acceptInvite(code).catch((e: unknown) => toast(errorText(e)));
+}
+const invite = fromLink('invite');
+setWanted(fromLink('open') || null);
+addEventListener('hashchange', () => {
+  const code = fromLink('invite');
+  if (get().me) linkWhileSignedIn(code);
+  else if (code) set({ inviteCode: code, auth: 'signup' });
+});
+api<{ join: string }>('info').then(({ join }) => set({ joinOpen: join === 'open' }), () => {});
+
+if (!session.get()) {
+  set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });
+} else {
+  try {
+    await start();
+    linkWhileSignedIn(invite);
+  } catch (e) {
+    if (codeOf(e) === 'signed_out') signOut();
+    else {
+      // Internet ya server band hai: login na hatayein, bas dobara koshish karte rahein.
+      set({ phase: 'auth', auth: 'wait', waiting: `${errorText(e)} Trying again…` });
+      const again = setInterval(() => start().then(() => clearInterval(again), (x: unknown) => {
+        if (codeOf(x) === 'signed_out') { clearInterval(again); signOut(); }
+      }), 4000);
+    }
+  }
+}

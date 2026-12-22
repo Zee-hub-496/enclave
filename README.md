@@ -88,6 +88,27 @@ Open http://localhost:3000 and use the invite code shown in the terminal. The fi
 - Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
 - Reports reach the admin with the text the reporter wrote. The admin cannot read messages, but can delete an account.
 
+## The code
+
+| Part | Built with |
+|---|---|
+| `web/` | The app people see: React, TypeScript, Zustand for state, Vite |
+| `public/` | What `web/` turns into. The server and the Android app both use these files. Do not edit them by hand |
+| `server.js`, `db.js`, `push.js`, `backup.js` | Node.js, WebSocket (`ws`) and SQLite |
+| `android/` | Kotlin. Shows `public/` from inside the APK and handles notifications |
+
+Installing or updating needs nothing extra: `public/` is already built. To change the app itself, go to `web/` and run:
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+This opens a development version that talks to a server on port 3000. When it is right, `npm run build` checks types, runs the tests and rebuilds `public/`.
+
 ## iPhone, iPad and computers
 
 - **iPhone and iPad (iOS 16.4 or later):** open the link in Safari, tap Share, then Add to Home Screen. Open Enclave from there, log in, and turn on notifications in Settings.
@@ -101,7 +122,7 @@ The server offers `public/enclave.apk` at `/enclave.apk`, and the login page lin
 
 - The app's code is inside the APK and is not loaded from the server.
 - Notifications come straight from your server, not through Google. This needs a small permanent notification. Message notifications show the person or group name, never the text.
-- To build a new APK: set the server address in `android/gradle.properties`, raise `versionCode` in `android/app/build.gradle.kts`, run `npm install` in the parent folder, then make a release build of `android` in Android Studio.
+- To build a new APK: set the server address in `android/gradle.properties`, raise `versionCode` in `android/app/build.gradle.kts`, run `npm install` in the parent folder and `npm run build` in `web`, then make a release build of `android` in Android Studio.
 - **Never share or lose** the files in `android/signing/`. Only an APK signed with them can update an installed app.
 
 ## Good to know

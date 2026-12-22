@@ -1,5 +1,5 @@
 // Server se baat cheet.
-const ERRORS = {
+const ERRORS: Record<string, string> = {
   bad_invite: 'This invite is not valid or has expired.',
   bad_username: 'Usernames are 3 to 20 characters: a-z, 0-9 and _',
   bad_name: 'Enter a name.',
@@ -18,15 +18,24 @@ const ERRORS = {
   admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
-export const errorText = (e) => (e.code === 'local' ? e.message : ERRORS[e.code] ?? 'Something went wrong. Please try again.');
-export const failure = (code, message = code) => Object.assign(new Error(message), { code });
+export class Failure extends Error {
+  constructor(readonly code: string, message = code) { super(message); }
+}
+export const failure = (code: string, message?: string) => new Failure(code, message);
+export const codeOf = (e: unknown) => (e instanceof Failure ? e.code : null);
+export function errorText(e: unknown) {
+  if (e instanceof Failure) return e.code === 'local' ? e.message : ERRORS[e.code] ?? FALLBACK;
+  console.error(e); // yeh server ka jawab nahi, code ki ghalti hai
+  return FALLBACK;
+}
+const FALLBACK = 'Something went wrong. Please try again.';
 
-export async function api(path, body) {
-  let res;
+export async function api<T = unknown>(path: string, body?: object): Promise<T> {
+  let res: Response;
   try {
-    res = await fetch(`/api/${path}`, body && {
+    res = await fetch(`/api/${path}`, body ? {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
+    } : undefined);
   } catch {
     throw failure('offline');
   }
@@ -36,7 +45,7 @@ export async function api(path, body) {
 }
 
 // fetch upload ki progress nahi batata, is liye XHR.
-export function upload(chat, bytes, onProgress) {
+export function upload(chat: string, bytes: Uint8Array, onProgress: (part: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/file?chat=${encodeURIComponent(chat)}`);
@@ -45,12 +54,12 @@ export function upload(chat, bytes, onProgress) {
     xhr.upload.onprogress = (e) => onProgress(e.loaded / e.total);
     xhr.onerror = () => reject(failure('offline'));
     xhr.onload = () => (xhr.status === 200 ? resolve(xhr.response.id) : reject(failure(xhr.response?.error ?? 'server')));
-    xhr.send(bytes);
+    xhr.send(bytes as BufferSource as XMLHttpRequestBodyInit);
   });
 }
 
-export async function download(id) {
-  let res;
+export async function download(id: string) {
+  let res: Response;
   try { res = await fetch(`/api/file?id=${id}`); } catch { throw failure('offline'); }
   if (!res.ok) throw failure('no_file');
   return new Uint8Array(await res.arrayBuffer());

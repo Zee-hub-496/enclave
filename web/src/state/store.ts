@@ -1,0 +1,99 @@
+// App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
+import { create } from 'zustand';
+import type { Chat, Item, Me, Person, Settings, Stub, Theme } from '../types';
+
+export interface Draft { text: string; reply: Item | null; edit: Item | null }
+export type InfoView =
+  | { view: 'chat'; chat: string }
+  | { view: 'person'; person: Person }
+  | { view: 'report'; person: Stub }
+  | { view: 'forward'; item: Item }
+  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' };
+export interface Spot { x: number; y: number }
+
+/** Khule hue dabbe (dialogs) aur menu. */
+export interface Ui {
+  info: InfoView | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string } | { menu: 'attach' }) & { at: Spot | null } | null;
+  viewer: { item: Item; url: string; from: Element | null } | null;
+  preview: File[] | null;
+  group: { chat: string | null } | null;
+  confirm: { text: string; yes: string; danger: boolean } | null;
+  settings: boolean;
+  add: boolean;
+  deleting: boolean;
+  emoji: boolean;
+}
+
+export interface State extends Ui {
+  phase: 'boot' | 'auth' | 'app';
+  auth: 'login' | 'signup' | 'wait';
+  waiting: string;
+  inviteCode: string;
+  joinOpen: boolean;
+  me: Me | null;
+  server: Settings;
+  people: ReadonlyMap<string, Person>;
+  chats: ReadonlyMap<string, Chat>;
+  current: string | null;
+  drafts: ReadonlyMap<string, Draft>;
+  muted: Readonly<Record<string, boolean>>;
+  offline: boolean;
+  recording: string | null; // jis chat ke liye awaz record ho rahi hai
+  toEnd: number; // barhe to khuli chat neeche tak chali jati hai
+  theme: Theme;
+  today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
+}
+
+const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, add: false, deleting: false, emoji: false };
+const nobody = {
+  ...closed,
+  me: null,
+  server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
+  people: new Map(), chats: new Map(), current: null, drafts: new Map(), muted: {}, offline: false, recording: null, toEnd: 0,
+};
+export const useApp = create<State>()(() => ({
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),
+}));
+export const get = useApp.getState;
+export const set = useApp.setState;
+export const forgetEveryone = () => set(nobody);
+
+export const emptyDraft: Draft = { text: '', reply: null, edit: null };
+export function patchDraft(chat: string, change: Partial<Draft>) {
+  set((s) => ({ drafts: new Map(s.drafts).set(chat, { ...(s.drafts.get(chat) ?? emptyDraft), ...change }) }));
+}
+export function patchChat(id: string, change: (chat: Chat) => Partial<Chat>) {
+  set((s) => {
+    const chat = s.chats.get(id);
+    return chat ? { chats: new Map(s.chats).set(id, { ...chat, ...change(chat) }) } : s;
+  });
+}
+export const putItem = (item: Item) => patchChat(item.chat, (c) => ({ items: new Map(c.items).set(item.cid, item) }));
+export const dropItem = (chat: string, cid: string) => patchChat(chat, (c) => {
+  const items = new Map(c.items);
+  items.delete(cid);
+  return { items };
+});
+
+/** Sirf wahan istemal karein jahan login yaqeeni ho. */
+export const myself = () => get().me!;
+export const useMe = () => useApp((s) => s.me!);
+
+// Sawal: jawab dialog band hone par milta hai.
+let answer: ((yes: boolean) => void) | null = null;
+export function ask(text: string, yes: string, danger = true): Promise<boolean> {
+  answer?.(false);
+  set({ confirm: { text, yes, danger } });
+  return new Promise((resolve) => { answer = resolve; });
+}
+export function answered(yes: boolean) {
+  set({ confirm: null });
+  answer?.(yes);
+  answer = null;
+}
+
+export const newChat = (id: string, kind: Chat['kind']): Chat => ({
+  id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(),
+  version: 0, title: 'Group', photo: null, sealedMembers: [],
+});
