@@ -1,6 +1,7 @@
 import * as crypt from './crypto.js';
 import { api, errorText, failure, upload } from './net.js';
 import * as media from './media.js';
+import { ask, burst, centre, flip, messageIn, messageOut, move, onSwipe, toast, transition, zoom } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 const native = window.BaithakAndroid; // sirf Android app ke andar hota hai
@@ -54,7 +55,7 @@ const sharedWith = (username) => {
 };
 
 function newChat(id, kind) {
-  return { id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(), rows: new Map() };
+  return { id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(), rows: new Map(), fresh: new Set() };
 }
 
 // Message sirf un logon ke liye lock hota hai jo group ke malik ki seal shuda list mein hain.
@@ -223,9 +224,14 @@ function openWanted() {
 
 async function start() {
   await refresh();
-  $('boot').hidden = $('auth').hidden = true;
-  $('app').hidden = false;
-  render();
+  if (!me) return;
+  // Login ke baad app mehrab se khulti hai.
+  await transition($('auth').hidden ? 'fade' : 'open', () => {
+    $('boot').hidden = $('auth').hidden = true;
+    $('app').hidden = false;
+    stopHero();
+    render();
+  }, $('auth').hidden ? null : centre($('hero')));
   openWanted();
   connect();
   keepPush();
@@ -307,8 +313,15 @@ function onEvent(e) {
     setTimeout(() => me && render(), 5100);
   }
   if (e.type === 'deleted') {
-    for (const [cid, i] of chat.items) if (i.id === e.id) chat.items.delete(cid);
-    if (chat.last?.id === e.id || chat.unread) resync().catch(onSyncError);
+    const [cid] = [...chat.items].find(([, i]) => i.id === e.id) ?? [];
+    const drop = () => {
+      chat.items.delete(cid);
+      if (!me) return;
+      if (chat.last?.id === e.id || chat.unread) resync().catch(onSyncError);
+      render();
+    };
+    if (chat.id === current && cid) return void messageOut(chat.rows.get(cid)?.el).then(drop);
+    return drop();
   }
   render();
 }
@@ -316,6 +329,7 @@ function onEvent(e) {
 function addMessage(chat, raw) {
   const item = readMessage(raw);
   const isNew = !chat.last || chat.last.id < raw.id;
+  if (isNew && !chat.items.has(raw.cid)) chat.fresh.add(raw.cid);
   chat.items.set(raw.cid, item);
   if (isNew) chat.last = item;
   if (!isNew || raw.from === me.username) return;
@@ -346,6 +360,7 @@ function markRead() {
 function queue(chat, content, blob) {
   const item = { chat: chat.id, cid: crypt.randomId(), from: me.username, ts: Date.now(), content, blob, reactions: [], progress: 0 };
   chat.items.set(item.cid, item);
+  chat.fresh.add(item.cid);
   const lane = blob ? 'file' : 'text';
   outbox[lane].push(item);
   if (chat.id === current) render(true);
@@ -420,7 +435,7 @@ $('composer').addEventListener('submit', async (e) => {
     const content = { ...edit.content, text };
     try {
       await api('edit', { id: edit.id, ...crypt.seal(content, { from: me.username, chat: chat.id, cid: edit.cid }, recipients(chat)) });
-    } catch (err) { alert(errorText(err)); }
+    } catch (err) { toast(errorText(err)); }
   } else {
     queue(chat, { kind: 'text', text, reply: quoteOf(reply) });
   }
@@ -435,13 +450,13 @@ async function react(item, emoji) {
       await api('react', { id: item.id, ...crypt.seal({ kind: 'react', target: item.cid, emoji },
         { from: me.username, chat: chat.id, cid: crypt.randomId() }, recipients(chat)) });
     }
-  } catch (e) { alert(errorText(e)); }
+  } catch (e) { toast(errorText(e)); }
 }
 
 async function removeMessage(item) {
-  if (!confirm('Delete this message for everyone?')) return;
+  if (!await ask('Delete this message for everyone?', 'Delete')) return;
   if (!item.id) { chats.get(item.chat).items.delete(item.cid); return render(); }
-  try { await api('delete', { id: item.id }); } catch (e) { if (e.code !== 'no_message') alert(errorText(e)); }
+  try { await api('delete', { id: item.id }); } catch (e) { if (e.code !== 'no_message') toast(errorText(e)); }
 }
 
 let lastTyping = 0;
@@ -458,7 +473,7 @@ function offerFiles(files) {
   files = [...files];
   if (!files.length || !chat || blockedBy(chat)) return;
   const small = files.filter((f) => f.type.startsWith('image/') || f.size <= settings.maxFile);
-  if (small.length < files.length) alert(`Files can be up to ${Math.floor(settings.maxFile / 1048576)} MB.`);
+  if (small.length < files.length) toast(`Files can be up to ${Math.floor(settings.maxFile / 1048576)} MB.`);
   if (!small.length) return;
   picked = small;
   const first = picked[0];
@@ -492,7 +507,7 @@ async function queueFile(chat, f, text = '') {
       return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, type: blob.type, size: blob.size } }, blob);
     } catch { /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */ }
   }
-  if (f.size > settings.maxFile) return alert(errorText({ code: 'too_big' }));
+  if (f.size > settings.maxFile) return toast(errorText({ code: 'too_big' }));
   queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
 }
 
@@ -508,7 +523,7 @@ async function saveFile(file) {
       native.saveChunk(btoa(text));
     }
     native.saveEnd();
-  } catch (e) { alert(e.code === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
+  } catch (e) { toast(e.code === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
 }
 
 async function forward(item, chat) {
@@ -518,7 +533,7 @@ async function forward(item, chat) {
     const { blob } = await media.fileBlob(file);
     const { id, key, ...shape } = file;
     queue(chat, { kind, text, file: shape, forwarded: true }, blob);
-  } catch (e) { alert(errorText(e)); }
+  } catch (e) { toast(errorText(e)); }
 }
 
 // ---------- voice note ----------
@@ -528,18 +543,29 @@ async function record() {
   if (recording || !chat || blockedBy(chat)) return;
   try {
     media.stopPlayer();
-    recording = await media.startRecording((seconds) => {
+    recording = await media.startRecording((seconds, level) => {
       $('rec-time').textContent = minutes(seconds);
+      showLevel(level);
       sendTyping('voice');
       if (seconds > 900) finishRecording(true);
     });
     recording.chat = chat.id;
   } catch {
     recording = null;
-    return alert('Microphone access is blocked. Allow it in your phone or browser settings.');
+    return toast('Microphone access is blocked. Allow it in your phone or browser settings.');
   }
   $('rec-time').textContent = '0:00';
+  $('rec-wave').replaceChildren();
   render();
+}
+// Awaaz ke sath sath barhti ghat-ti lakeerein
+function showLevel(level) {
+  const bar = h('i');
+  bar.style.height = `${Math.round(Math.min(1, level * 2.2) * 30)}px`;
+  const wave = $('rec-wave');
+  wave.append(bar);
+  if (wave.children.length > 90) wave.firstChild.remove();
+  move(bar, [{ transform: 'scaleY(.1)' }, { transform: 'none' }], { duration: 180 });
 }
 async function finishRecording(send) {
   const r = recording;
@@ -646,6 +672,7 @@ function reconcile(parent, nodes) {
 // ---------- list ----------
 function render(toBottom = false) {
   if (!me) return;
+  renderFrame();
   renderList();
   renderChat(toBottom);
   const unread = [...chats.values()].reduce((n, c) => n + (isMuted(c.id) ? 0 : c.unread), 0);
@@ -671,13 +698,26 @@ function renderList() {
   const list = [...chats.values()]
     .filter((c) => !search || titleOf(c).toLowerCase().includes(search) || (c.kind === 'direct' && peerOf(c).includes(search)))
     .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(a).localeCompare(titleOf(b)));
-  $('me').replaceChildren(avatar(me.name, me.photo, me.username, 'small'));
-  $('new-group').hidden = !contacts().length;
-  $('requests').hidden = !settings.requests.length && !settings.sent.length;
+  const nodes = list.length ? list.map(listRow) : [emptyList(!!search)];
+  const now = [...$('chats').children];
+  if (now.length === nodes.length && now.every((n, i) => n === nodes[i])) return;
+  if (search || now.length > 200) reconcile($('chats'), nodes);
+  else flip($('chats'), () => reconcile($('chats'), nodes));
+}
+const empties = new Map();
+function emptyList(searching) {
+  if (!empties.has(searching)) {
+    empties.set(searching, searching ? h('p', { className: 'empty', textContent: 'No chats found.' })
+      : h('div', { className: 'empty' }, h('p', { textContent: 'No contacts yet. Add someone by username, or send them an invite link.' }),
+        button({ className: 'primary', textContent: 'Add your first contact' }, () => openAdd())));
+  }
+  return empties.get(searching);
+}
+function renderFrame() {
+  $('me').replaceChildren(avatar(me.name, me.photo, me.username, 'small'), h('span', { textContent: 'Profile' }));
   $('requests-count').hidden = !settings.requests.length;
   $('requests-count').textContent = settings.requests.length;
 
-  reconcile($('chats'), list.length ? list.map(listRow) : [h('p', { className: 'empty', textContent: search ? 'No chats found.' : 'No contacts yet. Use the + button above to add someone by username or send an invite link.' })]);
   $('nochat-text').textContent = chats.size ? 'Select a chat to start messaging.' : 'Add your first contact to start messaging.';
 }
 
@@ -708,8 +748,8 @@ function listRow(chat) {
         !typing && status && tick(status),
         h('span', { className: `row-last cut${typing ? ' live' : ''}`, dir: 'auto', textContent: typing ?? text }),
         isMuted(chat.id) && icon('mute'),
-        chat.unread ? h('span', { className: 'badge', textContent: chat.unread, ariaLabel: `${chat.unread} new messages` }) : null)));
-  listRows.set(chat.id, { signature, el });
+        chat.unread ? h('span', { className: `badge${chat.unread !== old?.unread ? ' bump' : ''}`, textContent: chat.unread, ariaLabel: `${chat.unread} new messages` }) : null)));
+  listRows.set(chat.id, { signature, el, unread: chat.unread });
   return el;
 }
 $('search').addEventListener('input', renderList);
@@ -757,8 +797,22 @@ function renderChat(toBottom = false) {
     rows.push(messageRow(chat, item, previous?.from !== item.from));
     previous = item;
   }
+  $('skeleton').hidden = chat.loaded || !!rows.length;
   if (!rows.length && chat.loaded) rows.push(note(chat, 'empty', 'day', 'Only the people in this chat can read its messages.'));
-  reconcile($('messages'), rows);
+  if (typing && chat.loaded) {
+    if (!chat.rows.has('typing')) chat.rows.set('typing', { el: h('li', { className: 'dots', ariaHidden: 'true' }, h('i'), h('i'), h('i')) });
+    rows.push(chat.rows.get('typing').el);
+  }
+  const list = $('messages');
+  const same = list.dataset.chat === chat.id && chat.loaded && list.childElementCount;
+  const tall = list.offsetHeight;
+  reconcile(list, rows);
+  list.dataset.chat = chat.id;
+  // Naya message aaye to purane jhatke ke bajaye upar khisakte hain.
+  const grew = list.offsetHeight - tall;
+  if (same && (toBottom || nearEnd) && grew > 0 && grew < 500 && scroll.scrollHeight > scroll.clientHeight + 1) {
+    move(list, [{ transform: `translateY(${grew}px)` }, { transform: 'none' }], { duration: 340 });
+  }
   if (toBottom || nearEnd) scroll.scrollTop = scroll.scrollHeight;
   else if (Math.abs(scroll.scrollHeight - scroll.scrollTop - fromEnd) > 1 && scroll.scrollTop < 200) scroll.scrollTop = scroll.scrollHeight - fromEnd;
   showToEnd();
@@ -795,18 +849,28 @@ function messageRow(chat, item, first) {
       h('strong', { textContent: personName(c.reply.from) }), h('span', { dir: 'auto', textContent: String(c.reply.text) })));
   }
   if (c?.file) bubble.append(fileView(item));
-  const meta = h('span', { className: 'meta' }, item.edited && 'edited', clock(item.ts), status && !item.failed && tick(status));
+  const mark = status && !item.failed && tick(status);
+  if (mark && old?.status && old.status !== status) mark.classList.add('fresh');
+  const meta = h('span', { className: 'meta' }, item.edited && 'edited', clock(item.ts), mark);
   const body = !c ? h('span', { className: 'body broken', textContent: previewOf(null) })
     : c.text ? h('span', { className: `body${/^(\p{Extended_Pictographic}\uFE0F?){1,3}$/u.test(c.text) ? ' big' : ''}`, dir: 'auto' }, ...linkify(c.text)) : null;
   bubble.append(...[body, meta].filter(Boolean));
   el.replaceChildren(bubble,
-    ...(item.reactions.length ? [reactionRow(item)] : []),
+    ...(item.reactions.length ? [reactionRow(item, old?.emoji)] : []),
     ...(item.failed ? [button({ className: 'retry', textContent: `${item.failed} Try again` }, () => resend(item))] : []),
     button({ className: 'more', ariaLabel: 'Message options' }, () => openSheet(chat.id, item.cid), icon('down')));
   if (!old) {
-    onLongPress(bubble.parentElement, () => openSheet(chat.id, item.cid));
+    onLongPress(el, () => openSheet(chat.id, item.cid));
+    onSwipe(el, () => h('span', { className: 'swipe' }, icon('reply')), () => {
+      const now = chat.items.get(item.cid);
+      if (now?.id && now.content && !blockedBy(chat)) { Object.assign(draft(), { reply: now, edit: null }); render(); $('text').focus(); }
+    });
+    if (chat.fresh.delete(item.cid)) {
+      messageIn(el, mine);
+      if (body?.classList.contains('big')) burst(bubble, c.text);
+    }
   }
-  chat.rows.set(item.cid, { signature, el });
+  chat.rows.set(item.cid, { signature, el, status, emoji: item.reactions.map((r) => r.emoji) });
   return el;
 }
 
@@ -815,11 +879,11 @@ function linkify(text) {
     ? h('a', { href: part, target: '_blank', rel: 'noopener noreferrer', textContent: part }) : part));
 }
 
-function reactionRow(item) {
+function reactionRow(item, before) {
   const counts = new Map();
   for (const r of item.reactions) counts.set(r.emoji, [...(counts.get(r.emoji) ?? []), r.from]);
   return h('div', { className: 'reactions' }, ...[...counts].map(([emoji, who]) => button({
-    className: who.includes(me.username) ? 'own' : '', title: who.map(personName).join(', '),
+    className: `${who.includes(me.username) ? 'own' : ''}${before && before.filter((e) => e === emoji).length < who.length ? ' fresh' : ''}`, title: who.map(personName).join(', '),
     ariaLabel: `${emoji} ${who.map(personName).join(', ')}`, textContent: who.length > 1 ? `${emoji} ${who.length}` : emoji,
   }, () => react(item, emoji))));
 }
@@ -832,7 +896,7 @@ function fileView(item) {
   if (kind === 'image' || (kind === 'video' && item.openVideo)) {
     const w = Math.min(Math.max(Number(file.w) || 300, 90), 10000);
     const ht = Math.min(Math.max(Number(file.h) || 300, 90), 10000);
-    const box = button({ className: 'picture', ariaLabel: 'Open photo' }, () => kind === 'image' && openViewer(item));
+    const box = button({ className: 'picture', ariaLabel: 'Open photo' }, () => kind === 'image' && openViewer(item, box));
     const shown = Math.min(300, w, (360 * w) / ht);
     box.style.width = `${Math.max(120, shown)}px`;
     box.style.maxWidth = 'calc(100% + 10px)';
@@ -853,7 +917,7 @@ function fileView(item) {
   if (kind === 'video') {
     const box = button({ className: 'file', ariaLabel: `Play video, ${sizeText(file.size)}` }, async () => {
       if (sending) return;
-      try { item.openVideo = (await media.fileBlob(file)).url; renderChat(); } catch (e) { alert(errorText(e)); }
+      try { item.openVideo = (await media.fileBlob(file)).url; renderChat(); } catch (e) { toast(errorText(e)); }
     }, percent ?? h('span', { className: 'round' }, icon('play')), h('span', { className: 'row-main' }, h('span', { textContent: 'Video' }), h('small', { textContent: sizeText(file.size) })));
     return box;
   }
@@ -874,7 +938,7 @@ function fileView(item) {
     });
     return h('div', { className: 'voice' },
       button({ className: 'icon', disabled: sending, ariaLabel: active && player.playing ? 'Pause' : 'Play voice note' },
-        () => media.togglePlay(item.cid, file).catch((e) => alert(errorText(e))), icon(active && player.playing ? 'pause' : 'play')),
+        () => media.togglePlay(item.cid, file).catch((e) => toast(errorText(e))), icon(active && player.playing ? 'pause' : 'play')),
       wave,
       active ? button({ className: 'speed', ariaLabel: 'Change speed', textContent: `${player.speed}x` }, media.nextSpeed) : null,
       h('span', { className: 'voice-time', textContent: minutes(active && player.at ? player.at : seconds) }));
@@ -914,27 +978,27 @@ function openSheet(chatId, cid) {
   const c = item.content;
   const mine = item.from === me.username;
   const own = item.reactions.find((r) => r.from === me.username)?.emoji;
-  const act = (label, fn, className = '') => button({ className, textContent: label }, () => { sheet.close(); fn(); });
+  const act = (label, sign, fn, className = '') => button({ className }, () => { sheet.close(); fn(); }, icon(sign), label);
   const usable = c && item.id && !blockedBy(chat);
   sheet.replaceChildren(
     ...(usable ? [h('div', { className: 'quick' }, ...QUICK.map((e) => button({ textContent: e, className: own === e ? 'own' : '' }, () => { sheet.close(); react(item, e); })))] : []),
     h('div', { className: 'actions' },
-      usable && act('Reply', () => { Object.assign(draft(), { reply: item, edit: null }); render(); $('text').focus(); }),
-      c?.text && act('Copy text', () => copyText(c.text)),
-      c?.file?.id && act('Save', () => saveFile(c.file)),
-      usable && act('Forward', () => chooseChat(item)),
-      usable && mine && c.kind === 'text' && act('Edit', () => {
+      usable && act('Reply', 'reply', () => { Object.assign(draft(), { reply: item, edit: null }); render(); $('text').focus(); }),
+      c?.text && act('Copy text', 'copy', () => copyText(c.text)),
+      c?.file?.id && act('Save', 'save', () => saveFile(c.file)),
+      usable && act('Forward', 'forward', () => chooseChat(item)),
+      usable && mine && c.kind === 'text' && act('Edit', 'edit', () => {
         Object.assign(draft(), { edit: item, reply: null });
         $('text').value = c.text;
         grow(); render(); $('text').focus();
       }),
-      mine && (item.id || item.failed) && act('Delete for everyone', () => removeMessage(item), 'danger'),
-      button({ textContent: 'Close' }, () => sheet.close())));
+      mine && (item.id || item.failed) && act('Delete for everyone', 'bin', () => removeMessage(item), 'danger'),
+      button({}, () => sheet.close(), icon('close'), 'Close')));
   sheet.showModal();
 }
 async function copyText(text) {
-  if (native) return native.copy(text);
-  try { await navigator.clipboard.writeText(text); } catch { alert('This browser did not allow copying.'); }
+  if (native) { native.copy(text); return toast('Copied'); }
+  try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('This browser did not allow copying.'); }
 }
 function chooseChat(item) {
   const list = [...chats.values()].filter((c) => !blockedBy(c)).sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0));
@@ -945,17 +1009,21 @@ function chooseChat(item) {
 }
 const closeRow = () => h('div', { className: 'row' }, button({ className: 'quiet', textContent: 'Close' }, () => $('info').close()));
 
-function openViewer(item) {
+function openViewer(item, box) {
   const { file, text } = item.content;
   if (!file.id) return;
-  media.fileBlob(file).then(({ url }) => {
+  media.fileBlob(file).then(async ({ url }) => {
+    const big = h('img', { src: url, alt: 'Photo' });
+    await big.decode().catch(() => {});
     $('viewer').replaceChildren(
-      h('div', { className: 'bar' }, button({ className: 'icon', ariaLabel: 'Close' }, () => $('viewer').close(), icon('close')),
+      h('div', { className: 'bar' }, button({ className: 'icon', ariaLabel: 'Close' }, async () => { await zoom(big, box?.isConnected && box.getBoundingClientRect(), true); $('viewer').close(); }, icon('close')),
         h('span', { className: 'grow', textContent: `${personName(item.from)}, ${dayName(item.ts)} ${clock(item.ts)}` }),
         button({ className: 'quiet', textContent: 'Save' }, () => saveFile({ ...file, name: file.name.replace(/\.\w+$/, '') + (file.type === 'image/gif' ? '.gif' : '.jpg') }))),
-      h('img', { src: url, alt: 'Photo' }), text ? h('p', { dir: 'auto', textContent: text }) : '');
+      big, text ? h('p', { dir: 'auto', textContent: text }) : '');
+    if ($('viewer').open) return;
     $('viewer').showModal();
-  }, () => alert('This photo is no longer on the server.'));
+    zoom(big, box?.getBoundingClientRect());
+  }, () => toast('This photo is no longer on the server.'));
 }
 
 // ---------- chat ki maloomat ----------
@@ -995,8 +1063,8 @@ $('chat-info').addEventListener('click', () => {
   info.showModal();
 });
 async function removePerson(p) {
-  if (!confirm(`This deletes ${p.name}’s account and all of their messages. Continue?`)) return false;
-  try { await api('remove', { username: p.username }); $('info').close(); return true; } catch (e) { alert(errorText(e)); return false; }
+  if (!await ask(`This deletes ${p.name}’s account and all of their messages. Continue?`, 'Delete account')) return false;
+  try { await api('remove', { username: p.username }); $('info').close(); return true; } catch (e) { toast(errorText(e)); return false; }
 }
 
 // ---------- contacts ----------
@@ -1005,18 +1073,18 @@ const act = (path, username, done) => async () => {
     await api(path, { username });
     await resync();
     done?.();
-  } catch (e) { alert(errorText(e)); }
+  } catch (e) { toast(errorText(e)); }
 };
 const personLine = (p) => h('div', { className: 'person' }, avatar(p.name, people.get(p.username)?.photo, directId(me.username, p.username), 'small'),
   h('span', { className: 'row-main' }, h('strong', { className: 'cut', dir: 'auto', textContent: p.name }), h('small', { textContent: `@${p.username}` })));
 const small = (textContent, onclick, className = 'quiet') => button({ className, textContent }, onclick);
 
-function removeContact(p) {
-  if (!confirm(`Remove ${p.name} from your contacts? You will no longer be able to message each other.`)) return;
+async function removeContact(p) {
+  if (!await ask(`Remove ${p.name} from your contacts? You will no longer be able to message each other.`, 'Remove')) return;
   act('unlink', p.username, () => $('info').close())();
 }
-function block(p) {
-  if (!confirm(`Block ${p.name}? They cannot message you or send you contact requests.`)) return;
+async function block(p) {
+  if (!await ask(`Block ${p.name}? They cannot message you or send you contact requests.`, 'Block')) return;
   act('block', p.username, () => { $('info').close(); $('found').replaceChildren(); })();
 }
 function report(p) {
@@ -1029,7 +1097,7 @@ function report(p) {
       try {
         await api('report', { username: p.username, reason: reason.value });
         $('info').close();
-        alert('Your report was sent to the admin.');
+        toast('Your report was sent to the admin.');
       } catch (e) { error.textContent = errorText(e); }
     }, 'primary'), small('Cancel', () => $('info').close())));
   if (!$('info').open) $('info').showModal();
@@ -1065,11 +1133,11 @@ function showPerson(p) {
 
 function showRequests() {
   const { requests, sent } = settings;
-  if (!requests.length && !sent.length) return $('info').close();
-  const again = () => showRequests();
+  const again = () => (settings.requests.length + settings.sent.length ? showRequests() : $('info').close());
   const section = (title, list, state) => (list.length ? [h('h3', { textContent: title }),
     ...list.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, state, again)))] : []);
   $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Contact requests' }),
+    ...(requests.length + sent.length ? [] : [h('p', { textContent: 'No requests right now. When someone wants to add you, it appears here.' })]),
     ...section('Received', requests, 'received'), ...section('Sent', sent, 'sent'), closeRow());
   if (!$('info').open) $('info').showModal();
 }
@@ -1106,8 +1174,8 @@ onSubmit($('find-form'), 'Searching…', async ({ who }) => {
 });
 
 // Invite link: bhejne wala foran contact ban jata hai.
-async function useInvite(code, ask = true) {
-  if (ask && !confirm('Add the person who sent you this link as a contact?')) return;
+async function useInvite(code, check = true) {
+  if (check && !await ask('Add the person who sent you this link as a contact?', 'Add contact', false)) return;
   const { username } = await api('connect', { code });
   await resync();
   $('add-dialog').close();
@@ -1118,11 +1186,11 @@ async function useInvite(code, ask = true) {
 $('admin').addEventListener('click', () => { $('settings').close(); showAdmin(); });
 async function showAdmin() {
   let data;
-  try { data = await api('admin'); } catch (e) { return alert(errorText(e)); }
+  try { data = await api('admin'); } catch (e) { return toast(errorText(e)); }
   const stat = (name, value) => [h('dt', { textContent: name }), h('dd', { textContent: value })];
   const open = h('input', { type: 'checkbox', checked: data.join === 'open' });
   open.addEventListener('change', async () => {
-    try { await api('join-mode', { join: open.checked ? 'open' : 'invite' }); await resync(); } catch (e) { open.checked = !open.checked; alert(errorText(e)); }
+    try { await api('join-mode', { join: open.checked ? 'open' : 'invite' }); await resync(); } catch (e) { open.checked = !open.checked; toast(errorText(e)); }
   });
   $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Admin' }),
     h('dl', { className: 'stats' }, ...stat('Accounts', `${data.users} of ${data.maxUsers}`), ...stat('Online now', data.online), ...stat('File storage', `${data.storedMb} of ${data.maxStorageMb} MB`)),
@@ -1131,7 +1199,7 @@ async function showAdmin() {
     h('h3', { textContent: 'Reports' }),
     ...(data.reports.length ? data.reports.map((r) => h('div', { className: 'contact' }, personLine(r),
       h('p', { dir: 'auto', textContent: r.reason }), h('small', { className: 'hint', textContent: `Reported by @${r.reporter}, ${dayName(r.ts)} ${clock(r.ts)}` }),
-      h('div', { className: 'row' }, small('Dismiss', async () => { try { await api('dismiss', { id: r.id }); showAdmin(); } catch (e) { alert(errorText(e)); } }),
+      h('div', { className: 'row' }, small('Dismiss', async () => { try { await api('dismiss', { id: r.id }); showAdmin(); } catch (e) { toast(errorText(e)); } }),
         r.username !== me.username && small('Delete account', async () => { if (await removePerson(r)) showAdmin(); }, 'quiet danger'))))
       : [h('p', { className: 'hint', textContent: 'No reports.' })]), closeRow());
   if (!$('info').open) $('info').showModal();
@@ -1144,8 +1212,8 @@ onSubmit($('delete-form'), 'Deleting…', async ({ password }) => {
   signOut();
 });
 async function leaveGroup(chat, owner) {
-  if (!confirm(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?')) return;
-  try { await api('leave', { chat: chat.id }); groups.set(chat.id, undefined); $('info').close(); } catch (e) { alert(errorText(e)); }
+  if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
+  try { await api('leave', { chat: chat.id }); groups.set(chat.id, undefined); $('info').close(); } catch (e) { toast(errorText(e)); }
 }
 $('accept-key').addEventListener('click', () => {
   const p = people.get(blockedBy(chats.get(current)));
@@ -1170,7 +1238,11 @@ function editGroup(chat) {
   $('group-photo').onclick = () => { photoFor = (photo) => { groupDraft.photo = photo; paint(); }; $('pick-avatar').click(); };
   $('group').showModal();
 }
-$('new-group').addEventListener('click', () => editGroup(null));
+$('new-group').addEventListener('click', () => {
+  if (contacts().length) return editGroup(null);
+  openAdd();
+  toast('Add a contact first, then you can start a group.');
+});
 onSubmit($('group-form'), 'Saving…', async (data, form) => {
   const members = [...form.querySelectorAll('[name=member]:checked')].map((i) => i.value);
   const name = data.name.trim();
@@ -1261,10 +1333,11 @@ $('pick-avatar').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  try { photoFor(await media.prepareAvatar(f)); } catch { alert('This photo could not be opened.'); }
+  try { photoFor(await media.prepareAvatar(f)); } catch { toast('This photo could not be opened.'); }
 });
 
 // ---------- chat kholna aur likhna ----------
+const onPhone = () => matchMedia('(max-width: 760px)').matches;
 async function openChat(id) {
   if (current === id || !chats.has(id) || recording) return;
   if (current) draft().text = $('text').value;
@@ -1274,12 +1347,19 @@ async function openChat(id) {
   else history.pushState(state, '');
   current = id;
   const unread = chat.unread;
+  chat.fresh.clear();
   chat.firstUnread = null;
   $('emoji').hidden = true;
-  $('text').value = draft().text;
-  render(true);
-  grow();
-  if (matchMedia('(pointer: fine)').matches) $('text').focus();
+  $('emoji-open').ariaExpanded = 'false';
+  await transition(onPhone() ? 'into' : null, () => {
+    if (current !== id) return;
+    $('text').value = draft().text;
+    render(true);
+    grow();
+    if (matchMedia('(pointer: fine)').matches) $('text').focus();
+  });
+  if (!onPhone()) move($('messages'), [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280 });
+  if (current !== id) return;
   try {
     if (!chat.loaded) await holdingEvents(() => loadChat(chat));
   } catch (e) {
@@ -1293,8 +1373,9 @@ async function openChat(id) {
 function closeChat() {
   if (recording) finishRecording(false);
   if (current) draft().text = $('text').value;
+  const was = current;
   current = null;
-  render();
+  transition(was && onPhone() ? 'back' : null, () => render());
 }
 addEventListener('popstate', () => { if (me && !history.state?.chat) closeChat(); });
 $('back').addEventListener('click', () => (history.state?.chat ? history.back() : closeChat()));
@@ -1303,7 +1384,7 @@ $('older').addEventListener('click', async () => {
   try {
     await holdingEvents(() => loadChat(chat, sorted(chat)[0].id));
     render();
-  } catch (e) { alert(errorText(e)); }
+  } catch (e) { toast(errorText(e)); }
 });
 $('context-close').addEventListener('click', () => {
   if (draft().edit) $('text').value = '';
@@ -1347,10 +1428,10 @@ $('emoji-open').addEventListener('click', () => {
 
 $('attach').addEventListener('click', () => {
   const sheet = $('sheet');
-  const pick = (label, id) => button({ textContent: label }, () => { sheet.close(); $(id).click(); });
-  sheet.replaceChildren(h('div', { className: 'actions' }, pick('Photo or video', 'pick-media'),
-    matchMedia('(pointer: coarse)').matches && pick('Camera', 'pick-camera'), pick('File', 'pick-file'),
-    button({ textContent: 'Close' }, () => sheet.close())));
+  const pick = (label, sign, id) => button({}, () => { sheet.close(); $(id).click(); }, icon(sign), label);
+  sheet.replaceChildren(h('div', { className: 'tiles' }, pick('Photo or video', 'photo', 'pick-media'),
+    matchMedia('(pointer: coarse)').matches && pick('Camera', 'camera', 'pick-camera'), pick('File', 'file', 'pick-file')),
+  h('div', { className: 'actions' }, button({}, () => sheet.close(), icon('close'), 'Close')));
   sheet.showModal();
 });
 for (const id of ['pick-media', 'pick-camera', 'pick-file']) {
@@ -1369,7 +1450,7 @@ $('invite').addEventListener('click', async () => {
     $('copy').textContent = native ? 'Share link' : 'Copy link';
     $('invite').hidden = true;
     $('invite-ready').hidden = false;
-  } catch (e) { alert(errorText(e)); }
+  } catch (e) { toast(errorText(e)); }
 });
 $('copy').addEventListener('click', async () => {
   if (native) return native.share($('invite-link').value);
@@ -1383,9 +1464,26 @@ $('copy').addEventListener('click', async () => {
 });
 
 // ---------- login / signup ----------
+let heroOff = null;
+function stopHero() { heroOff?.(); heroOff = null; }
+function startHero() {
+  if (heroOff) return;
+  heroOff = () => {};
+  import('./hero.js').then((m) => { if (heroOff && !$('auth').hidden) heroOff = m.startHero($('hero')); }, () => {});
+}
+for (const b of document.querySelectorAll('.peek')) {
+  b.addEventListener('click', () => {
+    const input = b.previousElementSibling;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.ariaPressed = String(show);
+    b.ariaLabel = show ? 'Hide password' : 'Show password';
+  });
+}
 function showAuth(which) {
   $('boot').hidden = $('app').hidden = true;
   $('auth').hidden = false;
+  startHero();
   for (const id of ['login', 'signup', 'wait']) $(id).hidden = which !== id;
   [...$(which).querySelectorAll('input')].find((i) => !i.value)?.focus();
 }
@@ -1439,7 +1537,7 @@ onSubmit($('signup'), 'Creating account…', async ({ invite, name, username, pa
   localStorage.setItem(KEY, JSON.stringify({ username, secretKey }));
   history.replaceState(null, '', '/');
   await start();
-  if (code && !contacts().length && !me.isAdmin) alert('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
+  if (code && !contacts().length && !me.isAdmin) toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
 });
 
 function signOut() {
@@ -1474,11 +1572,11 @@ function signOut() {
   showAuth('login');
 }
 $('logout').addEventListener('click', async () => {
-  if (outbox.text.length + outbox.file.length && !confirm('Some messages have not been sent yet. Log out anyway?')) return;
+  if (outbox.text.length + outbox.file.length && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
   try {
     await api('logout', {});
   } catch (e) {
-    if (e.code === 'offline') return alert(errorText(e));
+    if (e.code === 'offline') return toast(errorText(e));
   }
   signOut();
 });
@@ -1508,6 +1606,28 @@ async function offerApk() {
   $('apk').hidden = !res?.ok;
 }
 
+// ---------- rang: light / dark ----------
+const darkPhone = matchMedia('(prefers-color-scheme: dark)');
+const themeNow = () => localStorage.getItem('baithak.theme') ?? 'system';
+function paintTheme() {
+  const theme = themeNow();
+  const dark = theme === 'dark' || (theme === 'system' && darkPhone.matches);
+  const root = document.documentElement;
+  if (theme === 'system') delete root.dataset.theme; else root.dataset.theme = theme;
+  root.toggleAttribute('data-dark', dark);
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = dark ? '#0a1022' : '#ffffff';
+  for (const i of document.querySelectorAll('#appearance input')) i.checked = i.value === theme;
+  native?.theme?.(dark);
+}
+function setTheme(theme, from) {
+  if (theme === 'system') localStorage.removeItem('baithak.theme'); else localStorage.setItem('baithak.theme', theme);
+  return transition('open', paintTheme, centre(from));
+}
+$('theme').addEventListener('click', () => setTheme(document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark', $('theme')));
+for (const i of document.querySelectorAll('#appearance input')) i.addEventListener('change', () => setTheme(i.value, i.nextElementSibling));
+darkPhone.addEventListener('change', paintTheme);
+paintTheme();
+
 // ---------- shuruaat ----------
 offerApk();
 paintInstall();
@@ -1524,7 +1644,7 @@ wanted ??= new URLSearchParams(location.hash.slice(1)).get('open');
 function linkWhileSignedIn(code) {
   history.replaceState(history.state, '', '/');
   $('signup').elements.invite.value = '';
-  if (code) useInvite(code).catch((e) => alert(errorText(e)));
+  if (code) useInvite(code).catch((e) => toast(errorText(e)));
 }
 addEventListener('hashchange', () => {
   const code = inviteFromLink();

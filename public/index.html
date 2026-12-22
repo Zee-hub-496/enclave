@@ -4,43 +4,49 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#13242a">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef2fb">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a1022">
   <meta name="apple-mobile-web-app-title" content="Enclave">
   <title>Enclave</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
+  <script src="/theme.js"></script>
+  <link rel="preload" href="/onest.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
   <script src="/vendor/libsodium.js" defer></script>
   <script src="/vendor/sodium.js" defer></script>
   <link rel="modulepreload" href="/crypto.js">
   <link rel="modulepreload" href="/net.js">
   <link rel="modulepreload" href="/media.js">
+  <link rel="modulepreload" href="/motion.js">
   <script src="/app.js" type="module"></script>
 </head>
 <body>
-  <p id="boot" class="boot" role="status">Loading Enclave…</p>
+  <div id="boot" class="boot" role="status"><svg class="logo drawn" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z"/><path class="word" d="M178 250h156a22 22 0 0 1 22 22v62a22 22 0 0 1-22 22h-92l-44 34v-34h-20a22 22 0 0 1-22-22v-62a22 22 0 0 1 22-22z"/></svg><p>Loading Enclave…</p></div>
   <main id="auth" class="auth" hidden>
-    <div class="auth-card">
-      <img src="/icon.svg" alt="" width="56" height="56">
-      <h1>Enclave</h1>
-      <p class="lede">Private messaging for everyone. Only you and the people you talk to can read your messages.</p>
+    <div class="hero">
+      <canvas id="hero" aria-hidden="true"></canvas>
+      <div class="hero-text"><h1>Enclave</h1><p>What you say here stays between you and the people you say it to.</p></div>
+    </div>
+    <div class="auth-side"><div class="auth-card">
       <p id="wait" class="hint" role="status" hidden></p>
 
       <form id="login" novalidate>
+        <h2>Log in</h2>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
-        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <label>Password <span class="secret"><input name="password" type="password" autocomplete="current-password" required><button type="button" class="icon peek" aria-label="Show password" aria-pressed="false"><svg><use href="#i-eye"/></svg></button></span></label>
         <p class="error" role="alert"></p>
         <button class="primary">Log in</button>
         <button type="button" class="link" data-show="signup">New here? Create an account</button>
       </form>
 
       <form id="signup" novalidate hidden>
+        <h2>Create your account</h2>
         <label>Your name <input name="name" autocomplete="name" maxlength="40" required></label>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="uhint" required></label>
         <p class="hint" id="uhint">3 to 20 characters: a-z, 0-9 and _</p>
-        <label>Password <input name="password" type="password" autocomplete="new-password" aria-describedby="phint" required></label>
+        <label>Password <span class="secret"><input name="password" type="password" autocomplete="new-password" aria-describedby="phint" required><button type="button" class="icon peek" aria-label="Show password" aria-pressed="false"><svg><use href="#i-eye"/></svg></button></span></label>
         <p class="hint" id="phint">At least 10 characters. Keep it safe: if you forget it, your messages cannot be recovered.</p>
         <label><span id="invite-label">Invite link or code</span> <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <p class="error" role="alert"></p>
@@ -53,27 +59,31 @@
         <p class="hint">Includes notifications. If you were sent an invite link, paste it into the app after installing.</p>
       </div>
       <div class="apk" data-install hidden></div>
-    </div>
+    </div></div>
   </main>
 
   <div id="app" class="app" hidden>
+    <nav class="rail" aria-label="Main">
+      <svg class="logo rail-logo" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z"/><path class="word" d="M178 250h156a22 22 0 0 1 22 22v62a22 22 0 0 1-22 22h-92l-44 34v-34h-20a22 22 0 0 1-22-22v-62a22 22 0 0 1 22-22z"/></svg>
+      <button id="new-group" class="rail-button"><svg><use href="#i-group"/></svg><span>New group</span></button>
+      <button id="add" class="rail-button"><svg><use href="#i-add"/></svg><span>Add contact</span></button>
+      <button id="requests" class="rail-button"><svg><use href="#i-inbox"/></svg><span>Requests</span><b id="requests-count" class="badge" hidden></b></button>
+      <button id="me" class="rail-button rail-me" aria-label="My profile and settings"></button>
+    </nav>
     <aside class="side">
-      <header class="bar">
-        <button id="me" class="me" aria-label="My profile and settings"></button>
-        <strong class="brand">Enclave</strong>
-        <button id="new-group" class="icon" aria-label="New group"><svg><use href="#i-group"/></svg></button>
-        <button id="add" class="icon" aria-label="Add contact"><svg><use href="#i-add"/></svg></button>
+      <header class="side-head">
+        <h1 class="brand">Enclave</h1>
+        <button id="theme" class="icon" aria-label="Switch between light and dark"><svg class="sun"><use href="#i-sun"/></svg><svg class="moon"><use href="#i-moon"/></svg></button>
       </header>
-      <p id="offline" class="offline" role="status" hidden>Connection lost. Reconnecting…</p>
-      <div class="search"><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></div>
-      <button id="requests" class="requests" hidden><span class="grow">Contact requests</span><span id="requests-count" class="badge"></span></button>
+      <p id="offline" class="offline" role="status" hidden><i></i>Connection lost. Reconnecting…</p>
+      <div class="search"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></div>
       <nav id="chats" class="chats" aria-label="Chats"></nav>
     </aside>
 
     <section class="chat">
-      <div id="nochat" class="nochat"><p id="nochat-text"></p></div>
+      <div id="nochat" class="nochat"><div><svg class="logo drawn" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z"/><path class="word" d="M178 250h156a22 22 0 0 1 22 22v62a22 22 0 0 1-22 22h-92l-44 34v-34h-20a22 22 0 0 1-22-22v-62a22 22 0 0 1 22-22z"/></svg><p id="nochat-text"></p></div></div>
       <div id="open" class="open" hidden>
-        <header class="bar">
+        <header class="bar chat-bar">
           <button id="back" class="icon" aria-label="Back to chats"><svg><use href="#i-back"/></svg></button>
           <button id="chat-info" class="chat-head"></button>
         </header>
@@ -83,6 +93,7 @@
         </div>
         <div id="scroll" class="scroll" tabindex="0" aria-label="Messages">
           <button id="older" class="quiet older" hidden>Older messages</button>
+          <div id="skeleton" class="skeleton" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i></div>
           <ol id="messages" class="messages"></ol>
         </div>
         <button id="to-end" class="to-end" aria-label="Go to latest message" hidden><svg><use href="#i-down"/></svg></button>
@@ -93,15 +104,14 @@
         </div>
         <div id="emoji" class="emoji" hidden></div>
         <form id="composer" class="composer">
-          <button type="button" id="emoji-open" class="icon" aria-label="Emoji" aria-expanded="false"><svg><use href="#i-smile"/></svg></button>
-          <button type="button" id="attach" class="icon" aria-label="Attach a photo or file"><svg><use href="#i-clip"/></svg></button>
-          <textarea id="text" rows="1" maxlength="8000" dir="auto" placeholder="Type a message" aria-label="Message"></textarea>
+          <div class="box"><button type="button" id="emoji-open" class="icon" aria-label="Emoji" aria-expanded="false"><svg><use href="#i-smile"/></svg></button>
+          <textarea id="text" rows="1" maxlength="8000" dir="auto" placeholder="Type a message" aria-label="Message"></textarea><button type="button" id="attach" class="icon" aria-label="Attach a photo or file"><svg><use href="#i-clip"/></svg></button></div>
           <button id="send" class="primary send" aria-label="Send"><svg><use href="#i-send"/></svg></button>
           <button type="button" id="mic" class="primary send" aria-label="Record a voice note"><svg><use href="#i-mic"/></svg></button>
         </form>
         <div id="recording" class="composer recording" hidden>
-          <button id="rec-cancel" class="icon danger" aria-label="Discard recording"><svg><use href="#i-bin"/></svg></button>
-          <span class="rec-dot" aria-hidden="true"></span><span id="rec-time" class="rec-time" role="timer">0:00</span>
+          <div class="box"><button id="rec-cancel" class="icon danger" aria-label="Discard recording"><svg><use href="#i-bin"/></svg></button>
+          <span class="rec-dot" aria-hidden="true"></span><span id="rec-time" class="rec-time" role="timer">0:00</span><span id="rec-wave" class="rec-wave" aria-hidden="true"></span></div>
           <button id="rec-send" class="primary send" aria-label="Send voice note"><svg><use href="#i-send"/></svg></button>
         </div>
       </div>
@@ -140,6 +150,11 @@
       <div class="row"><button class="primary">Save</button><button type="button" class="quiet" data-close>Close</button></div>
     </form>
     <div class="settings-more">
+      <fieldset id="appearance" class="segments"><legend>Appearance</legend>
+        <label><input type="radio" name="theme" value="system"><span>System</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </fieldset>
       <button id="web-notify" class="quiet" hidden>Turn on notifications</button>
       <div data-install hidden></div>
       <button id="blocked" class="quiet" hidden>Blocked people</button>
@@ -180,6 +195,11 @@
     </form>
   </dialog>
 
+  <dialog id="confirm" class="confirm" aria-labelledby="confirm-text">
+    <form method="dialog"><p id="confirm-text"></p>
+      <div class="row"><button class="quiet" value="no">Cancel</button><button id="confirm-yes" class="primary" value="yes"></button></div></form>
+  </dialog>
+
   <input id="pick-media" type="file" accept="image/*,video/*" multiple hidden>
   <input id="pick-camera" type="file" accept="image/*" capture="environment" hidden>
   <input id="pick-file" type="file" multiple hidden>
@@ -203,8 +223,20 @@
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol>
       <symbol id="i-mute" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0110-4.400M18 11c0 5 2 6 2 6H8M4 4l16 16M10 20.500h4"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
-      <symbol id="i-one" viewBox="0 0 24 24"><path d="M5 13l4.5 4.500L19 7"/></symbol>
-      <symbol id="i-two" viewBox="0 0 24 24"><path d="M1.5 13L6 17.5 15.5 7M10.5 16l1.5 1.500L21.5 7"/></symbol>
+      <symbol id="i-one" viewBox="0 0 24 24"><path pathLength="1" d="M5 13l4.5 4.500L19 7"/></symbol>
+      <symbol id="i-two" viewBox="0 0 24 24"><path pathLength="1" d="M1.5 13L6 17.5 15.5 7M10.5 16l1.5 1.500L21.5 7"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 13.5L6.5 5h11L20 13.5V19H4zM4 13.5h4.500l1.500 2.500h4l1.500-2.500H20"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.300 8.300 0 119.500 4a6.600 6.600 0 0010.500 10.500z"/></symbol>
+      <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></symbol>
+      <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.500 5L4 10.500 9.500 16M4 10.500h9a7 7 0 017 7V19"/></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M14.500 5l5.500 5.500-5.500 5.500M20 10.500h-9a7 7 0 00-7 7V19"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M5.500 15.500h-1v-11h11v1"/></symbol>
+      <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10.500l5 5 5-5M5 20h14"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/></symbol>
+      <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="8.500" cy="10" r="1.500"/><path d="M4 17l5-4 3.500 3 3-2.500 4.500 4"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.200"/></symbol>
     </defs>
   </svg>
 </body>

@@ -640,7 +640,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.svg': 'image/svg+xml',
-    '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive',
+    '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.apk': 'application/vnd.android.package-archive',
   };
   const files = new Map();
   const addFile = (url, path) => {
@@ -648,7 +648,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const type = MIME[extname(path)];
     files.set(url, {
       type, body, etag: `"${sha256(body).toString('base64url')}"`,
-      gzip: ['.png', '.apk'].includes(extname(path)) ? null : gzipSync(body),
+      gzip: ['.png', '.apk', '.woff2'].includes(extname(path)) ? null : gzipSync(body),
     });
   };
   for (const f of readdirSync(join(ROOT, 'public'))) if (MIME[extname(f)]) addFile(`/${f}`, `public/${f}`);

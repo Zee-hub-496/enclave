@@ -87,7 +87,7 @@ export async function startRecording(onTick) {
   const timer = setInterval(() => {
     analyser.getByteTimeDomainData(samples);
     levels.push(Math.max(...samples.map((v) => Math.abs(v - 128))) / 128);
-    onTick((Date.now() - began) / 1000);
+    onTick((Date.now() - began) / 1000, levels.at(-1));
   }, 100);
   recorder.start();
 
