@@ -22,6 +22,7 @@
       <img src="/icon.svg" alt="" width="56" height="56">
       <h1>Baithak</h1>
       <p class="lede">Doston ki private chat. Messages sirf aap aur aap ke dost parh sakte hain.</p>
+      <p id="wait" class="hint" role="status" hidden></p>
 
       <form id="login" novalidate>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
@@ -32,7 +33,7 @@
       </form>
 
       <form id="signup" novalidate hidden>
-        <label>Invite code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+        <label>Invite link ya code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
         <label>Aap ka naam <input name="name" autocomplete="name" maxlength="40" required></label>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="uhint" required></label>
         <p class="hint" id="uhint">3 se 20 characters: a-z, 0-9 aur _</p>
@@ -42,48 +43,102 @@
         <button class="primary">Account banayein</button>
         <button type="button" class="link" data-show="login">Pehle se account hai? Login karein</button>
       </form>
+
+      <div id="apk" class="apk" hidden>
+        <a href="/baithak.apk" download>Android app download karein</a>
+        <p class="hint">Is mein notifications bhi aati hain. Install karne ke baad app mein yehi invite link paste karein.</p>
+      </div>
     </div>
   </main>
 
   <div id="app" class="app" hidden>
     <aside class="side">
       <header class="bar">
-        <div class="who"><strong id="my-name"></strong><span id="my-username"></span></div>
-        <button id="invite" class="quiet" hidden>Dost bulayein</button>
-        <button id="logout" class="quiet">Logout</button>
+        <button id="me" class="me" aria-label="Meri profile aur settings"></button>
+        <strong class="brand">Baithak</strong>
+        <button id="new-group" class="icon" aria-label="Naya group"><svg><use href="#i-group"/></svg></button>
+        <button id="invite" class="icon" aria-label="Dost bulayein" hidden><svg><use href="#i-add"/></svg></button>
       </header>
       <p id="offline" class="offline" role="status" hidden>Connection toot gaya. Dobara jor rahe hain…</p>
-      <nav id="members" class="members" aria-label="Dost"></nav>
-      <p id="ttl" class="ttl"></p>
+      <div class="search"><input id="search" type="search" placeholder="Chat dhoondein" aria-label="Chat dhoondein" autocomplete="off"></div>
+      <nav id="chats" class="chats" aria-label="Chats"></nav>
     </aside>
 
-    <section id="chat" class="chat">
+    <section class="chat">
       <div id="nochat" class="nochat"><p id="nochat-text"></p></div>
       <div id="open" class="open" hidden>
         <header class="bar">
-          <button id="back" class="icon" aria-label="Wapas list par">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-          </button>
-          <div class="who"><strong id="peer-name"></strong><span id="peer-state"></span></div>
-          <button id="verify" class="quiet">Verify</button>
+          <button id="back" class="icon" aria-label="Wapas list par"><svg><use href="#i-back"/></svg></button>
+          <button id="chat-info" class="chat-head"></button>
         </header>
         <div id="warning" class="warning" role="alert" hidden>
-          <p><strong>Is dost ki security key badal gayi hai.</strong> Kisi aur zariye (call ya mulaqat) se poochein ke kya unhon ne account dobara banaya hai.</p>
+          <p><strong id="warning-who"></strong> Kisi aur zariye (call ya mulaqat) se poochein ke kya unhon ne account dobara banaya hai.</p>
           <button id="accept-key" class="quiet">Pooch liya, nayi key manzoor hai</button>
         </div>
         <div id="scroll" class="scroll" tabindex="0" aria-label="Messages">
           <button id="older" class="quiet older" hidden>Purane messages</button>
-          <ol id="messages" class="messages" aria-live="polite"></ol>
+          <ol id="messages" class="messages"></ol>
         </div>
+        <button id="to-end" class="to-end" aria-label="Aakhri message par jayein" hidden><svg><use href="#i-down"/></svg></button>
+
+        <div id="context" class="context" hidden>
+          <div><strong id="context-title"></strong><span id="context-text" dir="auto"></span></div>
+          <button id="context-close" class="icon" aria-label="Cancel"><svg><use href="#i-close"/></svg></button>
+        </div>
+        <div id="emoji" class="emoji" hidden></div>
         <form id="composer" class="composer">
-          <textarea id="text" rows="1" maxlength="4000" dir="auto" placeholder="Message likhein" aria-label="Message"></textarea>
-          <button class="primary send" aria-label="Bhejein">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
+          <button type="button" id="emoji-open" class="icon" aria-label="Emoji" aria-expanded="false"><svg><use href="#i-smile"/></svg></button>
+          <button type="button" id="attach" class="icon" aria-label="Photo ya file lagayein"><svg><use href="#i-clip"/></svg></button>
+          <textarea id="text" rows="1" maxlength="8000" dir="auto" placeholder="Message likhein" aria-label="Message"></textarea>
+          <button id="send" class="primary send" aria-label="Bhejein"><svg><use href="#i-send"/></svg></button>
+          <button type="button" id="mic" class="primary send" aria-label="Voice note record karein"><svg><use href="#i-mic"/></svg></button>
         </form>
+        <div id="recording" class="composer recording" hidden>
+          <button id="rec-cancel" class="icon danger" aria-label="Recording cancel karein"><svg><use href="#i-bin"/></svg></button>
+          <span class="rec-dot" aria-hidden="true"></span><span id="rec-time" class="rec-time" role="timer">0:00</span>
+          <button id="rec-send" class="primary send" aria-label="Voice note bhejein"><svg><use href="#i-send"/></svg></button>
+        </div>
       </div>
     </section>
   </div>
+
+  <dialog id="sheet" class="sheet" aria-label="Message ke options"></dialog>
+  <dialog id="info" aria-labelledby="info-title"></dialog>
+  <dialog id="viewer" class="viewer" aria-label="Photo"></dialog>
+
+  <dialog id="preview" aria-labelledby="preview-title">
+    <h2 id="preview-title"></h2>
+    <div id="preview-body" class="preview-body"></div>
+    <input id="caption" maxlength="2000" dir="auto" placeholder="Sath kuch likhein" aria-label="Caption">
+    <div class="row"><button id="preview-send" class="primary">Bhejein</button><button class="quiet" data-close>Cancel</button></div>
+  </dialog>
+
+  <dialog id="group" aria-labelledby="group-title">
+    <form id="group-form" novalidate>
+      <h2 id="group-title"></h2>
+      <div class="photo-row"><button type="button" id="group-photo" class="photo-pick" aria-label="Group ki photo chunein"></button>
+        <label>Group ka naam <input name="name" maxlength="40" autocomplete="off"></label></div>
+      <fieldset><legend>Dost chunein</legend><div id="group-people" class="people"></div></fieldset>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">Save karein</button><button type="button" class="quiet" data-close>Cancel</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="profile-form" novalidate>
+      <h2 id="settings-title">Meri profile</h2>
+      <div class="photo-row"><button type="button" id="my-photo" class="photo-pick" aria-label="Apni photo chunein"></button>
+        <div class="grow"><label>Naam <input name="name" maxlength="40" autocomplete="off"></label><p id="my-username" class="hint"></p></div></div>
+      <label>Status <input name="about" maxlength="120" dir="auto" placeholder="Jaise: Chai par zinda" autocomplete="off"></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">Save karein</button><button type="button" class="quiet" data-close>Band karein</button></div>
+    </form>
+    <div class="settings-more">
+      <button id="web-notify" class="quiet" hidden>Is browser mein notifications on karein</button>
+      <p id="ttl" class="hint"></p>
+      <button id="logout" class="quiet danger">Logout</button>
+    </div>
+  </dialog>
 
   <dialog id="invite-dialog" aria-labelledby="invite-title">
     <h2 id="invite-title">Dost ko bulayein</h2>
@@ -92,12 +147,32 @@
     <div class="row"><button id="copy" class="primary">Link copy karein</button><button class="quiet" data-close>Band karein</button></div>
   </dialog>
 
-  <dialog id="verify-dialog" aria-labelledby="verify-title">
-    <h2 id="verify-title"></h2>
-    <p>Yeh number apne dost ke phone par bhi dekhein, aamne samne ya call par. Dono number aik jaisay hon to beech mein koi teesra nahi hai.</p>
-    <p id="safety" class="safety"></p>
-    <div class="row"><button class="primary" data-close>Theek hai</button><button id="remove" class="quiet danger" hidden>Baithak se nikalein</button></div>
-  </dialog>
+  <input id="pick-media" type="file" accept="image/*,video/*" multiple hidden>
+  <input id="pick-camera" type="file" accept="image/*" capture="environment" hidden>
+  <input id="pick-file" type="file" multiple hidden>
+  <input id="pick-avatar" type="file" accept="image/*" hidden>
   <noscript>Is app ke liye JavaScript zaroori hai.</noscript>
+
+  <svg hidden>
+    <defs>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-add" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6 1.5 0 2.8.3 3.9.8M18 14v6M15 17h6"/></symbol>
+      <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 2.8-6 6.5-6s6.5 2 6.5 6M15.5 4.800a3.5 3.5 0 010 6.400M18 14.500c2.3.8 3.5 2.7 3.5 5.5"/></symbol>
+      <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.500c1.8 2.3 5.2 2.3 7 0M9 9.500v.01M15 9.500v.01"/></symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24"><path d="M20 11.500l-8 8a5 5 0 01-7-7l8.5-8.500a3.5 3.5 0 015 5L10 17.500a2 2 0 01-3-3l7.5-7.5"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.500a6.5 6.5 0 0013 0M12 18v3"/></symbol>
+      <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M8 5l11 7-11 7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0110-4.400M18 11c0 5 2 6 2 6H8M4 4l16 16M10 20.500h4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+      <symbol id="i-one" viewBox="0 0 24 24"><path d="M5 13l4.5 4.500L19 7"/></symbol>
+      <symbol id="i-two" viewBox="0 0 24 24"><path d="M1.5 13L6 17.5 15.5 7M10.5 16l1.5 1.500L21.5 7"/></symbol>
+    </defs>
+  </svg>
 </body>
 </html>

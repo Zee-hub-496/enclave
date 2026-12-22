@@ -1,0 +1,1 @@
+-keepclassmembers class app.baithak.** { @android.webkit.JavascriptInterface <methods>; }

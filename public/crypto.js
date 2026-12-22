@@ -52,25 +52,61 @@ export const publicKeyOf = (secretKey) => b64(s.crypto_scalarmult_base(unb64(sec
 
 export const sharedKey = (theirPublic, mySecret) => s.crypto_box_beforenm(unb64(theirPublic), unb64(mySecret));
 
-// from/to/cid message ke andar bhi lock hote hain, taake server
-// kisi message ko kisi aur ke naam se ya kisi aur jagah na dikha sake.
-export function encrypt(shared, { from, to, cid, text }) {
-  const plain = s.pad(s.from_string(JSON.stringify({ v: 1, from, to, cid, text })), 256);
-  const nonce = s.randombytes_buf(s.crypto_box_NONCEBYTES);
-  return b64(concat(nonce, s.crypto_box_easy_afternm(plain, nonce, shared)));
+// Har cheez (message, reaction, profile, group info) aise lock hoti hai:
+// 1. content ek nayi random key se lock hota hai
+// 2. woh key, content ke hash samet, har member ke liye alag lock hoti hai
+// Hash ki wajah se group ka koi member doosre ke naam se message nahi bana sakta.
+// from/chat/cid andar bhi hote hain, taake server cheezein idhar udhar na kar sake.
+export function seal(content, { from, chat, cid }, recipients) {
+  const k = s.randombytes_buf(32);
+  const n1 = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
+  const plain = s.pad(s.from_string(JSON.stringify({ v: 2, from, chat, cid, content })), 256);
+  const box = concat(n1, s.crypto_secretbox_easy(plain, n1, k));
+  const inner = concat(k, s.crypto_generichash(32, box, null));
+  const keys = {};
+  for (const { username, shared } of recipients) {
+    const n2 = s.randombytes_buf(s.crypto_box_NONCEBYTES);
+    keys[username] = b64(concat(n2, s.crypto_box_easy_afternm(inner, n2, shared)));
+  }
+  return { cid, box: b64(box), keys };
 }
 
-export function decrypt(shared, message) {
+export function unseal(sealed, { from, chat }, shared) {
+  try {
+    const wrapped = unb64(sealed.key);
+    const n = s.crypto_box_NONCEBYTES;
+    const inner = s.crypto_box_open_easy_afternm(wrapped.subarray(n), wrapped.subarray(0, n), shared);
+    const box = unb64(sealed.box);
+    if (!s.memcmp(inner.subarray(32), s.crypto_generichash(32, box, null))) return null;
+    const p = JSON.parse(s.to_string(s.unpad(s.crypto_secretbox_open_easy(box.subarray(n), box.subarray(0, n), inner.subarray(0, 32)), 256)));
+    return p.v === 2 && p.from === from && p.chat === chat && p.cid === sealed.cid ? p.content : null;
+  } catch {
+    return null;
+  }
+}
+
+// Pehle version ke messages.
+export function decryptV1(shared, message, to) {
   try {
     const raw = unb64(message.box);
     const n = s.crypto_box_NONCEBYTES;
     const plain = s.crypto_box_open_easy_afternm(raw.subarray(n), raw.subarray(0, n), shared);
     const p = JSON.parse(s.to_string(s.unpad(plain, 256)));
-    const genuine = p.v === 1 && p.from === message.from && p.to === message.to && p.cid === message.cid;
-    return genuine && typeof p.text === 'string' ? p.text : null;
+    const genuine = p.v === 1 && p.from === message.from && p.to === to && p.cid === message.cid;
+    return genuine && typeof p.text === 'string' ? { kind: 'text', text: p.text } : null;
   } catch {
     return null;
   }
+}
+
+export function encryptFile(bytes) {
+  const key = s.randombytes_buf(32);
+  const nonce = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
+  return { key: b64(key), data: concat(nonce, s.crypto_secretbox_easy(bytes, nonce, key)) };
+}
+export function decryptFile(data, key) {
+  const n = s.crypto_secretbox_NONCEBYTES;
+  return s.crypto_secretbox_open_easy(data.subarray(n), data.subarray(0, n), unb64(key));
 }
 
 // Dono doston ke phone par yeh number aik jaisa hona chahiye.
