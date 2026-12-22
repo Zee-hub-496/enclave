@@ -1,10 +1,10 @@
 # Enclave
 
-Private messaging for a small circle, on your own server. Messages, photos and voice notes are encrypted on the sender's device and can only be opened by the people in the chat. The server stores encrypted data only.
+Private messaging on your own server, open to anyone you want to let in. Messages, photos and voice notes are encrypted on the sender's device and can only be opened by the people in the chat. The server stores encrypted data only.
 
-**Included:** direct and group chats between any members, photos, videos, files (up to 25 MB), voice notes, replies, emoji reactions, edit, forward, delete for everyone, typing indicators, sent / delivered / seen ticks, online and last seen, profile photos, mute, invite-only accounts, automatic message deletion, and an Android app with notifications.
+**Included:** contacts by username or invite link, contact requests, block and report, direct and group chats, photos, videos, files (up to 25 MB), voice notes, replies, emoji reactions, edit, forward, delete for everyone, typing indicators, sent / delivered / seen ticks, online and last seen, profile photos, mute, automatic message deletion, account deletion, an admin page, an Android app, and an installable web app for iPhone, iPad, Windows, Mac and Linux with notifications.
 
-**Not included:** voice and video calls, status posts, searching inside messages, notifications on iPhone.
+**Not included:** voice and video calls, status posts, searching inside messages, finding people by phone number, password reset.
 
 ## Install or update on a home server
 
@@ -57,6 +57,21 @@ npm start
 
 Open http://localhost:3000 and use the invite code shown in the terminal. The first account is the admin.
 
+## Who sees whom
+
+- Anyone can create an account. To allow invited people only, open **My profile > Admin** and turn off "Anyone can create an account".
+- Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
+- Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
+- Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
+- Reports reach the admin with the text the reporter wrote. The admin cannot read messages, but can delete an account.
+
+## iPhone, iPad and computers
+
+- **iPhone and iPad (iOS 16.4 or later):** open the link in Safari, tap Share, then Add to Home Screen. Open Enclave from there, log in, and turn on notifications in My profile.
+- **Windows, Mac, Linux:** open the link in Chrome or Edge and choose Install, or simply use it in the browser.
+
+Notifications here pass through Apple, Google, Mozilla or Microsoft, because browsers allow no other way. The server sends them an empty signal: no name, no text. They can still see that your server woke that device, and when. The Android app does not use this.
+
 ## Android app
 
 The server offers `public/enclave.apk` at `/enclave.apk`, and the login page links to it on Android phones.
@@ -71,7 +86,7 @@ The server offers `public/enclave.apk` at `/enclave.apk`, and the login page lin
 - **Passwords cannot be reset.** The password unlocks the encryption key. If someone forgets it, the admin can remove the account and send a new invite, but old messages are lost.
 - **Verify your contacts.** Tap the name at the top of a chat and compare the security number in person or on a call.
 - **Log out** on computers that are not yours. The key stays in the browser while you are logged in.
-- Only the admin can invite people. Every member can see and message every other member.
+- When updating from version 2, everyone who was already a member stays in everyone else's contacts.
 
 ## What is and is not protected
 
@@ -80,12 +95,15 @@ The server offers `public/enclave.apk` at `/enclave.apk`, and the login page lin
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
 | Group names and photos, profile photos, status text | The server cannot open them |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
+| Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, and when it was seen | **Visible to the server** until deleted |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
 
 Known limits:
 
+- One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
+- If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
 - Someone removed from a group cannot read new messages, but may keep what they already saw.
 - Anyone holding an unlocked phone or a logged-in browser can read the chats there.
 - **In a browser**, the app's code comes from the server (not so in the Android app). Someone who takes over the server could change that code to capture **future** messages.
@@ -102,6 +120,8 @@ Known limits:
 | `DB_PATH` | Database file | `data/baithak.db` |
 | `FILES_PATH` | Folder for encrypted photos and files | `files/` next to the database |
 | `MAX_STORAGE_MB` | Total space for files | 5000 |
+| `MAX_USER_MB` | Space for each person's files | 500 |
+| `MAX_USERS` | Most accounts allowed | 2000 |
 | `TRUST_PROXY` | Set to `1` only behind Tailscale Funnel, Caddy or nginx | off |
 
 Tests: `npm test`

@@ -47,17 +47,40 @@ const V2 = `
     id TEXT PRIMARY KEY, chat TEXT NOT NULL, owner TEXT NOT NULL, size INTEGER NOT NULL, ts INTEGER NOT NULL);
 `;
 
+// links: do logon ka taalluq. a < b, aur by woh jis ne request bheji ya block kiya.
+const V3 = `
+  CREATE TABLE links (
+    a TEXT NOT NULL REFERENCES users ON DELETE CASCADE, b TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    state TEXT NOT NULL, by TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (a, b), CHECK (a < b));
+  CREATE INDEX links_b ON links (b);
+  ALTER TABLE invites ADD COLUMN inviter TEXT REFERENCES users ON DELETE CASCADE;
+  CREATE TABLE reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, reporter TEXT NOT NULL,
+    username TEXT NOT NULL REFERENCES users ON DELETE CASCADE, reason TEXT NOT NULL, ts INTEGER NOT NULL);
+  CREATE TABLE push_subs (
+    endpoint TEXT PRIMARY KEY, session BLOB NOT NULL REFERENCES sessions ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users ON DELETE CASCADE, site TEXT NOT NULL, muted TEXT NOT NULL);
+  CREATE INDEX push_subs_user ON push_subs (username);
+  CREATE INDEX files_owner ON files (owner);
+  -- Ab tak sab members aik doosre ko dekhte thay: un ka taalluq qaim rahe.
+  INSERT INTO links SELECT x.username, y.username, 'friends', x.username, 0 FROM users x JOIN users y ON x.username < y.username;
+`;
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
-  if (db.prepare('PRAGMA user_version').get().user_version >= 2) return db;
+  const { user_version: version } = db.prepare('PRAGMA user_version').get();
+  if (version >= 3) return db;
 
   db.exec('BEGIN');
   try {
-    db.exec(BASE + V2);
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
-    db.exec('PRAGMA user_version = 2; COMMIT');
+    if (version < 2) {
+      db.exec(BASE + V2);
+      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
+    }
+    db.exec(V3);
+    db.exec('PRAGMA user_version = 3; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

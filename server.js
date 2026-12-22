@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import { directId, openDb } from './db.js';
+import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DAY = 86_400_000;
@@ -16,6 +17,7 @@ const INVITE_MS = 7 * DAY;
 const MAX_BOX = 90_000; // base64 characters
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_GROUP = 64;
+const MAX_CONTACTS = 500;
 const PAGE = 50;
 
 const sha256 = (s) => createHash('sha256').update(s).digest();
@@ -35,12 +37,12 @@ const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const checkSealed = (v) => {
   if (!isObject(v) || !isB64(v.cid, 16) || !isB64Max(v.box, MAX_BOX) || !isObject(v.keys)) fail(400, 'bad_request');
   const entries = Object.entries(v.keys);
-  if (!entries.length || entries.length > 500) fail(400, 'bad_request');
+  if (!entries.length || entries.length > 1000) fail(400, 'bad_request');
   for (const [u, k] of entries) if (!isUsername(u) || !isB64Max(k, 200)) fail(400, 'bad_request');
   return { cid: v.cid, box: v.box, keys: JSON.stringify(v.keys) };
 };
 
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, trustProxy = false, log = console.log }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch }) {
   const db = openDb(dbPath);
   mkdirSync(filesPath, { recursive: true });
 
@@ -54,12 +56,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   q('INSERT OR IGNORE INTO meta VALUES (?, ?)').run('salt_secret', token(32));
   const saltSecret = q('SELECT value FROM meta WHERE key = ?').get('salt_secret').value;
 
+  const setting = (key) => q('SELECT value FROM meta WHERE key = ?').get(key).value;
+  // open: koi bhi account bana sakta hai. invite: sirf admin ke link se.
+  q("INSERT OR IGNORE INTO meta VALUES ('join', 'open')").run();
+  if (!q("SELECT 1 FROM meta WHERE key = 'vapid'").get()) q("INSERT INTO meta VALUES ('vapid', ?)").run(newVapidKey());
+  const pusher = createPusher(setting('vapid'), pushFetch);
+
   // ---------- invites ----------
-  const newInvite = () => {
+  const newInvite = (inviter = null) => {
     const code = token(12);
-    q('INSERT INTO invites VALUES (?, ?)').run(sha256(code), Date.now() + INVITE_MS);
+    q('INSERT INTO invites VALUES (?, ?, ?)').run(sha256(code), Date.now() + INVITE_MS, inviter);
     return code;
   };
+  const findInvite = (code) => (typeof code === 'string' &&
+    q('SELECT * FROM invites WHERE hash = ? AND expires > ?').get(sha256(code), Date.now())) || null;
   let firstInvite = null;
   if (!q('SELECT 1 FROM users LIMIT 1').get()) {
     q('DELETE FROM invites').run();
@@ -102,7 +112,39 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   // Android app band ho to us ka background connection sirf notification ke liye hota hai, "online" nahi ginte.
   const isOnline = (username) => [...(sockets.get(username) ?? [])].some((ws) => !ws.background);
-  const broadcast = (data) => { for (const u of sockets.keys()) push(u, data); };
+
+  // ---------- contacts ----------
+  const linkOf = (x, y) => q('SELECT * FROM links WHERE a = ? AND b = ?').get(...[x, y].sort());
+  const setLink = (x, y, state, by) => q('INSERT OR REPLACE INTO links VALUES (?, ?, ?, ?, ?)').run(...[x, y].sort(), state, by, Date.now());
+  const dropLink = (x, y) => q('DELETE FROM links WHERE a = ? AND b = ?').run(...[x, y].sort());
+  const areFriends = (x, y) => linkOf(x, y)?.state === 'friends';
+  const linksOf = (u) => q('SELECT CASE WHEN a = ?1 THEN b ELSE a END AS peer, state, by, ts FROM links WHERE a = ?1 OR b = ?1').all(u);
+  const friendsOf = (u) => linksOf(u).filter((l) => l.state === 'friends').map((l) => l.peer);
+  // Jin ke naam aur key chahiye: apne contacts, aur apne groups ke log (woh bhi jo ja chuke lekin un ke messages hain).
+  const visibleTo = (u) => new Set([
+    ...friendsOf(u),
+    ...q(`SELECT DISTINCT o.username FROM chat_members m JOIN chats c ON c.id = m.chat AND c.kind = 'group'
+          JOIN chat_members o ON o.chat = c.id WHERE m.username = ?1 AND o.username != ?1`).all(u).map((r) => r.username),
+    ...q(`SELECT DISTINCT s.sender FROM chat_members m JOIN chats c ON c.id = m.chat AND c.kind = 'group'
+          JOIN msgs s ON s.chat = c.id AND s.id > m.since WHERE m.username = ?1 AND s.sender != ?1`).all(u).map((r) => r.sender),
+  ]);
+  const pushAll = (usernames, data) => { for (const u of usernames) push(u, data); };
+  const befriend = (x, y) => {
+    for (const u of [x, y]) if (friendsOf(u).length >= MAX_CONTACTS) fail(400, 'too_many_contacts');
+    setLink(x, y, 'friends', x);
+    pushAll([x, y], { type: 'members' });
+  };
+
+  // iPhone aur browsers: app band ho to push service ke zariye khabar.
+  const wake = (username, chat) => {
+    const awake = [...(sockets.get(username) ?? [])].filter((ws) => !ws.background);
+    for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) {
+      // Jis device par app khuli hai usay ishara nahi chahiye.
+      if (awake.some((ws) => ws.sessionHash.equals(s.session)) || JSON.parse(s.muted).includes(chat)) continue;
+      pusher.wake(s.endpoint, s.site)
+        .then((alive) => { if (!alive) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); }, () => {});
+    }
+  };
 
   // ---------- helpers ----------
   const clientIp = (req) => {
@@ -138,9 +180,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() + SESSION_MS, h);
     res.setHeader('Set-Cookie', cookie(req, /(?:^|;\s*)sid=([A-Za-z0-9_-]+)/.exec(req.headers.cookie)[1], SESSION_MS / 1000));
   };
-  const requireChat = (me, id) => (typeof id === 'string' &&
-    q('SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.id = ? AND m.username = ?')
-      .get(id, me.username)) || fail(404, 'no_chat');
+  // Direct chat tab tak khulti hai jab tak dono aik doosre ke contact hain.
+  const findChat = (username, id) => {
+    const c = typeof id === 'string' &&
+      q('SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.id = ? AND m.username = ?').get(id, username);
+    return c && (c.kind === 'group' || areFriends(...c.id.split(':'))) ? c : null;
+  };
+  const requireChat = (me, id) => findChat(me.username, id) ?? fail(404, 'no_chat');
   const usersIn = (chat) => q('SELECT username FROM chat_members WHERE chat = ?').all(chat).map((r) => r.username);
   const pushChat = (chat, data) => { for (const u of usersIn(chat)) push(u, data); };
 
@@ -148,8 +194,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const chatFor = (me, id) => {
     const pair = typeof id === 'string' ? id.split(':') : [];
     if (pair.length === 2 && pair.every(isUsername) && pair.includes(me.username) && pair[0] !== pair[1] && id === directId(...pair)) {
+      if (!areFriends(...pair)) fail(404, 'no_chat');
       if (!q('SELECT 1 FROM chats WHERE id = ?').get(id)) {
-        for (const u of pair) if (!q('SELECT 1 FROM users WHERE username = ?').get(u)) fail(404, 'no_user');
         q("INSERT INTO chats (id, kind) VALUES (?, 'direct')").run(id);
         for (const u of pair) q('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(id, u);
       }
@@ -175,9 +221,27 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (changes) pushChat(chat, { type: 'receipt', chat, username, delivered: id });
   };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
+  const requireOther = (me, username) => {
+    if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
+    return q('SELECT * FROM users WHERE username = ?').get(username) ?? fail(404, 'no_user');
+  };
+  const eraseUser = (username) => {
+    const affected = visibleTo(username);
+    dropFiles(q(`SELECT id FROM files WHERE owner = ?1 OR chat IN
+                 (SELECT c.id FROM chats c JOIN chat_members m ON m.chat = c.id WHERE c.kind = 'direct' AND m.username = ?1)`).all(username));
+    q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
+    q('DELETE FROM users WHERE username = ?').run(username);
+    for (const ws of sockets.get(username) ?? []) ws.close(4001);
+    pushAll(affected, { type: 'members' });
+  };
 
   // ---------- API ----------
   const open = {
+    // Login page ko batata hai ke invite chahiye ya nahi.
+    'GET /api/info'() {
+      return { join: q('SELECT 1 FROM users LIMIT 1').get() ? setting('join') : 'invite' };
+    },
+
     'POST /api/salt'({ body, req }) {
       limit(`salt|${clientIp(req)}`, 60);
       if (!isUsername(body.username)) fail(400, 'bad_username');
@@ -192,23 +256,24 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`signup|${clientIp(req)}`, 30);
       const { invite, username, salt, authKey, publicKey, wrappedKey } = body;
       const name = typeof body.name === 'string' ? body.name.trim() : '';
-      if (typeof invite !== 'string' ||
-          !q('SELECT 1 FROM invites WHERE hash = ? AND expires > ?').get(sha256(invite), Date.now())) {
-        fail(403, 'bad_invite');
-      }
+      const isFirst = !q('SELECT 1 FROM users LIMIT 1').get(); // pehla account admin hai, is liye code hamesha zaroori
+      const found = findInvite(invite);
+      if (!found && (isFirst || setting('join') !== 'open')) fail(403, 'bad_invite');
       if (!isUsername(username)) fail(400, 'bad_username');
       if (!name || name.length > 40) fail(400, 'bad_name');
       if (!isB64(salt, 16) || !isB64(authKey, 32) || !isB64(publicKey, 32) || !isB64Max(wrappedKey, 200)) {
         fail(400, 'bad_request');
       }
       if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail(409, 'username_taken');
-      const isFirst = !q('SELECT 1 FROM users LIMIT 1').get();
+      if (q('SELECT COUNT(*) n FROM users').get().n >= maxUsers) fail(507, 'server_full');
+      limit(`new|${clientIp(req)}`, 10, 3_600_000);
+      limit('new', 300, 3_600_000);
       q(`INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key)
          VALUES (?, ?, ?, ?, ?, ?, ?)`)
         .run(username, name, isFirst ? 1 : 0, salt, sha256(authKey), publicKey, wrappedKey);
-      q('DELETE FROM invites WHERE hash = ?').run(sha256(invite));
       startSession(req, res, username);
-      broadcast({ type: 'members' });
+      if (found) q('DELETE FROM invites WHERE hash = ?').run(found.hash);
+      if (found?.inviter && friendsOf(found.inviter).length < MAX_CONTACTS) befriend(username, found.inviter);
       return { ok: true };
     },
 
@@ -238,41 +303,53 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   const secured = {
-    'GET /api/me'({ me, req, res }) {
+    'GET /api/me'({ me, req, res, url }) {
       extendSession(req, res);
+      // brief: sirf notification banane ke liye, photos aur messages ke baghair.
+      const brief = url.searchParams.has('brief');
       const chats = q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
-                       WHERE m.username = ?`).all(me.username).map((c) => {
+                       WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
         const newest = q('SELECT * FROM msgs WHERE chat = ? AND id > ? ORDER BY id DESC LIMIT 1').get(c.id, c.since);
         if (newest) markDelivered(c.id, me.username, newest.id);
         const info = c.info && JSON.parse(c.info);
         return {
           id: c.id, kind: c.kind, owner: c.owner,
-          info: info && { from: info.from, ...sealedFor(me.username, info) },
+          info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id),
           unread: q('SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ?')
             .get(c.id, me.username, c.read_id, c.since).n,
-          last: newest ? messageFor(me.username, newest) : null,
+          last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
         };
       });
       const profile = me.profile && JSON.parse(me.profile);
+      const links = linksOf(me.username);
+      const friends = new Set(links.filter((l) => l.state === 'friends').map((l) => l.peer));
+      const blocked = new Set(links.filter((l) => l.state === 'blocked').map((l) => l.peer));
+      const nameOf = (l) => ({ username: l.peer, name: q('SELECT name FROM users WHERE username = ?').get(l.peer).name, ts: l.ts });
+      const pending = (mine) => links.filter((l) => l.state === 'pending' && (l.by === me.username) === mine).map(nameOf);
       return {
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
-          profile: sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
+          profile: brief ? null : sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
         },
-        ttlDays, maxFile: MAX_FILE,
-        members: q('SELECT * FROM users WHERE username != ? ORDER BY name').all(me.username).map((u) => ({
-          username: u.username, name: u.name, publicKey: u.public_key,
-          online: isOnline(u.username), lastSeen: u.last_seen,
-          profile: sealedFor(me.username, u.profile && JSON.parse(u.profile)),
+        ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
+        canInvite: !!me.is_admin || setting('join') === 'open',
+        reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
+        members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
+          username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
+          // Online aur last seen sirf contacts ko.
+          ...(friends.has(u.username) ? { online: isOnline(u.username), lastSeen: u.last_seen } : {}),
+          profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)),
         })),
+        requests: pending(false), sent: pending(true),
+        blocked: links.filter((l) => l.state === 'blocked' && l.by === me.username).map(nameOf),
         chats,
       };
     },
 
     'GET /api/messages'({ me, url }) {
       const id = url.searchParams.get('chat');
-      if (!q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { messages: [], more: false };
+      if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { messages: [], more: false };
       const chat = requireChat(me, id);
       const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
       const rows = q('SELECT * FROM msgs WHERE chat = ? AND id > ? AND id < ? ORDER BY id DESC LIMIT ?')
@@ -295,7 +372,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid);
       if (changes) {
         pushMessage('message', m);
-        for (const u of usersIn(chat.id)) if (sockets.has(u)) markDelivered(chat.id, u, m.id);
+        for (const u of usersIn(chat.id)) {
+          if (sockets.has(u)) markDelivered(chat.id, u, m.id);
+          if (u !== me.username) wake(u, chat.id);
+        }
       }
       return { message: messageFor(me.username, m) };
     },
@@ -352,14 +432,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const sealed = checkSealed(body);
       const wanted = Object.keys(JSON.parse(sealed.keys));
       if (!wanted.includes(me.username) || wanted.length > MAX_GROUP) fail(400, 'bad_request');
-      for (const u of wanted) if (!q('SELECT 1 FROM users WHERE username = ?').get(u)) fail(404, 'no_user');
       const info = JSON.stringify({ from: me.username, ...sealed });
       const existing = q('SELECT * FROM chats WHERE id = ?').get(id);
       if (existing && existing.owner !== me.username) fail(403, 'not_owner');
+      const before = usersIn(id);
+      // Kisi ajnabi ko us ki marzi ke baghair group mein nahi dala ja sakta.
+      for (const u of wanted) if (u !== me.username && !before.includes(u) && !areFriends(me.username, u)) fail(403, 'not_contact');
       if (existing) q('UPDATE chats SET info = ? WHERE id = ?').run(info, id);
       else q("INSERT INTO chats VALUES (?, 'group', ?, ?)").run(id, me.username, info);
 
-      const before = usersIn(id);
       // Naya member sirf apne aane ke baad ke messages dekhta hai.
       const since = q('SELECT COALESCE(MAX(id), 0) id FROM msgs').get().id;
       for (const u of wanted) {
@@ -392,24 +473,135 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('UPDATE users SET name = ?, profile = ? WHERE username = ?').run(name, JSON.stringify(sealed), me.username);
       // quiet: profile wohi hai, sirf naye doston ke liye lock hui hai.
       if (body.quiet) for (const u of Object.keys(body.keys)) { if (!had.includes(u)) push(u, { type: 'members' }); }
-      else broadcast({ type: 'members' });
+      else pushAll([me.username, ...visibleTo(me.username)], { type: 'members' });
       return { ok: true };
     },
 
+    // ---------- contacts ----------
     'POST /api/invite'({ me }) {
+      if (setting('join') !== 'open') requireAdmin(me);
+      limit(`invite|${me.username}`, 30, 3_600_000);
+      return { code: newInvite(me.username), days: INVITE_MS / DAY };
+    },
+
+    // Account wala shakhs kisi ka invite link khole: seedha contact ban jata hai.
+    'POST /api/connect'({ me, body }) {
+      limit(`find|${me.username}`, 40);
+      const found = findInvite(body.code);
+      if (!found?.inviter || found.inviter === me.username) fail(403, 'bad_invite');
+      if (linkOf(me.username, found.inviter)?.state === 'blocked') fail(403, 'bad_invite');
+      if (!areFriends(me.username, found.inviter)) befriend(me.username, found.inviter);
+      q('DELETE FROM invites WHERE hash = ?').run(found.hash);
+      return { username: found.inviter };
+    },
+
+    // Poora username likhna zaroori hai: members ki koi list ya andaze wali search nahi.
+    'POST /api/find'({ me, body }) {
+      limit(`find|${me.username}`, 40);
+      const u = requireOther(me, body.username);
+      const l = linkOf(me.username, u.username);
+      if (l?.state === 'blocked' && l.by !== me.username) fail(404, 'no_user');
+      return { username: u.username, name: u.name, state: !l ? 'none' : l.state !== 'pending' ? l.state : l.by === me.username ? 'sent' : 'received' };
+    },
+
+    'POST /api/request'({ me, body }) {
+      const { username } = requireOther(me, body.username);
+      const l = linkOf(me.username, username);
+      if (l?.state === 'blocked') fail(404, 'no_user');
+      if (l?.state === 'friends' || (l && l.by === me.username)) return { ok: true };
+      if (l) befriend(me.username, username); // us ki request pehle se aayi hui hai
+      else {
+        limit(`request|${me.username}`, 30, 3_600_000);
+        if (linksOf(me.username).filter((x) => x.state === 'pending' && x.by === me.username).length >= 100) fail(429, 'too_many');
+        setLink(me.username, username, 'pending', me.username);
+        pushAll([me.username, username], { type: 'members' });
+        wake(username, 'requests');
+      }
+      return { ok: true };
+    },
+
+    'POST /api/accept'({ me, body }) {
+      const { username } = requireOther(me, body.username);
+      const l = linkOf(me.username, username);
+      if (l?.state !== 'pending' || l.by === me.username) fail(404, 'no_user');
+      befriend(me.username, username);
+      return { ok: true };
+    },
+
+    // Request na-manzoor karna, apni request wapas lena, contact hatana, ya unblock.
+    'POST /api/unlink'({ me, body }) {
+      const { username } = requireOther(me, body.username);
+      const l = linkOf(me.username, username);
+      if (l && !(l.state === 'blocked' && l.by !== me.username)) {
+        dropLink(me.username, username);
+        pushAll(l.state === 'blocked' ? [me.username] : [me.username, username], { type: 'members' });
+      }
+      return { ok: true };
+    },
+
+    'POST /api/block'({ me, body }) {
+      const { username } = requireOther(me, body.username);
+      const l = linkOf(me.username, username);
+      if (l?.state !== 'blocked') {
+        setLink(me.username, username, 'blocked', me.username);
+        pushAll([me.username, username], { type: 'members' });
+      }
+      return { ok: true };
+    },
+
+    'POST /api/report'({ me, body }) {
+      limit(`report|${me.username}`, 10, DAY);
+      const { username } = requireOther(me, body.username);
+      const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+      if (!reason) fail(400, 'no_reason');
+      if (!linkOf(me.username, username) && !visibleTo(me.username).has(username)) fail(404, 'no_user');
+      q('INSERT INTO reports (reporter, username, reason, ts) VALUES (?, ?, ?, ?)').run(me.username, username, reason, Date.now());
+      pushAll(q('SELECT username FROM users WHERE is_admin = 1').all().map((u) => u.username), { type: 'members' });
+      return { ok: true };
+    },
+
+    'POST /api/push'({ me, req, body }) {
+      const muted = Array.isArray(body.muted) ? body.muted.filter((id) => typeof id === 'string' && id.length < 60).slice(0, 1000) : [];
+      if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) fail(400, 'bad_request');
+      q('INSERT OR REPLACE INTO push_subs VALUES (?, ?, ?, ?, ?)')
+        .run(body.endpoint, sessionHash(req), me.username, `https://${new URL(req.headers.origin).hostname}`, JSON.stringify(muted));
+      q('DELETE FROM push_subs WHERE username = ?1 AND rowid NOT IN (SELECT rowid FROM push_subs WHERE username = ?1 ORDER BY rowid DESC LIMIT 10)').run(me.username);
+      return { ok: true };
+    },
+
+    'POST /api/delete-account'({ me, body }) {
+      limit(`login|${me.username}`, 60);
+      if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
+      if (me.is_admin) fail(400, 'admin_stays');
+      eraseUser(me.username);
+      return { ok: true };
+    },
+
+    // ---------- admin ----------
+    'GET /api/admin'({ me }) {
       requireAdmin(me);
-      return { code: newInvite(), days: INVITE_MS / DAY };
+      return {
+        join: setting('join'), users: q('SELECT COUNT(*) n FROM users').get().n, maxUsers,
+        online: [...sockets.keys()].filter(isOnline).length,
+        storedMb: Math.round(q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n / 1048576), maxStorageMb,
+        reports: q('SELECT r.*, u.name FROM reports r JOIN users u USING (username) ORDER BY r.id DESC LIMIT 100').all(),
+      };
+    },
+    'POST /api/join-mode'({ me, body }) {
+      requireAdmin(me);
+      if (!['open', 'invite'].includes(body.join)) fail(400, 'bad_request');
+      q("UPDATE meta SET value = ? WHERE key = 'join'").run(body.join);
+      return { ok: true };
+    },
+    'POST /api/dismiss'({ me, body }) {
+      requireAdmin(me);
+      q('DELETE FROM reports WHERE id = ?').run(Number(body.id) || 0);
+      return { ok: true };
     },
 
     'POST /api/remove'({ me, body }) {
       requireAdmin(me);
-      const { username } = body;
-      if (!isUsername(username) || username === me.username) fail(400, 'bad_request');
-      dropFiles(q('SELECT id FROM files WHERE owner = ?').all(username));
-      q(`DELETE FROM chats WHERE kind = 'direct' AND id IN (SELECT chat FROM chat_members WHERE username = ?)`).run(username);
-      if (!q('DELETE FROM users WHERE username = ?').run(username).changes) fail(404, 'no_user');
-      for (const ws of sockets.get(username) ?? []) ws.close(4001);
-      broadcast({ type: 'members' });
+      eraseUser(requireOther(me, body.username).username);
       return { ok: true };
     },
   };
@@ -420,6 +612,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const chat = chatFor(me, url.searchParams.get('chat'));
     if (Number(req.headers['content-length'] ?? 0) > MAX_FILE + 100) fail(413, 'too_big');
     if (q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n > maxStorageMb * 1024 * 1024) fail(507, 'storage_full');
+    if (q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n > maxUserMb * 1048576) fail(507, 'quota_full');
     const id = token(16);
     let size = 0;
     try {
@@ -476,7 +669,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const chunks = [];
     let size = 0;
     for await (const c of req) {
-      if ((size += c.length) > 256_000) fail(413, 'too_big');
+      if ((size += c.length) > 400_000) fail(413, 'too_big');
       chunks.push(c);
     }
     let body;
@@ -539,6 +732,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (!me) return socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
     wss.handleUpgrade(req, socket, head, (ws) => {
       const name = me.username;
+      if ((sockets.get(name)?.size ?? 0) >= 20) return ws.close(4008);
       ws.sessionHash = sessionHash(req);
       ws.alive = true;
       ws.on('pong', () => { ws.alive = true; });
@@ -547,7 +741,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const wasOnline = isOnline(name);
       if (!sockets.has(name)) sockets.set(name, new Set());
       sockets.get(name).add(ws);
-      if (!background && !wasOnline) broadcast({ type: 'presence', username: name, online: true });
+      if (!background && !wasOnline) pushAll([name, ...friendsOf(name)], { type: 'presence', username: name, online: true });
       // App se sirf ek cheez aati hai: "likh raha hai" / "record kar raha hai".
       let lastTyping = 0;
       ws.on('message', (data) => {
@@ -555,8 +749,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         try { m = JSON.parse(data); } catch { return; }
         if (!isObject(m) || !['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
-        const users = usersIn(m.chat);
-        if (users.includes(name)) for (const u of users) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });
+        if (findChat(name, m.chat)) for (const u of usersIn(m.chat)) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });
       });
       ws.on('close', () => {
         const set = sockets.get(name);
@@ -565,7 +758,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (background || isOnline(name)) return;
         const lastSeen = Date.now();
         q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
-        broadcast({ type: 'presence', username: name, online: false, lastSeen });
+        pushAll(friendsOf(name), { type: 'presence', username: name, online: false, lastSeen });
       });
     });
   });
@@ -589,7 +782,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     server.closeAllConnections();
   });
 
-  return { server, db, sweep, firstInvite, close };
+  return { server, db, sockets, sweep, firstInvite, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -600,6 +793,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     dbPath,
     filesPath: process.env.FILES_PATH || join(dirname(dbPath), 'files'),
     maxStorageMb: Number(process.env.MAX_STORAGE_MB) || 5000,
+    maxUserMb: Number(process.env.MAX_USER_MB) || 500,
+    maxUsers: Number(process.env.MAX_USERS) || 2000,
     ttlDays,
     trustProxy: process.env.TRUST_PROXY === '1',
   });

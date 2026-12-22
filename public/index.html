@@ -25,7 +25,7 @@
     <div class="auth-card">
       <img src="/icon.svg" alt="" width="56" height="56">
       <h1>Enclave</h1>
-      <p class="lede">Private messaging for your circle. Only you and the people you talk to can read your messages.</p>
+      <p class="lede">Private messaging for everyone. Only you and the people you talk to can read your messages.</p>
       <p id="wait" class="hint" role="status" hidden></p>
 
       <form id="login" novalidate>
@@ -33,16 +33,16 @@
         <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
         <p class="error" role="alert"></p>
         <button class="primary">Log in</button>
-        <button type="button" class="link" data-show="signup">Have an invite? Create an account</button>
+        <button type="button" class="link" data-show="signup">New here? Create an account</button>
       </form>
 
       <form id="signup" novalidate hidden>
-        <label>Invite link or code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
         <label>Your name <input name="name" autocomplete="name" maxlength="40" required></label>
         <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="uhint" required></label>
         <p class="hint" id="uhint">3 to 20 characters: a-z, 0-9 and _</p>
         <label>Password <input name="password" type="password" autocomplete="new-password" aria-describedby="phint" required></label>
         <p class="hint" id="phint">At least 10 characters. Keep it safe: if you forget it, your messages cannot be recovered.</p>
+        <label><span id="invite-label">Invite link or code</span> <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
         <p class="error" role="alert"></p>
         <button class="primary">Create account</button>
         <button type="button" class="link" data-show="login">Already have an account? Log in</button>
@@ -50,8 +50,9 @@
 
       <div id="apk" class="apk" hidden>
         <a href="/enclave.apk" download>Download the Android app</a>
-        <p class="hint">Includes notifications. After installing, paste this same invite link into the app.</p>
+        <p class="hint">Includes notifications. If you were sent an invite link, paste it into the app after installing.</p>
       </div>
+      <div class="apk" data-install hidden></div>
     </div>
   </main>
 
@@ -61,10 +62,11 @@
         <button id="me" class="me" aria-label="My profile and settings"></button>
         <strong class="brand">Enclave</strong>
         <button id="new-group" class="icon" aria-label="New group"><svg><use href="#i-group"/></svg></button>
-        <button id="invite" class="icon" aria-label="Invite someone" hidden><svg><use href="#i-add"/></svg></button>
+        <button id="add" class="icon" aria-label="Add contact"><svg><use href="#i-add"/></svg></button>
       </header>
       <p id="offline" class="offline" role="status" hidden>Connection lost. Reconnecting…</p>
       <div class="search"><input id="search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off"></div>
+      <button id="requests" class="requests" hidden><span class="grow">Contact requests</span><span id="requests-count" class="badge"></span></button>
       <nav id="chats" class="chats" aria-label="Chats"></nav>
     </aside>
 
@@ -138,17 +140,44 @@
       <div class="row"><button class="primary">Save</button><button type="button" class="quiet" data-close>Close</button></div>
     </form>
     <div class="settings-more">
-      <button id="web-notify" class="quiet" hidden>Turn on notifications in this browser</button>
+      <button id="web-notify" class="quiet" hidden>Turn on notifications</button>
+      <div data-install hidden></div>
+      <button id="blocked" class="quiet" hidden>Blocked people</button>
+      <button id="admin" class="quiet" hidden>Admin</button>
       <p id="ttl" class="hint"></p>
       <button id="logout" class="quiet danger">Log out</button>
+      <button id="delete-open" class="link">Delete my account</button>
     </div>
   </dialog>
 
-  <dialog id="invite-dialog" aria-labelledby="invite-title">
-    <h2 id="invite-title">Invite someone</h2>
-    <p>This link is for one person. It expires after one use, or in <span id="invite-days"></span> days.</p>
-    <input id="invite-link" readonly aria-label="Invite link">
-    <div class="row"><button id="copy" class="primary">Copy link</button><button class="quiet" data-close>Close</button></div>
+  <dialog id="add-dialog" aria-labelledby="add-title">
+    <form id="find-form" novalidate>
+      <h2 id="add-title">Add contact</h2>
+      <label>Username or invite link <input name="who" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="For example: sara_k"></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">Find</button><button type="button" class="quiet" data-close>Close</button></div>
+    </form>
+    <div id="found" class="found" role="status"></div>
+    <p id="own-username" class="hint"></p>
+    <div id="invite-part" class="settings-more">
+      <div><strong>Not on Enclave yet?</strong><p class="hint">Send them a link. When they open it, you become contacts right away.</p></div>
+      <button id="invite" class="quiet">Create invite link</button>
+      <div id="invite-ready" class="invite-ready" hidden>
+        <input id="invite-link" readonly aria-label="Invite link">
+        <p class="hint">For one person only. It expires after one use, or in <span id="invite-days"></span> days.</p>
+        <button id="copy" class="primary">Copy link</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form id="delete-form" novalidate>
+      <h2 id="delete-title">Delete my account</h2>
+      <p class="hint">Your account, your messages and your files are removed from the server for good. This cannot be undone.</p>
+      <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">Delete account</button><button type="button" class="quiet" data-close>Cancel</button></div>
+    </form>
   </dialog>
 
   <input id="pick-media" type="file" accept="image/*,video/*" multiple hidden>

@@ -1,7 +1,9 @@
 {
   "name": "Enclave",
   "short_name": "Enclave",
-  "description": "Private messaging for your circle",
+  "description": "Private messaging for everyone",
+  "id": "/",
+  "scope": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f5257",

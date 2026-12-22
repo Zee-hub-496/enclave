@@ -21,7 +21,8 @@ fi
 
 echo "3/3 Starting..."
 docker run -d --name "$NAME" --restart unless-stopped -p 127.0.0.1:3000:3000 \
-  -e TRUST_PROXY=1 -e MESSAGE_DAYS="${MESSAGE_DAYS:-7}" -v "$NAME:/data" "$NAME" >/dev/null
+  -e TRUST_PROXY=1 -e MESSAGE_DAYS="${MESSAGE_DAYS:-7}" -e MAX_USERS="${MAX_USERS:-2000}" \
+  -e MAX_STORAGE_MB="${MAX_STORAGE_MB:-5000}" -e MAX_USER_MB="${MAX_USER_MB:-500}" -v "$NAME:/data" "$NAME" >/dev/null
 for _ in $(seq 20); do
   if docker exec "$NAME" wget -q -O /dev/null http://127.0.0.1:3000/ 2>/dev/null; then
     echo "Done. Enclave is running."

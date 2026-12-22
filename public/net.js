@@ -8,6 +8,14 @@ const ERRORS = {
   too_many: 'Too many attempts. Please try again in a few minutes.',
   too_big: 'This file is too large.',
   storage_full: 'The server is out of storage. Please tell the admin.',
+  quota_full: 'You have used all of your file storage. Delete some files you sent and try again.',
+  server_full: 'This server is not accepting new accounts right now.',
+  no_user: 'No one was found with that username.',
+  no_chat: 'You can only message people who are your contacts.',
+  not_contact: 'You can only add your own contacts to a group.',
+  too_many_contacts: 'The limit of 500 contacts has been reached.',
+  bad_password: 'Incorrect password.',
+  admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',
 };
 export const errorText = (e) => (e.code === 'local' ? e.message : ERRORS[e.code] ?? 'Something went wrong. Please try again.');

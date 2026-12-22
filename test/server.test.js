@@ -8,14 +8,17 @@ import { DatabaseSync } from 'node:sqlite';
 import { WebSocket } from 'ws';
 import { createApp } from '../server.js';
 import { openDb } from '../db.js';
+import { createPusher, isPushEndpoint, newVapidKey } from '../push.js';
 
 const b = (n) => randomBytes(n).toString('base64url');
 const dir = mkdtempSync(join(tmpdir(), 'baithak-'));
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 let app, base;
+const pushes = [];
 
 before(async () => {
-  app = createApp({ dbPath: ':memory:', filesPath: join(dir, 'files'), ttlDays: 7, log: () => {} });
+  app = createApp({ dbPath: ':memory:', filesPath: join(dir, 'files'), ttlDays: 7, log: () => {}, trustProxy: true,
+    pushFetch: async (url, opt) => { pushes.push({ url, ...opt }); return { status: url.endsWith('gone') ? 410 : 201 }; } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
 });
@@ -58,14 +61,147 @@ test('invite ke baghair account nahi banta, aur invite ek hi dafa chalta hai', a
   assert.equal((await ali.signup('ali', 'ghalat')).error, 'bad_invite');
   assert.equal((await ali.signup('ali', app.firstInvite)).status, 200);
   assert.match(ali.setCookie, /HttpOnly; SameSite=Strict/);
+  assert.equal((await ali.call('join-mode', { join: 'invite' })).status, 200);
   assert.equal((await sara.signup('sara', app.firstInvite)).error, 'bad_invite');
   for (const [c, n] of [[sara, 'sara'], [omar, 'omar']]) {
     assert.equal((await c.signup(n, (await ali.call('invite', {})).code)).status, 200);
   }
+  assert.equal((await sara.call('invite', {})).status, 403);
+  await ali.call('join-mode', { join: 'open' });
 });
 
-test('sirf admin invite aur remove kar sakta hai', async () => {
-  assert.equal((await sara.call('invite', {})).status, 403);
+const names = async (c, list = 'members') => (await c.call('me'))[list].map((m) => m.username).sort();
+
+test('har koi sirf apne contacts dekhta hai; request aur accept se contact bante hain', async () => {
+  assert.deepEqual(await names(ali), ['omar', 'sara']); // us ke invite se aaye
+  assert.deepEqual(await names(sara), ['ali']);
+  const live = await omar.listen();
+  // Ajnabi ko message, file, group ya typing kuch nahi
+  assert.equal((await sara.call('send', { chat: 'omar:sara', ...sealed('omar', 'sara') })).error, 'no_chat');
+  assert.equal((await fetch(`${base}/api/file?chat=omar:sara`, { method: 'POST', body: 'x', headers: { cookie: sara.cookie, origin: base } })).status, 404);
+  assert.equal((await sara.call('group', { id: `g:${b(16)}`, ...sealed('sara', 'omar') })).error, 'not_contact');
+  assert.equal((await sara.call('group', { id: `g:${b(16)}`, ...sealed('sara', 'koi_nahi') })).error, 'not_contact');
+  assert.deepEqual(live.events.filter((e) => e.username !== 'omar'), []);
+  assert.equal((await sara.call('find', { username: 'koi_nahi' })).error, 'no_user');
+  assert.deepEqual((({ username, name, state }) => ({ username, name, state }))(await sara.call('find', { username: 'omar' })), { username: 'omar', name: 'omar', state: 'none' });
+  assert.equal((await sara.call('request', { username: 'omar' })).status, 200);
+  assert.equal((await sara.call('accept', { username: 'omar' })).error, 'no_user'); // apni request khud manzoor nahi
+  await until(() => live.events.some((e) => e.type === 'members'));
+  assert.deepEqual([await names(omar, 'requests'), await names(sara, 'sent'), await names(omar)], [['sara'], ['omar'], ['ali']]);
+  assert.equal((await sara.call('send', { chat: 'omar:sara', ...sealed('omar', 'sara') })).status, 404);
+  assert.equal((await omar.call('accept', { username: 'sara' })).status, 200);
+  assert.deepEqual([await names(omar), await names(sara), await names(omar, 'requests')], [['ali', 'sara'], ['ali', 'omar'], []]);
+  assert.equal((await sara.call('send', { chat: 'omar:sara', ...sealed('omar', 'sara') })).status, 200);
+
+  // Block: chat dono taraf band, block karne wala chhup jata hai, aur doosra khud nahi khol sakta
+  assert.equal((await omar.call('block', { username: 'sara' })).status, 200);
+  assert.deepEqual([await names(omar), await names(sara), await names(omar, 'blocked'), await names(sara, 'blocked')], [['ali'], ['ali'], ['sara'], []]);
+  assert.equal((await sara.call('send', { chat: 'omar:sara', ...sealed('omar', 'sara') })).status, 404);
+  assert.equal((await sara.call('messages?chat=omar:sara')).status, 404);
+  for (const path of ['find', 'request']) assert.equal((await sara.call(path, { username: 'omar' })).error, 'no_user');
+  await sara.call('unlink', { username: 'omar' });
+  await sara.call('block', { username: 'omar' });
+  assert.deepEqual(await names(omar, 'blocked'), ['sara']);
+  assert.equal((await sara.call('connect', { code: (await omar.call('invite', {})).code })).error, 'bad_invite');
+  await omar.call('unlink', { username: 'sara' });
+  assert.equal((await sara.call('find', { username: 'omar' })).state, 'none');
+  // Dono taraf se request = seedha contact; hatane se dono taraf se hat jata hai
+  await sara.call('request', { username: 'omar' });
+  await omar.call('request', { username: 'sara' });
+  assert.deepEqual(await names(sara), ['ali', 'omar']);
+  await sara.call('unlink', { username: 'omar' });
+  assert.deepEqual([await names(omar), await names(sara)], [['ali'], ['ali']]);
+  live.ws.close();
+});
+
+test('koi bhi account bana sakta hai; admin yeh band kar sakta hai; account khud delete hota hai', async () => {
+  assert.equal((await new Client().call('info')).join, 'open');
+  const zoya = new Client(), late = new Client();
+  assert.equal((await zoya.signup('zoya')).status, 200);
+  assert.deepEqual(await names(zoya), []);
+  const { code } = await zoya.call('invite', {});
+  assert.equal((await zoya.call('connect', { code })).error, 'bad_invite');
+  assert.equal((await sara.call('connect', { code })).username, 'zoya');
+  assert.equal((await omar.call('connect', { code })).error, 'bad_invite'); // ek hi dafa
+  assert.deepEqual(await names(zoya), ['sara']);
+
+  for (const path of ['join-mode', 'dismiss']) assert.equal((await zoya.call(path, { join: 'invite', id: 1 })).status, 403);
+  assert.equal((await zoya.call('admin')).status, 403);
+  await ali.call('join-mode', { join: 'invite' });
+  assert.equal((await late.signup('late')).error, 'bad_invite');
+  assert.equal((await zoya.call('invite', {})).error, 'not_admin');
+  await ali.call('join-mode', { join: 'open' });
+
+  assert.equal((await omar.call('report', { username: 'zoya', reason: 'x' })).error, 'no_user'); // jaante hi nahi
+  assert.equal((await sara.call('report', { username: 'zoya', reason: ' tang karna ' })).status, 200);
+  const { reports, users } = await ali.call('admin');
+  assert.deepEqual([reports.length, reports[0].username, reports[0].reporter, reports[0].reason, users], [1, 'zoya', 'sara', 'tang karna', 4]);
+
+  await zoya.call('send', { chat: 'sara:zoya', ...sealed('sara', 'zoya') });
+  await (await fetch(`${base}/api/file?chat=sara:zoya`, { method: 'POST', body: 'x', headers: { cookie: sara.cookie, origin: base } })).json();
+  assert.equal(readdirSync(join(dir, 'files')).length, 1);
+  assert.equal((await zoya.call('delete-account', { authKey: b(32) })).error, 'bad_password');
+  assert.equal((await ali.call('delete-account', { authKey: ali.authKey })).error, 'admin_stays');
+  assert.equal((await zoya.call('delete-account', { authKey: zoya.authKey })).status, 200);
+  assert.equal((await zoya.call('me')).status, 401);
+  assert.deepEqual(await names(sara), ['ali']);
+  assert.equal(readdirSync(join(dir, 'files')).length, 0);
+  assert.equal((await ali.call('admin')).reports.length, 0);
+});
+
+test('ek jagah se bohat zyada accounts nahi bante', async () => {
+  let last;
+  const from = { 'x-forwarded-for': '203.0.113.9' };
+  for (let i = 0; i < 11; i++) {
+    const c = new Client();
+    last = await c.call('signup', { username: `spam_${i}`, name: 'x', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }, from);
+  }
+  assert.equal(last.error, 'too_many');
+  app.db.prepare("DELETE FROM users WHERE username LIKE 'spam%'").run();
+});
+
+test('push: khali ishara, sirf band device ko, sirf asli push services par', async () => {
+  assert.ok(isPushEndpoint('https://web.push.apple.com/abc') && isPushEndpoint('https://fcm.googleapis.com/fcm/send/x'));
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://fcm.googleapis.com.evil.example/', 'https://fcm.googleapis.com:8443/', 'https://evil.example/#.push.apple.com', 'https://xpush.apple.com/', 'na']) assert.equal(isPushEndpoint(bad), false, bad);
+  assert.equal((await sara.call('push', { endpoint: 'https://192.168.1.1/' })).status, 400);
+  const mine = () => pushes.splice(0).map((p) => p.url);
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: [] });
+  const say = () => ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') });
+  await say();
+  assert.equal(pushes.length, 1);
+  assert.equal(pushes[0].body, undefined);
+  assert.match(pushes[0].headers.Authorization, /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]{87}$/);
+  assert.equal(JSON.stringify(pushes[0]).includes('sara'), false);
+  mine();
+  const open = await sara.listen();
+  await say();
+  assert.deepEqual(mine(), []);
+  open.ws.close();
+  await until(() => !app.sockets.has('sara'));
+  const bg = await sara.listen('?background=1');
+  await say();
+  assert.equal(mine().length, 1);
+  bg.ws.close();
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: ['ali:sara'] });
+  await say();
+  assert.deepEqual(mine(), []);
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/gone', muted: [] });
+  await say(); mine();
+  await until(() => app.db.prepare('SELECT COUNT(*) n FROM push_subs').get().n === 1);
+  app.db.exec('DELETE FROM push_subs; DELETE FROM msgs');
+
+  // Dastakhat asli hai
+  const calls = [];
+  const p = createPusher(newVapidKey(), async (u, o) => { calls.push(o); return { status: 201 }; });
+  await p.wake('https://web.push.apple.com/x', 'https://a.example');
+  const [h, c, sig] = calls[0].headers.Authorization.match(/t=([^,]+)/)[1].split('.');
+  const raw = Buffer.from(p.publicKey, 'base64url');
+  const key = await crypto.subtle.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+  assert.equal(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, Buffer.from(sig, 'base64url'), Buffer.from(`${h}.${c}`)), true);
+  assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://web.push.apple.com');
+});
+
+test('sirf admin remove kar sakta hai', async () => {
   assert.equal((await sara.call('remove', { username: 'omar' })).status, 403);
 });
 
@@ -190,6 +326,7 @@ test('pehle version ka data naye version mein mehfooz rehta hai', () => {
       { id: 4, chat: 'bilal:zara', sender: 'zara', box: 'b1', keys: null }, { id: 9, chat: 'bilal:zara', sender: 'bilal', box: 'b2', keys: null }]);
     assert.equal(db.prepare("SELECT read_id FROM chat_members WHERE username = 'bilal'").get().read_id, 4);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM users').get().n, 2);
+    assert.deepEqual({ ...db.prepare('SELECT a, b, state FROM links').get() }, { a: 'bilal', b: 'zara', state: 'friends' });
     db.close();
   }
 });

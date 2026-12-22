@@ -234,3 +234,22 @@ label.person, button.person { cursor: pointer; } label.person:hover, button.pers
 .person:disabled { opacity: 1; }
 .boot { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; }
 .boot[hidden] { display: none; }
+
+/* contacts */
+.requests { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 11px 14px; border: 1px solid var(--line); font-weight: 600; }
+.requests:hover { background: var(--hover); }
+.found:not(:empty) { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+.found .row { margin-top: 12px; }
+#own-username { margin: 14px 0 0; }
+.invite-ready { display: grid; gap: 10px; width: 100%; justify-items: start; }
+.contact { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.contact:last-child { border-bottom: 0; }
+.contact .person { padding: 0; }
+.contact .row { margin-top: 8px; }
+.contact p { font-size: 15px; margin-top: 6px; overflow-wrap: anywhere; }
+.stats { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin: 0 0 14px; }
+.stats dt { color: var(--soft); } .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 16px; }
+.check input { width: 20px; height: 20px; accent-color: var(--teal); }
+textarea.reason { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--ground); resize: vertical; }
+[data-install] { display: grid; gap: 8px; justify-items: start; }

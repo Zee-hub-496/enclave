@@ -41,6 +41,7 @@ const muted = store('muted');
 const directId = (a, b) => [a, b].sort().join(':');
 const peerOf = (chat) => chat.id.split(':').find((u) => u !== me.username);
 const personName = (username) => (username === me.username ? 'You' : people.get(username)?.name ?? username);
+const contacts = () => [...people.values()].filter((p) => p.friend);
 const titleOf = (chat) => (chat.kind === 'group' ? chat.title : personName(peerOf(chat)));
 const photoOf = (chat) => (chat.kind === 'group' ? chat.photo : people.get(peerOf(chat))?.photo);
 const isMuted = (id) => !!muted.all()[id];
@@ -118,6 +119,8 @@ async function refresh() {
   if (!session || session.username !== data.me.username || crypt.publicKeyOf(session.secretKey) !== data.me.publicKey) {
     throw failure('signed_out');
   }
+  const newRequest = data.requests.find((r) => !settings.requests?.some((k) => k.username === r.username));
+  if (newRequest && settings.requests) notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`);
   settings = data;
   const self = crypt.sharedKey(data.me.publicKey, session.secretKey);
   me = { ...data.me, secretKey: session.secretKey, self };
@@ -146,8 +149,8 @@ async function refresh() {
     chats.set(raw.id, chat);
     chat.last = raw.last && readMessage(raw.last);
   }
-  // Jin doston se abhi baat nahi hui woh bhi list mein hon.
-  for (const username of people.keys()) {
+  // Jin contacts se abhi baat nahi hui woh bhi list mein hon.
+  for (const { username } of contacts()) {
     const id = directId(me.username, username);
     if (chats.has(id)) continue;
     const chat = old.get(id) ?? newChat(id, 'direct');
@@ -157,13 +160,19 @@ async function refresh() {
   if (current && !chats.has(current)) closeChat();
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
-  if (mine && [...people.values()].some((p) => !p.keyChanged && !data.me.profileFor.includes(p.username))) {
+  if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
     saveProfile(me.name, me.photo, me.about, true).catch(() => {});
   }
 }
 
+// Photo aur status contacts aur group ke saathi dekh sakte hain; block kiye hue nahi.
+function profileReaders() {
+  const hidden = new Set(settings.blocked.map((b) => b.username));
+  return [...people.values()].filter((p) => !p.keyChanged && !hidden.has(p.username))
+    .sort((a, b) => b.friend - a.friend).slice(0, 900).map((p) => p.username);
+}
 function saveProfile(name, photo, about, quiet = false) {
-  const to = [me.username, ...people.keys()].map((username) => ({ username, shared: sharedWith(username) })).filter((r) => r.shared);
+  const to = [me.username, ...profileReaders()].map((username) => ({ username, shared: sharedWith(username) })).filter((r) => r.shared);
   return api('profile', { name, quiet, ...crypt.seal({ kind: 'profile', photo, about }, { from: me.username, chat: 'profile', cid: crypt.randomId() }, to) });
 }
 
@@ -197,8 +206,19 @@ async function resync() {
   if (!me) return;
   markRead();
   render();
+  openWanted();
+  wanted = null;
   flush('text');
   flush('file');
+}
+
+// Notification dabane par app ke paas aksar purani list hoti hai: jo chahiye woh na mile to server se taza list ke baad kholein.
+function openWanted() {
+  if (!me || !wanted) return;
+  if (wanted === 'requests' ? !settings.requests.length : !chats.has(wanted)) return;
+  const id = wanted;
+  wanted = null;
+  if (id === 'requests') showRequests(); else openChat(id);
 }
 
 async function start() {
@@ -206,9 +226,9 @@ async function start() {
   $('boot').hidden = $('auth').hidden = true;
   $('app').hidden = false;
   render();
-  if (chats.has(wanted)) openChat(wanted);
-  wanted = null;
+  openWanted();
   connect();
+  keepPush();
   native?.signedIn();
 }
 
@@ -247,7 +267,7 @@ function hurry() {
 }
 addEventListener('online', hurry);
 document.addEventListener('visibilitychange', () => {
-  if (native && me) {
+  if ((native || pushOn) && me) {
     asleep = document.hidden;
     clearTimeout(retryTimer);
     retry = 0;
@@ -302,14 +322,14 @@ function addMessage(chat, raw) {
   chat.typing.delete(raw.from);
   chat.unread++;
   if (current === chat.id && !document.hidden) markRead();
-  else notifyBrowser(chat);
+  else if (!isMuted(chat.id)) notifyBrowser(chat.id, titleOf(chat), 'New message');
 }
 
-function notifyBrowser(chat) {
-  if (native || !document.hidden || isMuted(chat.id) || window.Notification?.permission !== 'granted') return;
+function notifyBrowser(tag, title, body) {
+  if (native || !document.hidden || window.Notification?.permission !== 'granted') return;
   try {
-    const n = new Notification(titleOf(chat), { body: 'New message', tag: chat.id, icon: '/icon-192.png' });
-    n.onclick = () => { window.focus(); openChat(chat.id); n.close(); };
+    const n = new Notification(title, { body, tag, icon: '/icon-192.png' });
+    n.onclick = () => { window.focus(); window.baithak.open(tag); n.close(); };
   } catch { /* phone browsers yeh tareeqa nahi mante */ }
 }
 
@@ -633,11 +653,16 @@ function render(toBottom = false) {
   tellNative();
 }
 
+// Notification banane wale hisse (Android service ya service worker) ko naam aur mute batana.
 let told = '';
 function tellNative() {
-  if (!native) return;
+  if (!native && !pushOn) return;
   const list = JSON.stringify([...chats.values()].map((c) => ({ id: c.id, name: titleOf(c), group: c.kind === 'group', muted: isMuted(c.id) })));
-  if (list !== told) native.chats((told = list));
+  if (list === told) return;
+  told = list;
+  if (native) return native.chats(list);
+  caches.open('enclave').then((c) => c.put('/local/chats', new Response(list))).catch(() => {});
+  sendPush().catch(() => {});
 }
 
 const listRows = new Map();
@@ -647,12 +672,13 @@ function renderList() {
     .filter((c) => !search || titleOf(c).toLowerCase().includes(search) || (c.kind === 'direct' && peerOf(c).includes(search)))
     .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(a).localeCompare(titleOf(b)));
   $('me').replaceChildren(avatar(me.name, me.photo, me.username, 'small'));
-  $('invite').hidden = !me.isAdmin;
-  $('new-group').hidden = !people.size;
+  $('new-group').hidden = !contacts().length;
+  $('requests').hidden = !settings.requests.length && !settings.sent.length;
+  $('requests-count').hidden = !settings.requests.length;
+  $('requests-count').textContent = settings.requests.length;
 
-  reconcile($('chats'), list.length ? list.map(listRow) : [h('p', { className: 'empty', textContent: search ? 'No chats found.' : 'No one else is here yet.' })]);
-  $('nochat-text').textContent = people.size ? 'Select a chat to start messaging.'
-    : me.isAdmin ? 'No one else is here yet. Use the + button above to create your first invite link.' : 'No one else is here yet.';
+  reconcile($('chats'), list.length ? list.map(listRow) : [h('p', { className: 'empty', textContent: search ? 'No chats found.' : 'No contacts yet. Use the + button above to add someone by username or send an invite link.' })]);
+  $('nochat-text').textContent = chats.size ? 'Select a chat to start messaging.' : 'Add your first contact to start messaging.';
 }
 
 function listRow(chat) {
@@ -946,6 +972,9 @@ $('chat-info').addEventListener('click', () => {
     h('p', { dir: 'auto', textContent: direct ? `@${p.username}${p.about ? ` · ${p.about}` : ''}` : `Group · ${chat.members.size} members` }));
   if (direct) {
     info.replaceChildren(head, h('div', { className: 'actions' }, mute,
+      button({ textContent: 'Remove contact' }, () => removeContact(p)),
+      button({ className: 'danger', textContent: 'Block' }, () => block(p)),
+      button({ className: 'danger', textContent: 'Report' }, () => report(p)),
       me.isAdmin && button({ className: 'danger', textContent: 'Remove from Enclave' }, () => removePerson(p))),
     h('h3', { textContent: 'Security number' }),
     h('p', { className: 'hint', textContent: 'Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.' }),
@@ -958,7 +987,7 @@ $('chat-info').addEventListener('click', () => {
     h('h3', { textContent: 'Members' }),
     h('div', { className: 'people' }, ...[...chat.members.keys()].map((u) => {
       const who = people.get(u);
-      return button({ className: 'person', disabled: !who }, done(() => openChat(directId(me.username, u))),
+      return button({ className: 'person', disabled: !who }, done(() => (who.friend ? openChat(directId(me.username, u)) : showPerson(who))),
         avatar(who?.name ?? me.name, who ? who.photo : me.photo, who ? directId(me.username, u) : me.username, 'small'),
         h('span', { className: 'grow cut', textContent: personName(u) }), chat.owner === u && h('small', { textContent: 'Owner' }));
     })), closeRow());
@@ -966,9 +995,154 @@ $('chat-info').addEventListener('click', () => {
   info.showModal();
 });
 async function removePerson(p) {
-  if (!confirm(`This deletes ${p.name}’s account and all of their messages. Continue?`)) return;
-  try { await api('remove', { username: p.username }); $('info').close(); } catch (e) { alert(errorText(e)); }
+  if (!confirm(`This deletes ${p.name}’s account and all of their messages. Continue?`)) return false;
+  try { await api('remove', { username: p.username }); $('info').close(); return true; } catch (e) { alert(errorText(e)); return false; }
 }
+
+// ---------- contacts ----------
+const act = (path, username, done) => async () => {
+  try {
+    await api(path, { username });
+    await resync();
+    done?.();
+  } catch (e) { alert(errorText(e)); }
+};
+const personLine = (p) => h('div', { className: 'person' }, avatar(p.name, people.get(p.username)?.photo, directId(me.username, p.username), 'small'),
+  h('span', { className: 'row-main' }, h('strong', { className: 'cut', dir: 'auto', textContent: p.name }), h('small', { textContent: `@${p.username}` })));
+const small = (textContent, onclick, className = 'quiet') => button({ className, textContent }, onclick);
+
+function removeContact(p) {
+  if (!confirm(`Remove ${p.name} from your contacts? You will no longer be able to message each other.`)) return;
+  act('unlink', p.username, () => $('info').close())();
+}
+function block(p) {
+  if (!confirm(`Block ${p.name}? They cannot message you or send you contact requests.`)) return;
+  act('block', p.username, () => { $('info').close(); $('found').replaceChildren(); })();
+}
+function report(p) {
+  const reason = h('textarea', { className: 'reason', maxLength: 500, dir: 'auto', ariaLabel: 'What happened?', placeholder: 'What happened?' });
+  const error = h('p', { className: 'error', role: 'alert' });
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: `Report ${p.name}` }),
+    h('p', { textContent: 'The admin sees what you write here, your username and theirs. The admin cannot see your messages.' }), reason, error,
+    h('div', { className: 'row' }, small('Send report', async () => {
+      if (!reason.value.trim()) { error.textContent = 'Describe what happened.'; return; }
+      try {
+        await api('report', { username: p.username, reason: reason.value });
+        $('info').close();
+        alert('Your report was sent to the admin.');
+      } catch (e) { error.textContent = errorText(e); }
+    }, 'primary'), small('Cancel', () => $('info').close())));
+  if (!$('info').open) $('info').showModal();
+  reason.focus();
+}
+
+// Kisi shakhs ke liye munasib buttons, us se taalluq ke hisaab se.
+function personButtons(p, state, done) {
+  const ask = (label, path) => small(label, act(path, p.username, done), 'primary');
+  return h('div', { className: 'row' }, ...({
+    none: [ask('Send contact request', 'request')],
+    sent: [small('Cancel request', act('unlink', p.username, done))],
+    received: [ask('Accept', 'accept'), small('Decline', act('unlink', p.username, done)), small('Block', () => block(p), 'quiet danger')],
+    friends: [small('Open chat', () => { $('add-dialog').close(); $('info').close(); openChat(directId(me.username, p.username)); }, 'primary')],
+    blocked: [small('Unblock', act('unlink', p.username, done))],
+  })[state]);
+}
+const stateOf = (username) => {
+  const has = (list) => list.some((x) => x.username === username);
+  return people.get(username)?.friend ? 'friends' : has(settings.blocked) ? 'blocked' : has(settings.requests) ? 'received' : has(settings.sent) ? 'sent' : 'none';
+};
+
+// Group ka saathi jo contact nahi hai.
+function showPerson(p) {
+  const state = stateOf(p.username);
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Group member' }), personLine(p),
+    personButtons(p, state, () => ($('info').open ? showPerson(people.get(p.username) ?? p) : null)),
+    h('div', { className: 'actions' },
+      state !== 'blocked' && button({ className: 'danger', textContent: 'Block' }, () => block(p)),
+      button({ className: 'danger', textContent: 'Report' }, () => report(p))), closeRow());
+  if (!$('info').open) $('info').showModal();
+}
+
+function showRequests() {
+  const { requests, sent } = settings;
+  if (!requests.length && !sent.length) return $('info').close();
+  const again = () => showRequests();
+  const section = (title, list, state) => (list.length ? [h('h3', { textContent: title }),
+    ...list.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, state, again)))] : []);
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Contact requests' }),
+    ...section('Received', requests, 'received'), ...section('Sent', sent, 'sent'), closeRow());
+  if (!$('info').open) $('info').showModal();
+}
+$('requests').addEventListener('click', showRequests);
+
+$('blocked').addEventListener('click', () => { $('settings').close(); showBlocked(); });
+function showBlocked() {
+  if (!settings.blocked.length) return $('info').close();
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Blocked people' }),
+    ...settings.blocked.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, 'blocked', showBlocked))), closeRow());
+  if (!$('info').open) $('info').showModal();
+}
+
+function openAdd() {
+  $('find-form').reset();
+  $('find-form').querySelector('.error').textContent = '';
+  $('found').replaceChildren();
+  $('own-username').textContent = `Your username is @${me.username}. Others can add you with it.`;
+  $('invite-part').hidden = !settings.canInvite;
+  $('invite').hidden = false;
+  $('invite-ready').hidden = true;
+  $('add-dialog').showModal();
+}
+$('add').addEventListener('click', openAdd);
+onSubmit($('find-form'), 'Searching…', async ({ who }) => {
+  $('found').replaceChildren();
+  if (who.includes('invite=')) return useInvite(codeFrom(who), false);
+  const username = who.trim().toLowerCase().replace(/^@/, '');
+  if (username === me.username) throw failure('local', 'That is your own username.');
+  if (!/^[a-z0-9_]{3,20}$/.test(username)) throw failure('bad_username');
+  const p = await api('find', { username });
+  const show = () => $('found').replaceChildren(personLine(p), personButtons(p, stateOf(username), show));
+  $('found').replaceChildren(personLine(p), personButtons(p, p.state, show));
+});
+
+// Invite link: bhejne wala foran contact ban jata hai.
+async function useInvite(code, ask = true) {
+  if (ask && !confirm('Add the person who sent you this link as a contact?')) return;
+  const { username } = await api('connect', { code });
+  await resync();
+  $('add-dialog').close();
+  openChat(directId(me.username, username));
+}
+
+// ---------- admin ----------
+$('admin').addEventListener('click', () => { $('settings').close(); showAdmin(); });
+async function showAdmin() {
+  let data;
+  try { data = await api('admin'); } catch (e) { return alert(errorText(e)); }
+  const stat = (name, value) => [h('dt', { textContent: name }), h('dd', { textContent: value })];
+  const open = h('input', { type: 'checkbox', checked: data.join === 'open' });
+  open.addEventListener('change', async () => {
+    try { await api('join-mode', { join: open.checked ? 'open' : 'invite' }); await resync(); } catch (e) { open.checked = !open.checked; alert(errorText(e)); }
+  });
+  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Admin' }),
+    h('dl', { className: 'stats' }, ...stat('Accounts', `${data.users} of ${data.maxUsers}`), ...stat('Online now', data.online), ...stat('File storage', `${data.storedMb} of ${data.maxStorageMb} MB`)),
+    h('label', { className: 'check' }, open, 'Anyone can create an account'),
+    h('p', { className: 'hint', textContent: 'When this is off, new accounts need an invite link from you.' }),
+    h('h3', { textContent: 'Reports' }),
+    ...(data.reports.length ? data.reports.map((r) => h('div', { className: 'contact' }, personLine(r),
+      h('p', { dir: 'auto', textContent: r.reason }), h('small', { className: 'hint', textContent: `Reported by @${r.reporter}, ${dayName(r.ts)} ${clock(r.ts)}` }),
+      h('div', { className: 'row' }, small('Dismiss', async () => { try { await api('dismiss', { id: r.id }); showAdmin(); } catch (e) { alert(errorText(e)); } }),
+        r.username !== me.username && small('Delete account', async () => { if (await removePerson(r)) showAdmin(); }, 'quiet danger'))))
+      : [h('p', { className: 'hint', textContent: 'No reports.' })]), closeRow());
+  if (!$('info').open) $('info').showModal();
+}
+
+$('delete-open').addEventListener('click', () => { $('settings').close(); $('delete-form').querySelector('.error').textContent = ''; $('delete-dialog').showModal(); });
+onSubmit($('delete-form'), 'Deleting…', async ({ password }) => {
+  const { salt } = await api('salt', { username: me.username });
+  await api('delete-account', { authKey: crypt.loginKeys(password, salt).authKey });
+  signOut();
+});
 async function leaveGroup(chat, owner) {
   if (!confirm(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?')) return;
   try { await api('leave', { chat: chat.id }); groups.set(chat.id, undefined); $('info').close(); } catch (e) { alert(errorText(e)); }
@@ -988,7 +1162,7 @@ function editGroup(chat) {
   const form = $('group-form');
   form.elements.name.value = chat ? chat.title : '';
   form.querySelector('.error').textContent = '';
-  $('group-people').replaceChildren(...[...people.values()].filter((p) => !p.keyChanged).map((p) => h('label', { className: 'person' },
+  $('group-people').replaceChildren(...[...people.values()].filter((p) => !p.keyChanged && (p.friend || chat?.members.has(p.username))).map((p) => h('label', { className: 'person' },
     avatar(p.name, p.photo, directId(me.username, p.username), 'small'), h('span', { className: 'grow cut', textContent: p.name }),
     h('input', { type: 'checkbox', name: 'member', value: p.username, checked: !!chat?.members.has(p.username) }))));
   const paint = () => $('group-photo').replaceChildren(avatar(form.elements.name.value || '+', groupDraft.photo, chat?.id ?? 'group'));
@@ -1026,6 +1200,10 @@ $('me').addEventListener('click', () => {
   $('my-username').textContent = `@${me.username}`;
   $('ttl').textContent = settings.ttlDays ? `Messages are deleted automatically after ${settings.ttlDays} days.` : 'Messages are kept until you delete them.';
   $('web-notify').hidden = !!native || !window.Notification || Notification.permission !== 'default';
+  $('blocked').hidden = !settings.blocked.length;
+  $('admin').hidden = !me.isAdmin;
+  $('admin').textContent = settings.reports ? `Admin (${settings.reports} new reports)` : 'Admin';
+  $('delete-open').hidden = me.isAdmin;
   $('settings').showModal();
 });
 onSubmit($('profile-form'), 'Saving…', async ({ name, about }) => {
@@ -1037,7 +1215,48 @@ onSubmit($('profile-form'), 'Saving…', async ({ name, about }) => {
 $('web-notify').addEventListener('click', async () => {
   await Notification.requestPermission();
   $('web-notify').hidden = true;
+  keepPush();
 });
+
+// ---------- iPhone aur browsers: app band ho tab bhi notification ----------
+let pushOn = false;
+async function sendPush() {
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (sub && me) await api('push', { endpoint: sub.endpoint, muted: Object.keys(muted.all()) });
+  return !!sub;
+}
+async function keepPush() {
+  if (native || !me || !('PushManager' in window) || window.Notification?.permission !== 'granted') return;
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const key = Uint8Array.from(atob(settings.vapid.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+    // Phone par app peeche jate hi connection chhor dete hain, taake server foran push bheje.
+    pushOn = await sendPush() && matchMedia('(pointer: coarse)').matches;
+    told = '';
+    tellNative();
+  } catch { /* is browser mein push nahi chalta; app khuli ho to notification phir bhi aati hai */ }
+}
+if (!native && navigator.serviceWorker) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (e) => { if (typeof e.data?.open === 'string') window.baithak.open(e.data.open); });
+}
+
+// ---------- app install karna ----------
+let installEvent = null;
+function paintInstall() {
+  const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const installed = native || matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  for (const box of document.querySelectorAll('[data-install]')) {
+    box.hidden = !!installed || !(iphone || installEvent);
+    if (box.hidden) continue;
+    box.replaceChildren(iphone
+      ? h('p', { className: 'hint', textContent: 'To install Enclave and get notifications on iPhone or iPad: open this page in Safari, tap Share, then Add to Home Screen.' })
+      : button({ className: 'quiet', textContent: 'Install Enclave on this device' }, () => installEvent?.prompt()));
+  }
+}
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; paintInstall(); });
+addEventListener('appinstalled', () => { installEvent = null; paintInstall(); });
 $('pick-avatar').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
@@ -1148,7 +1367,8 @@ $('invite').addEventListener('click', async () => {
     $('invite-link').value = `${location.origin}/#invite=${code}`;
     $('invite-days').textContent = days;
     $('copy').textContent = native ? 'Share link' : 'Copy link';
-    $('invite-dialog').showModal();
+    $('invite').hidden = true;
+    $('invite-ready').hidden = false;
   } catch (e) { alert(errorText(e)); }
 });
 $('copy').addEventListener('click', async () => {
@@ -1214,14 +1434,21 @@ onSubmit($('signup'), 'Creating account…', async ({ invite, name, username, pa
   if (!/^[a-z0-9_]{3,20}$/.test(username)) throw failure('bad_username');
   if (password.length < 10) throw failure('local', 'Use a password of at least 10 characters.');
   const { secretKey, upload: keys } = crypt.createAccount(password);
-  await api('signup', { invite: codeFrom(invite), name, username, ...keys });
+  const code = codeFrom(invite);
+  await api('signup', { invite: code, name, username, ...keys });
   localStorage.setItem(KEY, JSON.stringify({ username, secretKey }));
   history.replaceState(null, '', '/');
   await start();
+  if (code && !contacts().length && !me.isAdmin) alert('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
 });
 
 function signOut() {
   native?.signedOut();
+  if (!native) {
+    pushOn = false;
+    navigator.serviceWorker?.getRegistration().then(async (reg) => { await (await reg?.pushManager?.getSubscription())?.unsubscribe(); }).catch(() => {});
+    window.caches?.delete('enclave').catch(() => {});
+  }
   localStorage.removeItem(KEY);
   clearTimeout(retryTimer);
   me = null; // pehle null, taake socket band hone par dobara connect na ho
@@ -1236,6 +1463,7 @@ function signOut() {
   drafts.clear();
   outbox.text.length = outbox.file.length = 0;
   current = null;
+  settings = {};
   told = '';
   $('messages').replaceChildren();
   $('chats').replaceChildren();
@@ -1258,7 +1486,11 @@ $('logout').addEventListener('click', async () => {
 // ---------- Android app ----------
 window.baithak = {
   // Notification dabane par woh chat khulti hai.
-  open(id) { if (chats.has(id)) openChat(id); else wanted = id; },
+  open(id) {
+    wanted = id;
+    openWanted();
+    if (wanted && me) resync().catch(onSyncError);
+  },
   // Phone ka back button. false ka matlab: app khud peeche chali jaye.
   back() {
     const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
@@ -1278,6 +1510,7 @@ async function offerApk() {
 
 // ---------- shuruaat ----------
 offerApk();
+paintInstall();
 await crypt.ready;
 history.replaceState(null, '');
 // Invite code # ke baad hota hai, is liye link kholne par server ke log mein nahi jata.
@@ -1287,10 +1520,22 @@ function inviteFromLink() {
   return code;
 }
 const invite = inviteFromLink();
-addEventListener('hashchange', () => { if (inviteFromLink() && !me) showAuth('signup'); });
+wanted ??= new URLSearchParams(location.hash.slice(1)).get('open');
+function linkWhileSignedIn(code) {
+  history.replaceState(history.state, '', '/');
+  $('signup').elements.invite.value = '';
+  if (code) useInvite(code).catch((e) => alert(errorText(e)));
+}
+addEventListener('hashchange', () => {
+  const code = inviteFromLink();
+  if (me) linkWhileSignedIn(code);
+  else if (code) showAuth('signup');
+});
+api('info').then(({ join }) => { if (join === 'open') $('invite-label').textContent = 'Invite link (optional)'; }, () => {});
 if (localStorage.getItem(KEY)) {
   try {
     await start();
+    linkWhileSignedIn(invite);
   } catch (e) {
     if (e.code === 'signed_out') signOut();
     else {
