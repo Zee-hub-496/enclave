@@ -1,0 +1,13 @@
+node_modules/
+data/
+.env
+*.db
+*.db-*
+*.p12
+*.jks
+*.keystore
+signing/
+signing.properties
+local.properties
+web/public/sodium.js
+*.apk

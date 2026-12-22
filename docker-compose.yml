@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      TRUST_PROXY: "1"
+      MESSAGE_DAYS: ${MESSAGE_DAYS:-7}
+    volumes:
+      - chat:/data
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?.env mein DOMAIN likhein} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - certs:/data
+volumes:
+  chat:
+  certs:

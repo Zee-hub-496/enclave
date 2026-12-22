@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ur-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#13242a">
+  <meta name="apple-mobile-web-app-title" content="Baithak">
+  <title>Baithak</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/libsodium.js" defer></script>
+  <script src="/vendor/sodium.js" defer></script>
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <main id="auth" class="auth" hidden>
+    <div class="auth-card">
+      <img src="/icon.svg" alt="" width="56" height="56">
+      <h1>Baithak</h1>
+      <p class="lede">Doston ki private chat. Messages sirf aap aur aap ke dost parh sakte hain.</p>
+
+      <form id="login" novalidate>
+        <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="error" role="alert"></p>
+        <button class="primary">Login karein</button>
+        <button type="button" class="link" data-show="signup">Invite code hai? Naya account banayein</button>
+      </form>
+
+      <form id="signup" novalidate hidden>
+        <label>Invite code <input name="invite" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+        <label>Aap ka naam <input name="name" autocomplete="name" maxlength="40" required></label>
+        <label>Username <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" aria-describedby="uhint" required></label>
+        <p class="hint" id="uhint">3 se 20 characters: a-z, 0-9 aur _</p>
+        <label>Password <input name="password" type="password" autocomplete="new-password" aria-describedby="phint" required></label>
+        <p class="hint" id="phint">Kam se kam 10 characters. Isay sambhal kar rakhein: password bhool gaye to messages wapas nahi khul sakte.</p>
+        <p class="error" role="alert"></p>
+        <button class="primary">Account banayein</button>
+        <button type="button" class="link" data-show="login">Pehle se account hai? Login karein</button>
+      </form>
+    </div>
+  </main>
+
+  <div id="app" class="app" hidden>
+    <aside class="side">
+      <header class="bar">
+        <div class="who"><strong id="my-name"></strong><span id="my-username"></span></div>
+        <button id="invite" class="quiet" hidden>Dost bulayein</button>
+        <button id="logout" class="quiet">Logout</button>
+      </header>
+      <p id="offline" class="offline" role="status" hidden>Connection toot gaya. Dobara jor rahe hain…</p>
+      <nav id="members" class="members" aria-label="Dost"></nav>
+      <p id="ttl" class="ttl"></p>
+    </aside>
+
+    <section id="chat" class="chat">
+      <div id="nochat" class="nochat"><p id="nochat-text"></p></div>
+      <div id="open" class="open" hidden>
+        <header class="bar">
+          <button id="back" class="icon" aria-label="Wapas list par">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+          </button>
+          <div class="who"><strong id="peer-name"></strong><span id="peer-state"></span></div>
+          <button id="verify" class="quiet">Verify</button>
+        </header>
+        <div id="warning" class="warning" role="alert" hidden>
+          <p><strong>Is dost ki security key badal gayi hai.</strong> Kisi aur zariye (call ya mulaqat) se poochein ke kya unhon ne account dobara banaya hai.</p>
+          <button id="accept-key" class="quiet">Pooch liya, nayi key manzoor hai</button>
+        </div>
+        <div id="scroll" class="scroll" tabindex="0" aria-label="Messages">
+          <button id="older" class="quiet older" hidden>Purane messages</button>
+          <ol id="messages" class="messages" aria-live="polite"></ol>
+        </div>
+        <form id="composer" class="composer">
+          <textarea id="text" rows="1" maxlength="4000" dir="auto" placeholder="Message likhein" aria-label="Message"></textarea>
+          <button class="primary send" aria-label="Bhejein">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <h2 id="invite-title">Dost ko bulayein</h2>
+    <p>Yeh link sirf ek dost ke liye hai. Ek dafa istemal hone ke baad, ya <span id="invite-days"></span> din mein, khatam ho jata hai.</p>
+    <input id="invite-link" readonly aria-label="Invite link">
+    <div class="row"><button id="copy" class="primary">Link copy karein</button><button class="quiet" data-close>Band karein</button></div>
+  </dialog>
+
+  <dialog id="verify-dialog" aria-labelledby="verify-title">
+    <h2 id="verify-title"></h2>
+    <p>Yeh number apne dost ke phone par bhi dekhein, aamne samne ya call par. Dono number aik jaisay hon to beech mein koi teesra nahi hai.</p>
+    <p id="safety" class="safety"></p>
+    <div class="row"><button class="primary" data-close>Theek hai</button><button id="remove" class="quiet danger" hidden>Baithak se nikalein</button></div>
+  </dialog>
+  <noscript>Is app ke liye JavaScript zaroori hai.</noscript>
+</body>
+</html>
