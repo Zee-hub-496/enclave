@@ -30,10 +30,11 @@ export function startHero(canvas) {
     if (!w || !h) return;
     for (const c of [canvas, base]) { c.width = w * dpr; c.height = h * dpr; }
     // Mehrab logo wali hi shakal hai.
+    // Mehrab neeche se kata hua: jaise uske saamne khare hon.
     const phone = h < 420;
-    const ah = phone ? h * 0.96 : Math.min(h * 0.84, w * 1.05);
-    const aw = phone ? Math.min(w * 0.94, ah * 1.4) : ah * 0.8;
-    const [cx, bottom] = [w / 2, phone ? h + 10 : h * 0.93];
+    const ah = phone ? h * 1.5 : Math.max(h * 0.96, w * 1.1);
+    const aw = phone ? w * 1.2 : ah * 0.8;
+    const [cx, bottom] = [w * (phone ? 0.5 : 0.56), h * (phone ? 0.09 : 0.13) + ah];
     const top = bottom - ah;
     arch = new Path2D();
     arch.moveTo(cx - aw / 2, bottom);

@@ -8,7 +8,13 @@ const native = window.BaithakAndroid; // sirf Android app ke andar hota hai
 const KEY = 'baithak.session';
 const KINDS = new Set(['text', 'image', 'video', 'voice', 'file']);
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-const EMOJI = [...'😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪🤗🤔🤨😐😏🙄😬😴🤤😷🤒🥳😎🤓😮😳🥺😢😭😤😡🤯😱😰🤝👍👎👌🤞🤟🤙👋👏🙌🙏💪🔥✨🎉🎂🎁💯💔💕💚💙🌹🌙☕🍵🍛🍕🏏⚽🚗🏠📚💻📞💰'];
+const EMOJI = {
+  Smileys: '😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪😎🤓🥳🤗🤔🤨😐😏🙄😬😴🤤😷🤒😮😳🥺😢😭😤😡🤯😱😰😈💀🤡👻',
+  People: '👍👎👌🤞🤟🤘🤙👋👏🙌🙏💪🤝👊🤛🤜👉👈👆👇🤷🤦🙋🏃💃🕺👶👦👧👨👩👴👵',
+  Symbols: '💛💚💙💜🖤🤍💔💕💖💯🔥✨💥💫⭐✅❌❓❗💤🎵🔔🔒🔑',
+  'Food and nature': '🍵🍛🍕🍔🍟🍗🍖🍎🥭🍉🍇🍓🍰🎂🍩🍪🍫🥤🌹🌸🌻🌳🌙🌞🌈🌊🐱🐶🐄🐐🐓🦁',
+  Things: '🎉🎁🎈🏏⚽🏀🎮🎬📷📱💻📚📝📞💰💳🚗🏠🚀🛫🕌🏥🏫⏰📅📍🛒👕👟💍',
+};
 
 // ---------- state ----------
 let me = null;            // { username, name, isAdmin, publicKey, secretKey, self, photo, about }
@@ -606,10 +612,14 @@ const button = (props, onclick, ...children) => {
   return b;
 };
 const hue = (text) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % 8;
+const initials = (name) => {
+  const words = name.trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}+]/u.test(w));
+  return ((words.length > 1 ? [words[0], words.at(-1)] : words).map((w) => [...w][0]).join('') || '?').toUpperCase();
+};
 function avatar(name, photo, seed, extra = '') {
   const url = photo && media.photoUrl(photo);
   return h('span', { className: `avatar k${hue(seed)} ${extra}`, ariaHidden: 'true' },
-    url ? h('img', { src: url, alt: '' }) : ([...name][0] ?? '?').toUpperCase());
+    url ? h('img', { src: url, alt: '' }) : initials(name));
 }
 const clock = (ts) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -619,12 +629,15 @@ function dayName(ts) {
   const days = Math.round((midnight(Date.now()) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (days < 7) return new Date(ts).toLocaleDateString('en-GB', { weekday: 'long' });
+  const year = new Date(ts).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {};
+  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...year });
 }
+const KIND = { image: ['photo', 'Photo'], video: ['video', 'Video'], voice: ['mic', 'Voice note'], file: ['file', 'File'] };
 function previewOf(c) {
   if (!c) return 'This message could not be opened';
-  const label = { image: '📷 Photo', video: '🎬 Video', voice: `🎤 Voice note ${minutes(c.file?.seconds ?? 0)}`, file: `📄 ${c.file?.name}` }[c.kind];
-  return label ? (c.text ? `${label}: ${c.text}` : label) : c.text;
+  if (c.text || c.kind === 'text') return c.text;
+  return c.kind === 'voice' ? `Voice note ${minutes(c.file?.seconds ?? 0)}` : c.kind === 'file' ? c.file?.name ?? 'File' : KIND[c.kind][1];
 }
 function statusOf(chat, item) {
   if (!item.id) return 'clock';
@@ -649,12 +662,12 @@ function typingText(chat) {
   return chat.kind === 'group' ? `${personName(username)}: ${what}` : what;
 }
 function stateText(chat) {
-  if (chat.kind === 'group') return [...chat.members.keys()].map(personName).join(', ');
+  if (chat.kind === 'group') return [...chat.members.keys()].filter((u) => u !== me.username).map(personName).concat('You').join(', ');
   const p = people.get(peerOf(chat));
   if (p.online) return 'Online';
   if (!p.lastSeen) return `@${p.username}`;
   const day = dayName(p.lastSeen);
-  return `Last seen ${/^\d/.test(day) ? `on ${day}` : day.toLowerCase()} at ${clock(p.lastSeen)}`;
+  return `Last seen ${/day$/.test(day) && /^(To|Yes)/.test(day) ? day.toLowerCase() : `on ${day}`} at ${clock(p.lastSeen)}`;
 }
 // Jis dost ki key badal jaye us se baat tab tak band jab tak user tasdeeq na kare.
 const blockedBy = (chat) => (chat.kind === 'direct' && people.get(peerOf(chat))?.keyChanged ? peerOf(chat) : null);
@@ -693,28 +706,38 @@ function tellNative() {
 }
 
 const listRows = new Map();
+let filter = 'all';
+const FILTERS = { all: () => true, unread: (c) => c.unread || c.id === current, groups: (c) => c.kind === 'group' };
+for (const b of document.querySelectorAll('[data-filter]')) {
+  b.addEventListener('click', () => {
+    filter = b.dataset.filter;
+    for (const o of document.querySelectorAll('[data-filter]')) o.ariaPressed = String(o === b);
+    renderList();
+  });
+}
 function renderList() {
+  $('filters').hidden = chats.size < 4 && filter === 'all';
   const search = $('search').value.trim().toLowerCase();
-  const list = [...chats.values()]
+  const list = [...chats.values()].filter(FILTERS[filter])
     .filter((c) => !search || titleOf(c).toLowerCase().includes(search) || (c.kind === 'direct' && peerOf(c).includes(search)))
     .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(a).localeCompare(titleOf(b)));
-  const nodes = list.length ? list.map(listRow) : [emptyList(!!search)];
+  const nodes = list.length ? list.map(listRow) : [emptyList(search ? 'No chats found.' : { unread: 'You have read everything.', groups: 'No groups yet.' }[filter] ?? '')];
   const now = [...$('chats').children];
   if (now.length === nodes.length && now.every((n, i) => n === nodes[i])) return;
   if (search || now.length > 200) reconcile($('chats'), nodes);
   else flip($('chats'), () => reconcile($('chats'), nodes));
 }
 const empties = new Map();
-function emptyList(searching) {
-  if (!empties.has(searching)) {
-    empties.set(searching, searching ? h('p', { className: 'empty', textContent: 'No chats found.' })
+function emptyList(text) {
+  if (!empties.has(text)) {
+    empties.set(text, text ? h('p', { className: 'empty', textContent: text })
       : h('div', { className: 'empty' }, h('p', { textContent: 'No contacts yet. Add someone by username, or send them an invite link.' }),
         button({ className: 'primary', textContent: 'Add your first contact' }, () => openAdd())));
   }
-  return empties.get(searching);
+  return empties.get(text);
 }
 function renderFrame() {
-  $('me').replaceChildren(avatar(me.name, me.photo, me.username, 'small'), h('span', { textContent: 'Profile' }));
+  $('me').replaceChildren(avatar(me.name, me.photo, me.username, 'tiny'));
   $('requests-count').hidden = !settings.requests.length;
   $('requests-count').textContent = settings.requests.length;
 
@@ -727,12 +750,14 @@ function listRow(chat) {
   const last = chat.last;
   const mine = last?.from === me.username;
   const status = mine ? statusOf(chat, last) : null;
-  const text = !last ? 'No messages yet'
+  const unsent = chat.id !== current && drafts.get(chat.id)?.text.trim();
+  const text = unsent ? unsent : !last ? 'No messages yet'
     : (mine ? '' : chat.kind === 'group' ? `${personName(last.from)}: ` : '') + previewOf(last.content);
   const when = last && (dayName(last.ts) === 'Today' ? clock(last.ts) : dayName(last.ts));
+  const sign = !unsent && !typing && KIND[last?.content?.kind]?.[0];
   const online = chat.kind === 'direct' && people.get(peerOf(chat)).online;
   const photo = photoOf(chat);
-  const signature = JSON.stringify([title, typing, status, text, when, online, photo?.length, photo?.slice(-24), chat.unread, isMuted(chat.id), chat.id === current]);
+  const signature = JSON.stringify([title, typing, status, text, !!unsent, sign, when, online, photo?.length, photo?.slice(-24), chat.unread, isMuted(chat.id), chat.id === current]);
   const old = listRows.get(chat.id);
   if (old?.signature === signature) return old.el;
   const el = old?.el ?? button({}, () => openChat(chat.id));
@@ -745,7 +770,9 @@ function listRow(chat) {
     h('span', { className: 'row-main' },
       h('span', { className: 'row-line' }, h('span', { className: 'row-name cut', textContent: title }), when && h('time', { textContent: when })),
       h('span', { className: 'row-line' },
-        !typing && status && tick(status),
+        !typing && !unsent && status && tick(status),
+        unsent && h('span', { className: 'unsent', textContent: 'Draft:' }),
+        sign && icon(sign, 'sign'),
         h('span', { className: `row-last cut${typing ? ' live' : ''}`, dir: 'auto', textContent: typing ?? text }),
         isMuted(chat.id) && icon('mute'),
         chat.unread ? h('span', { className: `badge${chat.unread !== old?.unread ? ' bump' : ''}`, textContent: chat.unread, ariaLabel: `${chat.unread} new messages` }) : null)));
@@ -835,14 +862,14 @@ function messageRow(chat, item, first) {
   const c = item.content;
   const status = mine ? statusOf(chat, item) : null;
   const playing = c?.kind === 'voice' && media.player.cid === item.cid ? [media.player.playing, Math.round(media.player.at * 5), media.player.speed] : null;
-  const signature = JSON.stringify([item.id, first, status, item.edited, item.failed, item.blob && Math.round(item.progress * 50), c, item.reactions, playing, item.openVideo, chat.kind === 'group' && personName(item.from)]);
+  const signature = JSON.stringify([item.id, first, status, item.edited, item.failed, item.blob && Math.round(item.progress * 50), c, item.reactions, playing, item.openVideo, chat.kind === 'group' && [personName(item.from), people.get(item.from)?.photo?.slice(-24)]]);
   const old = chat.rows.get(item.cid);
   if (old?.signature === signature) return old.el;
 
   const el = old?.el ?? h('li');
-  el.className = `message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}`;
+  el.className = `message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${chat.kind === 'group' && !mine ? ' grouped' : ''}`;
   const bubble = h('div', { className: 'bubble' });
-  if (first && !mine && chat.kind === 'group') bubble.append(h('div', { className: `sender n${hue(item.from)}`, textContent: personName(item.from) }));
+  if (first && !mine && chat.kind === 'group') bubble.append(h('div', { className: `sender n${hue(directId(me.username, item.from))}`, textContent: personName(item.from) }));
   if (c?.forwarded) bubble.append(h('div', { className: 'tag', textContent: 'Forwarded' }));
   if (c?.reply) {
     bubble.append(button({ className: 'quote' }, () => jumpTo(c.reply.cid),
@@ -855,12 +882,13 @@ function messageRow(chat, item, first) {
   const body = !c ? h('span', { className: 'body broken', textContent: previewOf(null) })
     : c.text ? h('span', { className: `body${/^(\p{Extended_Pictographic}\uFE0F?){1,3}$/u.test(c.text) ? ' big' : ''}`, dir: 'auto' }, ...linkify(c.text)) : null;
   bubble.append(...[body, meta].filter(Boolean));
-  el.replaceChildren(bubble,
+  const face = first && !mine && chat.kind === 'group' && avatar(personName(item.from), people.get(item.from)?.photo, directId(me.username, item.from), 'face');
+  el.replaceChildren(...(face ? [face] : []), bubble,
     ...(item.reactions.length ? [reactionRow(item, old?.emoji)] : []),
     ...(item.failed ? [button({ className: 'retry', textContent: `${item.failed} Try again` }, () => resend(item))] : []),
-    button({ className: 'more', ariaLabel: 'Message options' }, () => openSheet(chat.id, item.cid), icon('down')));
+    button({ className: 'more', ariaLabel: 'Message options' }, (e) => openSheet(chat.id, item.cid, e), icon('down')));
   if (!old) {
-    onLongPress(el, () => openSheet(chat.id, item.cid));
+    onLongPress(el, (e) => openSheet(chat.id, item.cid, e));
     onSwipe(el, () => h('span', { className: 'swipe' }, icon('reply')), () => {
       const now = chat.items.get(item.cid);
       if (now?.id && now.content && !blockedBy(chat)) { Object.assign(draft(), { reply: now, edit: null }); render(); $('text').focus(); }
@@ -965,12 +993,29 @@ function onLongPress(el, action) {
     if (e.target.closest('a')) return;
     e.preventDefault();
     cancel();
-    if (!document.querySelector('dialog[open]')) action();
+    if (!document.querySelector('dialog[open]')) action(e);
   });
 }
 
 // ---------- message ke options ----------
-function openSheet(chatId, cid) {
+// Computer par menu wahin khulta hai jahan click hua; phone par neeche se aata hai.
+function showSheet(e, ...content) {
+  const sheet = $('sheet');
+  const pop = !!e && !onPhone() && matchMedia('(pointer: fine)').matches;
+  sheet.classList.toggle('pop', pop);
+  sheet.style.left = sheet.style.top = '';
+  sheet.replaceChildren(...content);
+  if (!pop) sheet.append(h('div', { className: 'actions' }, button({}, () => sheet.close(), icon('close'), 'Close')));
+  sheet.showModal();
+  if (!pop) return;
+  const at = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget ?? e.target);
+  const { offsetWidth: w, offsetHeight: t } = sheet;
+  const [right, under] = [at.x + w + 8 > innerWidth, at.y + t + 8 > innerHeight];
+  sheet.style.left = `${Math.max(8, right ? at.x - w : at.x)}px`;
+  sheet.style.top = `${Math.max(8, under ? Math.min(at.y - 8, innerHeight - 8) - t : at.y)}px`;
+  sheet.style.transformOrigin = `${right ? '100%' : '0'} ${under ? '100%' : '0'}`;
+}
+function openSheet(chatId, cid, e) {
   const chat = chats.get(chatId);
   const item = chat?.items.get(cid);
   const sheet = $('sheet');
@@ -980,7 +1025,7 @@ function openSheet(chatId, cid) {
   const own = item.reactions.find((r) => r.from === me.username)?.emoji;
   const act = (label, sign, fn, className = '') => button({ className }, () => { sheet.close(); fn(); }, icon(sign), label);
   const usable = c && item.id && !blockedBy(chat);
-  sheet.replaceChildren(
+  showSheet(e,
     ...(usable ? [h('div', { className: 'quick' }, ...QUICK.map((e) => button({ textContent: e, className: own === e ? 'own' : '' }, () => { sheet.close(); react(item, e); })))] : []),
     h('div', { className: 'actions' },
       usable && act('Reply', 'reply', () => { Object.assign(draft(), { reply: item, edit: null }); render(); $('text').focus(); }),
@@ -992,9 +1037,7 @@ function openSheet(chatId, cid) {
         $('text').value = c.text;
         grow(); render(); $('text').focus();
       }),
-      mine && (item.id || item.failed) && act('Delete for everyone', 'bin', () => removeMessage(item), 'danger'),
-      button({}, () => sheet.close(), icon('close'), 'Close')));
-  sheet.showModal();
+      mine && (item.id || item.failed) && act('Delete for everyone', 'bin', () => removeMessage(item), 'danger')));
 }
 async function copyText(text) {
   if (native) { native.copy(text); return toast('Copied'); }
@@ -1002,12 +1045,19 @@ async function copyText(text) {
 }
 function chooseChat(item) {
   const list = [...chats.values()].filter((c) => !blockedBy(c)).sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0));
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Forward to' }),
-    h('div', { className: 'people' }, ...list.map((c) => button({ className: 'person' }, () => { $('info').close(); forward(item, c); openChat(c.id); },
-      avatar(titleOf(c), photoOf(c), c.id, 'small'), titleOf(c)))), closeRow());
-  $('info').showModal();
+  showInfo('Forward to', [h('div', { className: 'people' }, ...list.map((c) => button({ className: 'person' }, () => { $('info').close(); forward(item, c); openChat(c.id); },
+      avatar(titleOf(c), photoOf(c), c.id, 'small'), titleOf(c))))]);
 }
-const closeRow = () => h('div', { className: 'row' }, button({ className: 'quiet', textContent: 'Close' }, () => $('info').close()));
+function showInfo(title, content, page = false) {
+  const info = $('info');
+  info.className = page ? 'page right' : 'bottom';
+  info.replaceChildren(h('header', { className: page ? 'page-head' : 'dialog-head' },
+    page && button({ className: 'icon', ariaLabel: 'Close' }, () => info.close(), icon('close')),
+    h('h2', { id: 'info-title', textContent: title }),
+    !page && button({ className: 'icon', ariaLabel: 'Close' }, () => info.close(), icon('close'))), ...content.filter(Boolean));
+  if (!info.open) info.showModal();
+  info.scrollTop = 0;
+}
 
 function openViewer(item, box) {
   const { file, text } = item.content;
@@ -1027,41 +1077,50 @@ function openViewer(item, box) {
 }
 
 // ---------- chat ki maloomat ----------
-$('chat-info').addEventListener('click', () => {
+const line = (sign, text, onclick, className = '', extra) => button({ className: `line ${className}` }, onclick, icon(sign), h('span', { textContent: text }), extra);
+$('chat-info').addEventListener('click', () => showChatInfo());
+function showChatInfo() {
   const chat = chats.get(current);
   const info = $('info');
   const direct = chat.kind === 'direct';
   const p = direct && people.get(peerOf(chat));
   const done = (fn) => () => { info.close(); fn(); };
-  const mute = button({ textContent: isMuted(chat.id) ? 'Unmute notifications' : 'Mute notifications' },
-    done(() => { muted.set(chat.id, isMuted(chat.id) ? undefined : true); render(); }));
+  const mute = button({ className: 'line', role: 'switch', ariaChecked: String(isMuted(chat.id)) }, () => {
+    muted.set(chat.id, isMuted(chat.id) ? undefined : true);
+    mute.ariaChecked = String(isMuted(chat.id));
+    render();
+  }, icon('mute'), h('span', { textContent: 'Mute notifications' }), h('i', { className: 'switch' }));
   const head = h('div', { className: 'info-head' }, avatar(titleOf(chat), photoOf(chat), chat.id, 'big'),
-    h('h2', { id: 'info-title', textContent: titleOf(chat) }),
-    h('p', { dir: 'auto', textContent: direct ? `@${p.username}${p.about ? ` · ${p.about}` : ''}` : `Group · ${chat.members.size} members` }));
+    h('strong', { className: 'info-name', dir: 'auto', textContent: titleOf(chat) }),
+    h('p', { dir: 'auto', textContent: direct ? `@${p.username}` : `Group, ${chat.members.size} members` }));
+  const photos = sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file.thumb).reverse().slice(0, 9);
+  const media9 = photos.length > 0 && h('section', { className: 'lines' }, h('h3', { textContent: 'Photos' }),
+    h('div', { className: 'shots' }, ...photos.map((i) => {
+      const b = button({ ariaLabel: `Photo, ${dayName(i.ts)}` }, () => openViewer(i, b), h('img', { src: media.photoUrl(i.content.file.thumb), alt: '' }));
+      media.fileBlob(i.content.file).then(({ url }) => { b.firstChild.src = url; }, () => {});
+      return b;
+    })));
   if (direct) {
-    info.replaceChildren(head, h('div', { className: 'actions' }, mute,
-      button({ textContent: 'Remove contact' }, () => removeContact(p)),
-      button({ className: 'danger', textContent: 'Block' }, () => block(p)),
-      button({ className: 'danger', textContent: 'Report' }, () => report(p)),
-      me.isAdmin && button({ className: 'danger', textContent: 'Remove from Enclave' }, () => removePerson(p))),
-    h('h3', { textContent: 'Security number' }),
-    h('p', { className: 'hint', textContent: 'Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.' }),
-    h('p', { id: 'safety', className: 'safety' }, ...crypt.safetyNumber(me, p).map((g) => h('span', { textContent: g }))), closeRow());
-  } else {
-    const owner = chat.owner === me.username;
-    info.replaceChildren(head, h('div', { className: 'actions' }, mute,
-      owner && button({ textContent: 'Edit name, photo or members' }, done(() => editGroup(chat))),
-      button({ className: 'danger', textContent: owner ? 'Delete group' : 'Leave group' }, () => leaveGroup(chat, owner))),
-    h('h3', { textContent: 'Members' }),
-    h('div', { className: 'people' }, ...[...chat.members.keys()].map((u) => {
-      const who = people.get(u);
-      return button({ className: 'person', disabled: !who }, done(() => (who.friend ? openChat(directId(me.username, u)) : showPerson(who))),
-        avatar(who?.name ?? me.name, who ? who.photo : me.photo, who ? directId(me.username, u) : me.username, 'small'),
-        h('span', { className: 'grow cut', textContent: personName(u) }), chat.owner === u && h('small', { textContent: 'Owner' }));
-    })), closeRow());
+    const safety = h('details', { className: 'lines verify' }, h('summary', { className: 'line' }, icon('lock'), h('span', { textContent: 'Security number' })),
+      h('p', { className: 'hint', textContent: 'Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.' }),
+      h('p', { id: 'safety', className: 'safety' }, ...crypt.safetyNumber(me, p).map((g) => h('span', { textContent: g }))));
+    return showInfo('Contact info', [head, p.about && h('section', { className: 'lines' }, h('h3', { textContent: 'Status' }), h('p', { className: 'about', dir: 'auto', textContent: p.about })),
+      media9, h('section', { className: 'lines' }, mute), safety,
+      h('section', { className: 'lines' }, line('minus', 'Remove contact', () => removeContact(p), 'danger'),
+        line('block', 'Block', () => block(p), 'danger'), line('flag', 'Report', () => report(p), 'danger'),
+        me.isAdmin && line('bin', 'Remove from Enclave', () => removePerson(p), 'danger'))], true);
   }
-  info.showModal();
-});
+  const owner = chat.owner === me.username;
+  showInfo('Group info', [head, media9, h('section', { className: 'lines' }, mute,
+    owner && line('edit', 'Edit name, photo or members', done(() => editGroup(chat)))),
+  h('section', { className: 'lines' }, h('h3', { textContent: 'Members' }), ...[...chat.members.keys()].map((u) => {
+    const who = people.get(u);
+    return button({ className: 'person', disabled: !who }, done(() => (who.friend ? openChat(directId(me.username, u)) : showPerson(who))),
+      avatar(who?.name ?? me.name, who ? who.photo : me.photo, who ? directId(me.username, u) : me.username, 'small'),
+      h('span', { className: 'grow cut', textContent: personName(u) }), chat.owner === u && h('small', { textContent: 'Owner' }));
+  })),
+  h('section', { className: 'lines' }, line(owner ? 'bin' : 'exit', owner ? 'Delete group' : 'Leave group', () => leaveGroup(chat, owner), 'danger'))], true);
+}
 async function removePerson(p) {
   if (!await ask(`This deletes ${p.name}’s account and all of their messages. Continue?`, 'Delete account')) return false;
   try { await api('remove', { username: p.username }); $('info').close(); return true; } catch (e) { toast(errorText(e)); return false; }
@@ -1090,8 +1149,7 @@ async function block(p) {
 function report(p) {
   const reason = h('textarea', { className: 'reason', maxLength: 500, dir: 'auto', ariaLabel: 'What happened?', placeholder: 'What happened?' });
   const error = h('p', { className: 'error', role: 'alert' });
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: `Report ${p.name}` }),
-    h('p', { textContent: 'The admin sees what you write here, your username and theirs. The admin cannot see your messages.' }), reason, error,
+  showInfo(`Report ${p.name}`, [h('p', { textContent: 'The admin sees what you write here, your username and theirs. The admin cannot see your messages.' }), reason, error,
     h('div', { className: 'row' }, small('Send report', async () => {
       if (!reason.value.trim()) { error.textContent = 'Describe what happened.'; return; }
       try {
@@ -1099,8 +1157,7 @@ function report(p) {
         $('info').close();
         toast('Your report was sent to the admin.');
       } catch (e) { error.textContent = errorText(e); }
-    }, 'primary'), small('Cancel', () => $('info').close())));
-  if (!$('info').open) $('info').showModal();
+    }, 'primary'), small('Cancel', () => $('info').close()))]);
   reason.focus();
 }
 
@@ -1123,12 +1180,11 @@ const stateOf = (username) => {
 // Group ka saathi jo contact nahi hai.
 function showPerson(p) {
   const state = stateOf(p.username);
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Group member' }), personLine(p),
+  showInfo('Group member', [personLine(p),
     personButtons(p, state, () => ($('info').open ? showPerson(people.get(p.username) ?? p) : null)),
     h('div', { className: 'actions' },
-      state !== 'blocked' && button({ className: 'danger', textContent: 'Block' }, () => block(p)),
-      button({ className: 'danger', textContent: 'Report' }, () => report(p))), closeRow());
-  if (!$('info').open) $('info').showModal();
+      state !== 'blocked' && line('block', 'Block', () => block(p), 'danger'),
+      line('flag', 'Report', () => report(p), 'danger'))]);
 }
 
 function showRequests() {
@@ -1136,19 +1192,16 @@ function showRequests() {
   const again = () => (settings.requests.length + settings.sent.length ? showRequests() : $('info').close());
   const section = (title, list, state) => (list.length ? [h('h3', { textContent: title }),
     ...list.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, state, again)))] : []);
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Contact requests' }),
+  showInfo('Contact requests', [
     ...(requests.length + sent.length ? [] : [h('p', { textContent: 'No requests right now. When someone wants to add you, it appears here.' })]),
-    ...section('Received', requests, 'received'), ...section('Sent', sent, 'sent'), closeRow());
-  if (!$('info').open) $('info').showModal();
+    ...section('Received', requests, 'received'), ...section('Sent', sent, 'sent')]);
 }
 $('requests').addEventListener('click', showRequests);
 
 $('blocked').addEventListener('click', () => { $('settings').close(); showBlocked(); });
 function showBlocked() {
   if (!settings.blocked.length) return $('info').close();
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Blocked people' }),
-    ...settings.blocked.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, 'blocked', showBlocked))), closeRow());
-  if (!$('info').open) $('info').showModal();
+  showInfo('Blocked people', [...settings.blocked.map((p) => h('div', { className: 'contact' }, personLine(p), personButtons(p, 'blocked', showBlocked)))]);
 }
 
 function openAdd() {
@@ -1192,8 +1245,7 @@ async function showAdmin() {
   open.addEventListener('change', async () => {
     try { await api('join-mode', { join: open.checked ? 'open' : 'invite' }); await resync(); } catch (e) { open.checked = !open.checked; toast(errorText(e)); }
   });
-  $('info').replaceChildren(h('h2', { id: 'info-title', textContent: 'Admin' }),
-    h('dl', { className: 'stats' }, ...stat('Accounts', `${data.users} of ${data.maxUsers}`), ...stat('Online now', data.online), ...stat('File storage', `${data.storedMb} of ${data.maxStorageMb} MB`)),
+  showInfo('Admin', [h('dl', { className: 'stats' }, ...stat('Accounts', `${data.users} of ${data.maxUsers}`), ...stat('Online now', data.online), ...stat('File storage', `${data.storedMb} of ${data.maxStorageMb} MB`)),
     h('label', { className: 'check' }, open, 'Anyone can create an account'),
     h('p', { className: 'hint', textContent: 'When this is off, new accounts need an invite link from you.' }),
     h('h3', { textContent: 'Reports' }),
@@ -1201,8 +1253,7 @@ async function showAdmin() {
       h('p', { dir: 'auto', textContent: r.reason }), h('small', { className: 'hint', textContent: `Reported by @${r.reporter}, ${dayName(r.ts)} ${clock(r.ts)}` }),
       h('div', { className: 'row' }, small('Dismiss', async () => { try { await api('dismiss', { id: r.id }); showAdmin(); } catch (e) { toast(errorText(e)); } }),
         r.username !== me.username && small('Delete account', async () => { if (await removePerson(r)) showAdmin(); }, 'quiet danger'))))
-      : [h('p', { className: 'hint', textContent: 'No reports.' })]), closeRow());
-  if (!$('info').open) $('info').showModal();
+      : [h('p', { className: 'hint', textContent: 'No reports.' })])]);
 }
 
 $('delete-open').addEventListener('click', () => { $('settings').close(); $('delete-form').querySelector('.error').textContent = ''; $('delete-dialog').showModal(); });
@@ -1266,18 +1317,22 @@ $('me').addEventListener('click', () => {
   form.elements.name.value = me.name;
   form.elements.about.value = me.about;
   form.querySelector('.error').textContent = '';
-  const paint = () => $('my-photo').replaceChildren(avatar(me.name, myPhoto, me.username));
+  form.classList.remove('changed');
+  const paint = () => $('my-photo').replaceChildren(avatar(me.name, myPhoto, me.username, 'big'), h('span', { className: 'pen' }, icon('camera')));
   paint();
-  $('my-photo').onclick = () => { photoFor = (photo) => { myPhoto = photo; paint(); }; $('pick-avatar').click(); };
+  $('my-photo').onclick = () => { photoFor = (photo) => { myPhoto = photo; form.classList.add('changed'); paint(); }; $('pick-avatar').click(); };
   $('my-username').textContent = `@${me.username}`;
   $('ttl').textContent = settings.ttlDays ? `Messages are deleted automatically after ${settings.ttlDays} days.` : 'Messages are kept until you delete them.';
   $('web-notify').hidden = !!native || !window.Notification || Notification.permission !== 'default';
   $('blocked').hidden = !settings.blocked.length;
   $('admin').hidden = !me.isAdmin;
-  $('admin').textContent = settings.reports ? `Admin (${settings.reports} new reports)` : 'Admin';
+  $('blocked-count').textContent = settings.blocked.length || '';
+  $('admin-note').textContent = settings.reports ? `${settings.reports} new ${settings.reports === 1 ? 'report' : 'reports'}` : '';
   $('delete-open').hidden = me.isAdmin;
   $('settings').showModal();
+  $('settings').scrollTop = 0;
 });
+$('profile-form').addEventListener('input', () => $('profile-form').classList.add('changed'));
 onSubmit($('profile-form'), 'Saving…', async ({ name, about }) => {
   if (!name.trim()) throw failure('bad_name');
   await saveProfile(name.trim(), myPhoto, about.trim());
@@ -1351,6 +1406,7 @@ async function openChat(id) {
   chat.firstUnread = null;
   $('emoji').hidden = true;
   $('emoji-open').ariaExpanded = 'false';
+  if (!$('seek').hidden) showSeek(false);
   await transition(onPhone() ? 'into' : null, () => {
     if (current !== id) return;
     $('text').value = draft().text;
@@ -1370,6 +1426,63 @@ async function openChat(id) {
   markRead();
   render(true);
 }
+// ---------- isi chat mein talash: yahin device par hoti hai, server ko kuch pata nahi chalta ----------
+let hits = [];
+let hit = null;
+let seeking = 0;
+function paintSeek(searching) {
+  const at = hits.indexOf(hit);
+  $('seek-count').textContent = hits.length ? `${hits.length - at} of ${hits.length}` : searching ? 'Searching…' : $('seek-text').value.trim() ? 'No results' : '';
+  $('seek-up').disabled = at <= 0;
+  $('seek-down').disabled = at < 0 || at === hits.length - 1;
+}
+async function seek() {
+  const mine = ++seeking;
+  const chat = chats.get(current);
+  const word = $('seek-text').value.trim().toLowerCase();
+  hits = [];
+  hit = null;
+  const look = () => {
+    const had = hit;
+    hits = !word ? [] : sorted(chat).filter((i) => `${i.content?.text ?? ''} ${i.content?.kind === 'file' ? i.content.file.name : ''}`.toLowerCase().includes(word)).map((i) => i.cid);
+    hit = hits.includes(had) ? had : hits.at(-1) ?? null;
+    if (hit && hit !== had) jumpTo(hit);
+  };
+  look();
+  paintSeek(chat.more);
+  for (let page = 0; word && chat.more && page < 30; page++) {
+    try { await holdingEvents(() => loadChat(chat, sorted(chat).find((i) => i.id)?.id)); } catch { break; }
+    if (mine !== seeking || current !== chat.id) return;
+    render();
+    look();
+    paintSeek(chat.more);
+  }
+  paintSeek(false);
+}
+function stepSeek(by) {
+  const next = hits[hits.indexOf(hit) + by];
+  if (next) { hit = next; jumpTo(hit); paintSeek(); }
+}
+function showSeek(on) {
+  $('seek').hidden = !on;
+  $('open').classList.toggle('seeking', on);
+  seeking++;
+  $('seek-text').value = '';
+  hits = [];
+  paintSeek();
+  if (on) $('seek-text').focus();
+}
+let seekSoon = null;
+$('seek-open').addEventListener('click', () => showSeek(true));
+$('seek-close').addEventListener('click', () => showSeek(false));
+$('seek-up').addEventListener('click', () => stepSeek(-1));
+$('seek-down').addEventListener('click', () => stepSeek(1));
+$('seek-text').addEventListener('input', () => { clearTimeout(seekSoon); seekSoon = setTimeout(() => current && seek(), 250); });
+$('seek-text').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') stepSeek(e.shiftKey ? 1 : -1);
+  if (e.key === 'Escape') showSeek(false);
+});
+
 function closeChat() {
   if (recording) finishRecording(false);
   if (current) draft().text = $('text').value;
@@ -1416,23 +1529,28 @@ $('text').addEventListener('paste', (e) => {
 $('scroll').addEventListener('dragover', (e) => e.preventDefault());
 $('scroll').addEventListener('drop', (e) => { e.preventDefault(); offerFiles(e.dataTransfer.files); });
 
-$('emoji').append(...EMOJI.map((e) => button({ textContent: e }, () => {
-  const t = $('text');
-  t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
-  t.dispatchEvent(new Event('input'));
-})));
+const recent = () => JSON.parse(localStorage.getItem('baithak.emoji') ?? '[]');
+function paintEmoji() {
+  const one = (e) => button({ textContent: e }, () => {
+    const t = $('text');
+    t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input'));
+    localStorage.setItem('baithak.emoji', JSON.stringify([e, ...recent().filter((x) => x !== e)].slice(0, 16)));
+  });
+  const part = (title, list) => (list.length ? [h('h3', { textContent: title }), ...list.map(one)] : []);
+  $('emoji').replaceChildren(...part('Recent', recent()), ...Object.entries(EMOJI).flatMap(([title, all]) => part(title, [...all])));
+}
 $('emoji-open').addEventListener('click', () => {
+  if ($('emoji').hidden) paintEmoji();
   $('emoji').hidden = !$('emoji').hidden;
   $('emoji-open').ariaExpanded = String(!$('emoji').hidden);
 });
 
-$('attach').addEventListener('click', () => {
+$('attach').addEventListener('click', (e) => {
   const sheet = $('sheet');
   const pick = (label, sign, id) => button({}, () => { sheet.close(); $(id).click(); }, icon(sign), label);
-  sheet.replaceChildren(h('div', { className: 'tiles' }, pick('Photo or video', 'photo', 'pick-media'),
-    matchMedia('(pointer: coarse)').matches && pick('Camera', 'camera', 'pick-camera'), pick('File', 'file', 'pick-file')),
-  h('div', { className: 'actions' }, button({}, () => sheet.close(), icon('close'), 'Close')));
-  sheet.showModal();
+  showSheet(e, h('div', { className: 'actions' }, pick('Photo or video', 'photo', 'pick-media'),
+    matchMedia('(pointer: coarse)').matches && pick('Camera', 'camera', 'pick-camera'), pick('File', 'file', 'pick-file')));
 });
 for (const id of ['pick-media', 'pick-camera', 'pick-file']) {
   $(id).addEventListener('change', (e) => { const files = [...e.target.files]; e.target.value = ''; offerFiles(files); });
@@ -1615,7 +1733,7 @@ function paintTheme() {
   const root = document.documentElement;
   if (theme === 'system') delete root.dataset.theme; else root.dataset.theme = theme;
   root.toggleAttribute('data-dark', dark);
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = dark ? '#0a1022' : '#ffffff';
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) m.content = dark ? '#17191d' : '#ffffff';
   for (const i of document.querySelectorAll('#appearance input')) i.checked = i.value === theme;
   native?.theme?.(dark);
 }
@@ -1623,7 +1741,6 @@ function setTheme(theme, from) {
   if (theme === 'system') localStorage.removeItem('baithak.theme'); else localStorage.setItem('baithak.theme', theme);
   return transition('open', paintTheme, centre(from));
 }
-$('theme').addEventListener('click', () => setTheme(document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark', $('theme')));
 for (const i of document.querySelectorAll('#appearance input')) i.addEventListener('change', () => setTheme(i.value, i.nextElementSibling));
 darkPhone.addEventListener('change', paintTheme);
 paintTheme();

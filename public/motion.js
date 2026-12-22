@@ -1,7 +1,7 @@
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 export const calm = () => quiet.matches || document.hidden;
-export const SPRING = 'cubic-bezier(.3, 1.45, .5, 1)';
+export const SPRING = 'cubic-bezier(.25, 1.18, .4, 1)';
 export const GLIDE = 'cubic-bezier(.22, .9, .3, 1)';
 
 export function move(el, frames, options) {
@@ -43,7 +43,7 @@ export function flip(parent, change) {
   for (const el of parent.children) {
     const was = before.get(el);
     if (was === undefined) {
-      if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: n * 32, fill: 'backwards' });
+      if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 18, fill: 'backwards' });
       n++;
       continue;
     }
@@ -54,9 +54,9 @@ export function flip(parent, change) {
 
 export function messageIn(el, mine) {
   move(el, [
-    { opacity: 0, transform: mine ? 'translate(18px, 26px) scale(.72)' : 'translate(-14px, 18px) scale(.8)' },
+    { opacity: 0, transform: mine ? 'translate(10px, 22px) scale(.9)' : 'translate(-8px, 12px) scale(.94)' },
     { opacity: 1, transform: 'none' },
-  ], { duration: 420, easing: SPRING });
+  ], { duration: 300, easing: SPRING });
 }
 export const messageOut = async (el) => settled(el?.isConnected && move(el, [
   { height: `${el.offsetHeight}px`, opacity: 1, transform: 'none' },
