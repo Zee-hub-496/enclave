@@ -133,6 +133,14 @@ npm run dev
 
 Open the address it prints. `npm run build` in `web/` checks the types, runs the web tests and rebuilds `public/`. `npm test` in the main folder tests the server. Comments and test names in the code are in Roman Urdu.
 
+## Project team
+
+Enclave is a semester project for Web Technologies.
+
+- Sanan Malik
+- M. Zeeshan
+- Naveed Ahmed
+
 ## More
 
 The commit history holds every version, from 1.0 (then called Baithak) to today.
