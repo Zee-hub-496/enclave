@@ -367,6 +367,9 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .recording { display: flex; gap: 14px; }
 .recording .box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; }
 .rec-dot { width: 18px; height: 17px; background: var(--stop); -webkit-mask: var(--pent); mask: var(--pent); animation: blink .8s infinite alternate; }
+.paused .rec-dot { animation: none; opacity: .45; }
+.paused .rec-wave { opacity: .55; }
+.rec-toggle { color: var(--stop); }
 .rec-time { min-width: 48px; font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .rec-wave { flex: 1; height: 60px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
 .rec-wave i { border-radius: 2px; flex: none; width: 4px; min-height: 4px; background: currentColor; }

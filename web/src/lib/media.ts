@@ -107,12 +107,17 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
   audio.createMediaStreamSource(stream).connect(analyser);
   const samples = new Uint8Array(analyser.fftSize);
   const levels: number[] = [];
-  const began = Date.now();
+  // Ruki hui awaz ka waqt nahi ginte: sirf jitna bola gaya.
+  let spent = 0;
+  let since = Date.now();
+  let paused = false;
+  const elapsed = () => (spent + (paused ? 0 : Date.now() - since)) / 1000;
   const timer = setInterval(() => {
+    if (paused) return;
     analyser.getByteTimeDomainData(samples);
     const level = Math.max(...samples.map((v) => Math.abs(v - 128))) / 128;
     levels.push(level);
-    onTick((Date.now() - began) / 1000, level);
+    onTick(elapsed(), level);
   }, 100);
   recorder.start();
 
@@ -127,8 +132,25 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
   });
   return {
     cancel: stop,
+    pause() {
+      if (paused || recorder.state !== 'recording') return;
+      recorder.pause();
+      spent += Date.now() - since;
+      paused = true;
+    },
+    resume() {
+      if (!paused || recorder.state !== 'paused') return;
+      recorder.resume();
+      since = Date.now();
+      paused = false;
+    },
+    /** Ab tak ki awaz, bhejne se pehle sunne ke liye. Recording chalti rehti hai. */
+    peek: () => new Promise<Blob>((resolve) => {
+      recorder.addEventListener('dataavailable', () => resolve(new Blob(chunks, { type })), { once: true });
+      recorder.requestData();
+    }),
     async finish() {
-      const seconds = (Date.now() - began) / 1000;
+      const seconds = elapsed();
       await stop();
       return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 36) };
     },
