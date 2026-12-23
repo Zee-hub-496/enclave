@@ -10,8 +10,8 @@ BACKUPS="$(dirname "$PWD")/enclave-backups"
 # The app runs as user 1000 inside the container and writes its daily backup here.
 install -d -m 700 -o 1000 -g 1000 "$BACKUPS"
 
-# Left over from versions before 3.3, when the app was not built from web/.
-rm -f public/{crypto,media,motion,net}.js public/style.css
+# Files that older versions had and this one does not.
+rm -f public/{crypto,media,motion,net,hero}.js public/style.css public/jaali.svg
 
 echo "1/3 Building the new version (this can take a few minutes)..."
 docker build -q -t "$NAME" . >/dev/null

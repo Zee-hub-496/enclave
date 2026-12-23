@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clock, dayName, previewOf } from '../lib/format';
 import { calm, move, toast } from '../lib/motion';
 import type { Chat, Kind } from '../types';
@@ -17,19 +17,24 @@ export function Sidebar() {
   const many = useApp((s) => s.chats.size >= 4);
   return (
     <aside className="side">
-      <Head />
+      <header className="side-head">
+        <h1 className="brand"><Wordmark /></h1>
+        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && filter === 'all'}>
+          {FILTERS.map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
+        </div>
+      </header>
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      <div className="search"><Icon name="search" />
-        <input id="search" type="search" placeholder="Search" aria-label="Search chats" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-      <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && filter === 'all'}>
-        {FILTERS.map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
-      </div>
       <ChatList search={search} filter={filter} />
+      <Ground>
+        <div className="search"><Icon name="search" />
+          <input id="search" type="search" placeholder="Search" aria-label="Search chats" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+      </Ground>
     </aside>
   );
 }
 
-function Head() {
+/** Imarat ka farsh: saare kaam angoothe ke paas. */
+function Ground({ children }: { children: ReactNode }) {
   const me = useMe();
   const waiting = useApp((s) => s.server.requests.length);
   const newGroup = () => {
@@ -38,15 +43,15 @@ function Head() {
     setTimeout(() => toast('Add a contact first, then you can start a group.')); // dialog khulne ke baad, us ke upar
   };
   return (
-    <header className="side-head">
-      <h1 className="brand"><Wordmark /></h1>
+    <div className="ground">
+      {children}
       <Button id="requests" className="icon" title="Contact requests" aria-label="Contact requests" onClick={() => set({ info: { view: 'requests' } })}>
         <Icon name="inbox" /><b id="requests-count" className="badge" hidden={!waiting}>{waiting}</b></Button>
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
       <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
         <Avatar name={me.name} photo={me.photo} seed={me.username} className="tiny" /></Button>
-    </header>
+    </div>
   );
 }
 
@@ -54,11 +59,28 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
   const { me, people, chats, current } = useApp();
   const list = useMemo(() => chatList({ me, people, chats, current }, filter, search), [me, people, chats, current, filter, search]);
   const nav = useRef<HTMLElement>(null);
+  const [wall, setWall] = useState({ rows: 0, columns: 1 });
+  // Khali khirkiyan farsh tak jati hain; aakhri qataar farsh ke peeche chhup sakti hai.
+  useLayoutEffect(() => {
+    const el = nav.current!;
+    const count = () => {
+      const s = getComputedStyle(el);
+      const gap = parseFloat(s.rowGap);
+      const rows = ((el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) + gap) / (parseFloat(s.gridAutoRows) + gap));
+      setWall({ rows, columns: s.gridTemplateColumns.split(' ').length });
+    };
+    const watch = new ResizeObserver(count);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const used = list.reduce((n, c) => n + (c.unread ? 2 : 1), 0);
+  const fits = used <= Math.floor(wall.rows) * wall.columns;
   useFlip(nav, list.map((c) => c.id).join(' '), !search && list.length <= 200);
   return (
-    <nav id="chats" ref={nav} className="chats" aria-label="Chats">
+    <nav id="chats" ref={nav} className={`chats${fits && list.length ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.' }[filter]} />}
+      {!search && list.length > 0 && Array.from({ length: fits ? Math.ceil(wall.rows) * wall.columns - used : 0 }, (_, i) => <span key={i} className="niche" aria-hidden="true" />)}
     </nav>
   );
 }
@@ -69,23 +91,23 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
   </div>
 ));
 
-/** List ki tarteeb badle to rows apni nayi jagah tak khisakti hain. */
+/** Tarteeb badle to khirkiyan apni nayi jagah tak khisakti hain. */
 function useFlip(parent: React.RefObject<HTMLElement | null>, order: string, on: boolean) {
-  const places = useRef(new Map<Element, number>());
+  const places = useRef(new Map<Element, [number, number]>());
   useLayoutEffect(() => {
     const was = places.current;
-    const now = new Map<Element, number>();
+    const now = new Map<Element, [number, number]>();
     let n = 0;
-    for (const el of parent.current!.children as HTMLCollectionOf<HTMLElement>) {
-      const top = el.offsetTop;
-      now.set(el, top);
+    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) {
+      const [x, y] = [el.offsetLeft, el.offsetTop];
+      now.set(el, [x, y]);
       if (!on || calm()) continue;
       const before = was.get(el);
       if (before === undefined) {
-        if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 18, fill: 'backwards' });
+        if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 28, fill: 'backwards' });
         n++;
-      } else if (before !== top) {
-        move(el, [{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: 380 });
+      } else if (before[0] !== x || before[1] !== y) {
+        move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y}px)` }, { transform: 'none' }], { duration: 420 });
       }
     }
     places.current = now;

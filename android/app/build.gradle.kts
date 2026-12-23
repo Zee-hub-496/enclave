@@ -23,7 +23,7 @@ val copyWeb by tasks.registering(Sync::class) {
         }
     }
     doLast {
-        check(webAssets.get().file("web/vendor/sodium.js").asFile.exists()) { "Pehle upar wale folder mein npm install chalayein" }
+        check(webAssets.get().file("web/vendor/sodium.js").asFile.exists()) { "Run npm install in the parent folder first" }
     }
 }
 
@@ -35,8 +35,8 @@ android {
         applicationId = "app.baithak"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 8
+        versionName = "4.0"
         buildConfigField("String", "SERVER", "\"${property("baithak.server")}\"")
     }
     buildFeatures { buildConfig = true }

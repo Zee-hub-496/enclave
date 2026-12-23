@@ -21,7 +21,7 @@ class AppTest {
         val web = WebAssets(context.assets, "https://chat.example")
         fun get(url: String) = web.respond(Uri.parse(url))
         assertNull(get("https://chat.example/api/me"))
-        for (f in listOf("", "app.js", "crypto.js", "net.js", "media.js", "style.css", "vendor/libsodium.js", "vendor/sodium.js", "jaali.svg", "icon.svg")) {
+        for (f in listOf("", "app.js", "theme.js", "index.css", "vendor/libsodium.js", "vendor/sodium.js", "arch.svg", "cap.svg", "anek.woff2", "icon.svg")) {
             val r = get("https://chat.example/$f")!!
             assertEquals(f, 200, r.statusCode)
             assertTrue(r.responseHeaders["Content-Security-Policy"]!!.contains("script-src 'self'"))
@@ -38,7 +38,7 @@ class AppTest {
             {"id":"ali:sara","kind":"direct","unread":2,"last":{"id":7,"from":"sara"}},
             {"id":"ali:omar","kind":"direct","unread":0,"last":null},
             {"id":"g:abc","kind":"group","unread":1,"last":{"id":8,"from":"omar"}},
-            {"id":"g:mute","kind":"group","unread":5,"last":{"id":9,"from":"omar"}}]}"""
+            {"id":"g:mute","kind":"group","unread":5,"last":{"id":9,"from":"omar"}}],"requests":[]}"""
         val known = """[{"id":"g:abc","name":"Chai","group":true,"muted":false},{"id":"g:mute","name":"Shor","group":true,"muted":true}]"""
         val chats = Notifier.parse(json, known)
         assertEquals(Unread("ali:sara", "Sara", null, 2, 7), chats[0])
@@ -47,8 +47,14 @@ class AppTest {
 
         n.update(chats, appVisible = false)
         fun texts() = shown.map { it.extras.getString("android.title") + "|" + it.extras.getString("android.text") }.toSet()
-        assertEquals(setOf("Sara|2 naye messages", "Chai|Omar: naya message"), texts())
-        assertEquals("Naya message", shown[0].publicVersion.extras.getString("android.text"))
+        assertEquals(setOf("Sara|2 new messages", "Chai|Omar: new message"), texts())
+        assertEquals("New message", shown[0].publicVersion.extras.getString("android.text"))
+
+        val asked = Notifier.parse("""{"members":[],"chats":[],"requests":[{"username":"zara","name":"Zara","ts":50}]}""", "[]")
+        n.update(asked, appVisible = false)
+        assertTrue("Enclave|Zara wants to add you as a contact" in texts())
+        n.update(Notifier.parse("""{"members":[],"chats":[]}""", "[]"), appVisible = false)
+        assertEquals(2, shown.size)
 
         n.clear()
         n.update(chats, appVisible = false)

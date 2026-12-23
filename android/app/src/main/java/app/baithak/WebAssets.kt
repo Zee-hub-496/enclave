@@ -23,7 +23,7 @@ class WebAssets(private val assets: AssetManager, server: String) {
         val type = TYPES[file.substringAfterLast('.', "")] ?: return empty(404, "Not Found")
         return try {
             WebResourceResponse(
-                type, if (type.startsWith("image/")) null else "utf-8", 200, "OK",
+                type, if (type.startsWith("image/") || type.startsWith("font/")) null else "utf-8", 200, "OK",
                 mapOf("Content-Security-Policy" to csp, "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer"),
                 assets.open("web/$file"),
             )
@@ -38,7 +38,7 @@ class WebAssets(private val assets: AssetManager, server: String) {
     private companion object {
         val TYPES = mapOf(
             "html" to "text/html", "js" to "text/javascript", "css" to "text/css", "svg" to "image/svg+xml",
-            "png" to "image/png", "webmanifest" to "application/manifest+json",
+            "png" to "image/png", "woff2" to "font/woff2", "webmanifest" to "application/manifest+json",
         )
     }
 }

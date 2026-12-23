@@ -27,6 +27,11 @@ class Session(context: Context) {
         get() = prefs.getString("chats", "[]")!!
         set(value) = prefs.edit().putString("chats", value).apply()
 
+    /** Pichhli dafa app ka rang; null jab tak app ne bataya na ho. */
+    var dark: Boolean?
+        get() = if (prefs.contains("dark")) prefs.getBoolean("dark", false) else null
+        set(value) = prefs.edit().putBoolean("dark", value == true).apply()
+
     fun clear() {
         val editor = prefs.edit().putBoolean("signedIn", false).remove("chats")
         prefs.all.keys.filter { it.startsWith("notified.") }.forEach(editor::remove)

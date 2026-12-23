@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clock, dayName, hue, isBigEmoji, minutes, previewOf, sizeText, splitLinks } from '../lib/format';
+import { clock, dayName, isBigEmoji, minutes, previewOf, sizeText, splitLinks } from '../lib/format';
 import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
-import { burst, centre, messageIn, onLongPress, onSwipe, toast } from '../lib/motion';
+import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openViewer, replyTo, saveFile } from '../state/actions';
@@ -26,8 +26,8 @@ const swipeSign = () => {
   return el;
 };
 
-interface Props { item: Item; first: boolean; status: Status | null; group: boolean }
-export const MessageRow = memo(function MessageRow({ item, first, status, group }: Props) {
+interface Props { item: Item; first: boolean; last: boolean; now: boolean; status: Status | null; group: boolean }
+export const MessageRow = memo(function MessageRow({ item, first, last, now, status, group }: Props) {
   const me = useMe();
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -40,6 +40,9 @@ export const MessageRow = memo(function MessageRow({ item, first, status, group 
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
+  const length = c?.text.length ?? 0;
+  const loud = now && !big && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
+  const wasLoud = usePrevious(loud);
 
   useLayoutEffect(() => {
     const el = li.current!;
@@ -60,17 +63,22 @@ export const MessageRow = memo(function MessageRow({ item, first, status, group 
     return () => { off.abort(); if (rows.get(cid) === el) rows.delete(cid); };
   }, []);
 
+  // Naya jawab aate hi pichhli baat apni jagah chhoti ho jati hai.
+  useLayoutEffect(() => {
+    if (wasLoud && !loud) move(bubble.current, [{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 340 });
+  }, [loud]);
+
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${group && !mine ? ' grouped' : ''}`}>
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}`}>
       {named && <Avatar name={sender} photo={photo} seed={directId(me.username, item.from)} className="face" />}
       <div className="bubble" ref={bubble}>
-        {named && <div className={`sender n${hue(directId(me.username, item.from))}`}>{sender}</div>}
+        {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} /></span> : null}
-        <span className="meta">{item.edited && 'edited'}{clock(item.ts)}
+        <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited'}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
@@ -136,7 +144,7 @@ function Picture({ item, file }: FileProps) {
   const [w, h] = [limit(file.w), limit(file.h)];
   return (
     <Button className="picture" aria-label="Open photo" onClick={(e) => void openViewer(item, e.currentTarget)}
-      style={{ width: Math.max(120, Math.min(300, w, (360 * w) / h)), maxWidth: 'calc(100% + 10px)', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
+      style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
       <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
       {isSending(item) && !item.failed && <span className="cover"><Percent item={item} /></span>}
     </Button>
@@ -145,7 +153,7 @@ function Picture({ item, file }: FileProps) {
 
 function Video({ item, file }: FileProps) {
   const [url, setUrl] = useState<string>();
-  if (url) return <div className="picture" style={{ width: 300 }}><video src={url} controls autoPlay playsInline /></div>;
+  if (url) return <div className="picture" style={{ width: 380, maxWidth: '100%' }}><video src={url} controls autoPlay playsInline /></div>;
   const sending = isSending(item);
   const play = async () => {
     if (sending) return;

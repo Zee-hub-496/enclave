@@ -5,13 +5,13 @@ import { directId, type Status } from '../state/select';
 import { useApp, useMe } from '../state/store';
 
 export type IconName = 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
-  | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'word' | 'video'
+  | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
   | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock';
 
 export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
   <svg className={className} aria-hidden="true"><use href={`#i-${name}`} /></svg>
 );
-export const Wordmark = () => <svg className="wordmark" role="img" aria-label="Enclave"><use href="#i-word" /></svg>;
+export const Wordmark = () => <span className="wordmark">Enclave</span>;
 export const Logo = ({ className = '' }: { className?: string }) => (
   <svg className={`logo ${className}`} viewBox="0 0 512 512" aria-hidden="true">
     <path className="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z" />
@@ -36,6 +36,7 @@ export const Tick = ({ status, fresh }: { status: Status; fresh?: boolean }) => 
   </svg>
 );
 
+/** Har shakhs aur group aik mehrabi khirki hai. online = batti jali hui. */
 export function Avatar({ name, photo, seed, className = '' }: { name: string; photo?: string | null; seed: string; className?: string }) {
   const url = photo ? photoUrl(photo) : undefined;
   return <span className={`avatar k${hue(seed)} ${className}`} aria-hidden="true">{url ? <img src={url} alt="" /> : initials(name)}</span>;

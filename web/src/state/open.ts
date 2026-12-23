@@ -1,5 +1,7 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
-import { onPhone, transition } from '../lib/motion';
+import { transition } from '../lib/motion';
+
+const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, signedOut } from './sync';
 import { sorted } from './select';
@@ -15,11 +17,11 @@ export async function openChat(id: string) {
   else history.pushState(state, '');
   const { unread } = chat;
   fresh.clear();
-  await transition(onPhone() ? 'into' : null, () => {
+  await transition('into', () => {
     if (going !== id) return;
     patchChat(id, () => ({ firstUnread: null }));
     set((s) => ({ current: id, emoji: false, toEnd: s.toEnd + 1 }));
-  });
+  }, null, door(id));
   if (get().current !== id) return;
   try {
     if (!get().chats.get(id)?.loaded) await holdingEvents(() => loadChat(id));
@@ -37,7 +39,7 @@ export function closeChat() {
   if (get().recording) void finishRecording(false);
   going = null;
   if (!get().current) return;
-  void transition(onPhone() ? 'back' : null, () => { if (!going) set({ current: null, emoji: false }); });
+  void transition('back', () => { if (!going) set({ current: null, emoji: false }); }, null, door(get().current));
 }
 export const goBack = () => ((history.state as { chat?: string } | null)?.chat ? history.back() : closeChat());
 export const forgetPlace = () => { going = null; };

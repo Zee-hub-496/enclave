@@ -2,30 +2,31 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { native, session } from '../lib/local';
-import { toast } from '../lib/motion';
+import { calm, toast } from '../lib/motion';
 import { api, failure } from '../lib/net';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
-import { Button, Icon, Logo, Wordmark } from '../ui/basics';
+import { Button, Icon, Wordmark } from '../ui/basics';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
 
+/** Raat ki imarat: kabhi kisi khirki ki batti jalti hai, kabhi bujhti hai. */
+const WINDOWS = 160;
 function Hero() {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [lit, setLit] = useState<ReadonlySet<number>>(() => new Set(Array.from({ length: WINDOWS }, (_, i) => i).filter((i) => (i * 7 + (i >> 2)) % 9 === 0)));
   useEffect(() => {
-    let stop: (() => void) | null = null;
-    let gone = false;
-    import('../lib/hero').then((m) => { if (!gone && canvas.current) stop = m.startHero(canvas.current); }, () => {});
-    return () => { gone = true; stop?.(); };
+    const t = setInterval(() => {
+      if (calm()) return;
+      setLit((was) => {
+        const now = new Set(was);
+        for (let i = 0; i < 3; i++) { const n = Math.floor(Math.random() * WINDOWS); if (!now.delete(n) && now.size < WINDOWS / 5) now.add(n); }
+        return now;
+      });
+    }, 900);
+    return () => clearInterval(t);
   }, []);
-  return (
-    <div className="hero">
-      <canvas id="hero" ref={canvas} aria-hidden="true" />
-      <h1 className="hero-name"><Logo /><Wordmark /></h1>
-      <p className="hero-text">Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.</p>
-    </div>
-  );
+  return <div id="hero" className="hero" aria-hidden="true">{Array.from({ length: WINDOWS }, (_, i) => <i key={i} className={lit.has(i) ? 'lit' : ''} />)}</div>;
 }
 
 function Password({ current }: { current: boolean }) {
@@ -109,7 +110,8 @@ export function Auth() {
   return (
     <main id="auth" className="auth">
       <Hero />
-      <div className="auth-side"><div className="auth-card">
+      <div id="door" className="door"><div className="auth-card">
+        <h1 className="brand"><Wordmark /></h1>
         {auth === 'wait' && <p id="wait" className="hint" role="status">{waiting}</p>}
         <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" other="New here? Create an account" action={login}>
           <Username />
@@ -126,6 +128,7 @@ export function Auth() {
         </AuthForm>
         <AndroidApp />
         <Install className="apk" />
+        <p className="hint promise">Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.</p>
       </div></div>
     </main>
   );

@@ -6,7 +6,7 @@ import type { Chat } from '../types';
 import { sendTyping, stoppedTyping } from '../state/actions';
 import { offerFiles, sendText } from '../state/outbox';
 import { finishRecording, record, useMeter } from '../state/recorder';
-import { personName } from '../state/select';
+import { personName, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 
@@ -22,6 +22,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
   const about = useApp((s) => (reply ? personName(s, reply.from) : ''));
   const recording = useApp((s) => !!s.recording);
+  const title = useApp((s) => titleOf(s, chat));
   const emoji = useApp((s) => s.emoji);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -30,7 +31,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     const t = box.current!;
     if (t.value !== text) t.value = text;
     t.style.height = 'auto';
-    t.style.height = `${Math.min(t.scrollHeight + 2, 140)}px`;
+    t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
   }, [text, recording]);
   useLayoutEffect(() => { if (hasMouse()) box.current!.focus(); }, []);
 
@@ -60,7 +61,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
           <IconButton id="emoji-open" icon="smile" label="Emoji" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
-          <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder="Type a message" aria-label="Message" disabled={blocked}
+          <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
             onInput={(e) => {
               const { value } = e.currentTarget;
               patchDraft(chat.id, { text: value });

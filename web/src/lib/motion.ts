@@ -16,7 +16,13 @@ const settled = (animation: Animation | null) => animation?.finished?.catch(() =
 let turn = 0;
 export type Turn = 'into' | 'back' | 'open' | 'fade';
 export interface Spot { x: number; y: number }
-export function transition(kind: Turn | null, update: () => void, at?: Spot | null): Promise<unknown> {
+/** Mehrab ka khaka, logo wala hi. */
+const arch = (x: number, y: number, w: number, h: number) => {
+  const p = (u: number, v: number) => `${(x + u * w).toFixed(1)} ${(y + v * h).toFixed(1)}`;
+  return `path("M${p(0, 1)}L${p(0, 0.5375)}C${p(0, 0.281)} ${p(0.229, 0.1125)} ${p(0.5, 0)}C${p(0.771, 0.1125)} ${p(1, 0.281)} ${p(1, 0.5375)}L${p(1, 1)}Z")`;
+};
+/** door: jis khirki se andar jana ya bahar aana hai. Bahar aate waqt woh screen badalne ke baad hi milti hai. */
+export function transition(kind: Turn | null, update: () => void, at?: Spot | null, door?: () => Element | null): Promise<unknown> {
   let done = false;
   const run = () => {
     if (done) return;
@@ -31,10 +37,33 @@ export function transition(kind: Turn | null, update: () => void, at?: Spot | nu
     root.style.setProperty('--x', `${at.x}px`);
     root.style.setProperty('--y', `${at.y}px`);
   }
-  const t = document.startViewTransition(run);
+  const from = kind === 'into' ? door?.() : null;
+  let hole = from?.getBoundingClientRect();
+  // Computer par khirkiyan sath hi rehti hain: wahan khirki aur kamra aik hi cheez hain jo jagah badalti hai (style.css mein "room").
+  const beside = !onPhone() && (kind === 'back' || !!from?.matches('.avatar'));
+  const room = (el?: Element | null) => {
+    for (const old of document.querySelectorAll<HTMLElement>('.chat, .avatar')) if (old.style.viewTransitionName) old.style.viewTransitionName = '';
+    if (el) (el as HTMLElement).style.viewTransitionName = 'room';
+  };
+  if (beside) room(kind === 'into' ? from : document.querySelector('.chat'));
+  const t = document.startViewTransition(() => {
+    run();
+    if (beside) room(kind === 'into' ? document.querySelector('.chat') : door?.());
+  });
+  root.toggleAttribute('data-beside', beside);
+  if (!beside && (kind === 'into' || kind === 'back')) void t.ready.then(() => {
+    if (kind === 'back') hole = door?.()?.getBoundingClientRect();
+    const [w, h] = [innerWidth, innerHeight];
+    if (!hole?.width || hole.bottom < 0 || hole.top > h) hole = new DOMRect(w * 0.3, h * 0.35, w * 0.4, h * 0.3);
+    const [small, full] = [arch(hole.x, hole.y, hole.width, hole.height), arch(-w, -2 * h, 3 * w, 4 * h)];
+    root.animate({ clipPath: kind === 'into' ? [small, full] : [full, small] }, {
+      duration: kind === 'into' ? 520 : 420, easing: kind === 'into' ? 'cubic-bezier(.6, 0, .15, 1)' : 'cubic-bezier(.5, 0, .1, 1)', fill: 'both',
+      pseudoElement: `::view-transition-${kind === 'into' ? 'new' : 'old'}(root)`,
+    });
+  }, () => {});
   setTimeout(run, 500); // screen ruki hui ho to bhi app na ruke
   t.ready.catch(() => {});
-  t.finished.catch(() => {}).then(() => { if (turn === mine) delete root.dataset.turn; });
+  t.finished.catch(() => {}).then(() => { if (turn !== mine) return; delete root.dataset.turn; room(); });
   return t.updateCallbackDone.catch(() => {});
 }
 export const centre = (el: Element): Spot => {
@@ -44,9 +73,9 @@ export const centre = (el: Element): Spot => {
 
 export function messageIn(el: HTMLElement, mine: boolean) {
   move(el, [
-    { opacity: 0, transform: mine ? 'translate(10px, 22px) scale(.9)' : 'translate(-8px, 12px) scale(.94)' },
+    { opacity: 0, transform: mine ? 'translateY(56px)' : 'translateX(-28px)' },
     { opacity: 1, transform: 'none' },
-  ], { duration: 300, easing: SPRING });
+  ], { duration: 380 });
 }
 export const messageOut = async (el?: HTMLElement | null) => settled(!el?.isConnected ? null : move(el, [
   { height: `${el.offsetHeight}px`, opacity: 1, transform: 'none' },

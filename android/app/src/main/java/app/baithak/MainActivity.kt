@@ -9,6 +9,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +18,7 @@ import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.webkit.CookieManager
@@ -54,7 +57,6 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
-            setBackgroundColor(getColor(R.color.panel))
             webViewClient = Client(WebAssets(assets, Session.SERVER))
             webChromeClient = Dialogs()
             addJavascriptInterface(Bridge(), "BaithakAndroid")
@@ -62,7 +64,6 @@ class MainActivity : Activity() {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
 
         val root = FrameLayout(this).apply {
-            setBackgroundColor(getColor(R.color.panel))
             addView(web, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         if (Build.VERSION.SDK_INT >= 35) {
@@ -76,6 +77,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(root)
+        paint(session.dark ?: isNight())
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { goBack() }
         }
@@ -98,6 +100,21 @@ class MainActivity : Activity() {
         if (!pageReady || chat == null) return
         pendingChat = null
         web.evaluateJavascript("window.baithak?.open('$chat')", null)
+    }
+
+    private var room: Int? = null
+    private fun isNight() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    /** App ke andar chuna hua light ya dark rang status bar aur kinaron par bhi. */
+    @Suppress("DEPRECATION")
+    private fun paint(dark: Boolean, room: Int? = null) {
+        val colour = room ?: getColor(if (dark) R.color.panel_dark else R.color.panel_light)
+        web.setBackgroundColor(colour)
+        (web.parent as View).setBackgroundColor(colour)
+        window.statusBarColor = colour
+        window.navigationBarColor = colour
+        val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility = if (dark || room != null) 0 else light
     }
 
     override fun onStart() {
@@ -173,7 +190,7 @@ class MainActivity : Activity() {
     private fun launch(intent: Intent, code: Int, onMissing: () -> Unit) = try {
         @Suppress("DEPRECATION") startActivityForResult(intent, code)
     } catch (_: ActivityNotFoundException) {
-        Toast.makeText(this, "Is phone mein is kaam ki app nahi mili.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "No app on this phone can do that.", Toast.LENGTH_LONG).show()
         onMissing()
     }
 
@@ -199,7 +216,7 @@ class MainActivity : Activity() {
                     contentResolver.openOutputStream(target)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
                 }.isSuccess
                 file.delete()
-                if (ok) runOnUiThread { Toast.makeText(this, if (saved) "Save ho gayi" else "Save nahi ho saki", Toast.LENGTH_SHORT).show() }
+                if (ok) runOnUiThread { Toast.makeText(this, if (saved) "Saved" else "Could not save the file", Toast.LENGTH_SHORT).show() }
             }.start()
         }
     }
@@ -209,12 +226,12 @@ class MainActivity : Activity() {
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
         if (!session.firstTime("asked.battery")) return
         AlertDialog.Builder(this)
-            .setTitle("Messages foran chahiye?")
-            .setMessage("Android battery bachane ke liye band app ka connection rok deta hai, aur messages dair se aate hain. Agli screen par Baithak ko ijazat dein.")
-            .setPositiveButton("Aage") { _, _ ->
+            .setTitle("Get messages instantly?")
+            .setMessage("To save battery, Android can pause apps in the background, which delays messages. Allow Enclave on the next screen to avoid this.")
+            .setPositiveButton("Continue") { _, _ ->
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             }
-            .setNegativeButton("Abhi nahi", null)
+            .setNegativeButton("Not now", null)
             .show()
     }
 
@@ -236,11 +253,24 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun theme(dark: Boolean) = runOnUiThread {
+            session.dark = dark
+            paint(dark, room)
+        }
+
+        /** Khuli chat ka rang (#rrggbb), khali matlab chat band. Kamre gehre hain, is liye un par nishan safed. */
+        @JavascriptInterface
+        fun room(colour: String) = runOnUiThread {
+            room = colour.takeIf { Regex("#[0-9a-f]{6}").matches(it) }?.let(Color::parseColor)
+            paint(session.dark ?: isNight(), room)
+        }
+
+        @JavascriptInterface
         fun chats(json: String) { session.chats = json }
 
         @JavascriptInterface
         fun copy(text: String) = runOnUiThread {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Baithak", text))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Enclave", text))
         }
 
         @JavascriptInterface
@@ -310,14 +340,14 @@ class MainActivity : Activity() {
 
         override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
             AlertDialog.Builder(this@MainActivity).setMessage(message)
-                .setPositiveButton("Theek hai", null).setOnDismissListener { result.confirm() }.show()
+                .setPositiveButton("OK", null).setOnDismissListener { result.confirm() }.show()
             return true
         }
 
         override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
             var yes = false
             AlertDialog.Builder(this@MainActivity).setMessage(message)
-                .setPositiveButton("Haan") { _, _ -> yes = true }.setNegativeButton("Nahi", null)
+                .setPositiveButton("Yes") { _, _ -> yes = true }.setNegativeButton("No", null)
                 .setOnDismissListener { if (yes) result.confirm() else result.cancel() }.show()
             return true
         }

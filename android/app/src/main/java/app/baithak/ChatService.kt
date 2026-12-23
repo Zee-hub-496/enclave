@@ -144,7 +144,7 @@ class ChatService : Service() {
     private fun sync() {
         if (syncing) { syncAgain = true; return }
         syncing = true
-        http.newCall(request("/api/me").build()).enqueue(object : Callback {
+        http.newCall(request("/api/me?brief=1").build()).enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) = done(null, 0)
             override fun onResponse(call: Call, response: Response) = response.use {
                 response.headers("Set-Cookie").forEach(Session::saveCookie)

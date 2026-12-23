@@ -1,6 +1,7 @@
 // Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
 import { useEffect, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
+import { hue } from '../lib/format';
 import { fileBlob, photoUrl } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
@@ -50,14 +51,15 @@ function ChatInfo({ id }: { id: string }) {
   const photo = useApp((s) => (chat ? photoOf(s, chat) : null));
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
   const muted = useApp((s) => !!s.muted[id]);
+  const online = !!person?.online;
   if (!chat || (chat.kind === 'direct' && !person)) return null;
   const mute = (
     <Button className="line" role="switch" aria-checked={muted} onClick={() => toggleMute(id)}><Icon name="mute" /><span>Mute notifications</span><i className="switch" /></Button>
   );
   return (
     <Page title={person ? 'Contact info' : 'Group info'}>
-      <div className="info-head">
-        <Avatar name={title} photo={photo} seed={id} className="big" />
+      <div className={`info-head k${hue(id)}`}>
+        <Avatar name={title} photo={photo} seed={id} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>

@@ -127,6 +127,7 @@ export interface Native {
   signedOut(): void;
   chats(json: string): void;
   theme?(dark: boolean): void;
+  room?(colour: string): void; // '' = chat band
   share(text: string): void;
   copy(text: string): void;
   saveStart(name: string, type: string): void;

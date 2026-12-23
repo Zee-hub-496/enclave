@@ -12,6 +12,7 @@ import org.json.JSONObject
 
 data class Unread(
     val chat: String, val title: String, val sender: String?, val count: Int, val lastId: Long, val muted: Boolean = false,
+    val text: String? = null,
 )
 
 /** Notifications mein message ka text nahi hota, sirf naam aur ginti. */
@@ -34,7 +35,7 @@ class Notifier(private val context: Context) {
 
     fun connection(): Notification = Notification.Builder(context, CONNECTION)
         .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle("Naye messages ke liye tayyar")
+        .setContentTitle("Ready for new messages")
         .setContentIntent(openApp(null))
         .setGroup(CONNECTION)
         .setOngoing(true)
@@ -55,9 +56,10 @@ class Notifier(private val context: Context) {
 
     private fun show(c: Unread) {
         val text = when {
-            c.count > 1 -> "${c.count} naye messages"
-            c.sender != null -> "${c.sender}: naya message"
-            else -> "Naya message"
+            c.text != null -> c.text
+            c.count > 1 -> "${c.count} new messages"
+            c.sender != null -> "${c.sender}: new message"
+            else -> "New message"
         }
         fun builder() = Notification.Builder(context, MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
@@ -67,7 +69,7 @@ class Notifier(private val context: Context) {
             // Apna group, warna Android khud group banata hai jo messages parhne ke baad bhi khali reh jata hai.
             .setGroup(c.chat)
             .setAutoCancel(true)
-        val locked = builder().setContentTitle("Baithak").setContentText("Naya message").build()
+        val locked = builder().setContentTitle("Enclave").setContentText(if (c.chat == REQUESTS) "Contact request" else "New message").build()
         manager.notify(
             c.chat, MESSAGE_ID,
             builder().setContentTitle(c.title).setContentText(text).setNumber(c.count)
@@ -79,8 +81,8 @@ class Notifier(private val context: Context) {
         SIGN_IN_ID,
         Notification.Builder(context, MESSAGES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Baithak mein dobara login karein")
-            .setContentText("Login hone tak naye messages ki khabar nahi aayegi.")
+            .setContentTitle("Log in to Enclave again")
+            .setContentText("You will not be notified of new messages until you do.")
             .setContentIntent(openApp(null)).setAutoCancel(true).build(),
     )
 
@@ -101,6 +103,7 @@ class Notifier(private val context: Context) {
         private const val MESSAGE_ID = 1
         private const val SIGN_IN_ID = 2
         const val CONNECTION_ID = 3
+        private const val REQUESTS = "requests"
 
         /** /api/me ke jawab se: kis chat mein kitne messages bina parhe hain. */
         fun parse(json: String, known: String): List<Unread> {
@@ -113,11 +116,16 @@ class Notifier(private val context: Context) {
                 val last = c.optJSONObject("last")
                 val sender = names[last?.optString("from").orEmpty()]
                 Unread(
-                    id, local[id]?.getString("name") ?: (if (group) "Group" else sender) ?: "Baithak",
+                    id, local[id]?.getString("name") ?: (if (group) "Group" else sender) ?: "Enclave",
                     sender.takeIf { group }, c.getInt("unread"), last?.getLong("id") ?: 0, local[id]?.getBoolean("muted") ?: false,
                 )
-            }
+            } + requests(data.optJSONArray("requests")?.objects().orEmpty())
         }
+
+        private fun requests(list: List<JSONObject>) = Unread(
+            REQUESTS, "Enclave", null, list.size, list.maxOfOrNull { it.getLong("ts") } ?: 0,
+            text = list.singleOrNull()?.let { "${it.getString("name")} wants to add you as a contact" } ?: "${list.size} contact requests",
+        )
 
         private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
     }

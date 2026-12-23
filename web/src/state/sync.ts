@@ -2,7 +2,7 @@
 import * as crypt from '../lib/crypto';
 import { groups, muted, native, pins, session } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
-import { centre, messageOut, transition } from '../lib/motion';
+import { messageOut, transition } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
 import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
@@ -186,9 +186,9 @@ export function openFromOutside(id: string) {
 export async function start() {
   await refresh();
   if (!get().me) return;
-  // Login ke baad app mehrab se khulti hai.
-  const hero = document.getElementById('hero');
-  await transition(hero ? 'open' : 'fade', () => set({ phase: 'app' }), hero && centre(hero));
+  // Login ke baad usi darwaze se andar jate hain.
+  const door = document.getElementById('door');
+  await transition(door ? 'into' : 'fade', () => set({ phase: 'app' }), null, () => door);
   openWanted();
   connect();
   void keepPush();

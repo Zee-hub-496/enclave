@@ -1,12 +1,13 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { dayName, midnight } from '../lib/format';
+import { dayName, hue, midnight } from '../lib/format';
 import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
+import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
 import { acceptKey } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles } from '../state/outbox';
-import { blockedBy, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, peer, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
@@ -18,8 +19,11 @@ import { Seek } from './Seek';
 export function ChatView({ chat }: { chat: Chat }) {
   const [seeking, setSeeking] = useState(false);
   const changed = useApp((s) => blockedBy(s, chat));
+  const room = useRef<HTMLDivElement>(null);
+  const theme = useApp((s) => s.theme);
+  useLayoutEffect(() => paintRoom(room.current!), [theme]);
   return (
-    <div id="open" className={`open${seeking ? ' seeking' : ''}`}>
+    <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}`}>
       <Head chat={chat} onSeek={() => setSeeking(true)} />
       {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
       {changed && (
@@ -39,11 +43,12 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const photo = useApp((s) => photoOf(s, chat));
   const typing = useApp((s) => typingText(s, chat));
   const state = useApp((s) => stateText(s, chat));
+  const online = useApp((s) => !!peer(s, chat)?.online);
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set({ info: { view: 'chat', chat: chat.id } })}>
-        <Avatar name={title} photo={photo} seed={chat.id} className="small" />
+        <Avatar name={title} photo={photo} seed={chat.id} className={`small${online ? ' online' : ''}`} />
         <span className="row-main"><strong className="cut">{title}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
@@ -51,7 +56,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   );
 }
 
-type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; first: boolean; status: Status | null };
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; first: boolean; last: boolean; now: boolean; status: Status | null };
 
 function layOut(chat: Chat, me: string): Row[] {
   const list: Row[] = [];
@@ -62,8 +67,16 @@ function layOut(chat: Chat, me: string): Row[] {
     if (d !== day) { list.push({ key: `day ${d}`, day: dayName(item.ts) }); previous = ''; }
     day = d;
     if (chat.firstUnread && item.id === chat.firstUnread) { list.push({ key: 'unread', unread: true }); previous = ''; }
-    list.push({ key: item.cid, item, first: previous !== item.from, status: item.from === me ? statusOf(me, chat, item) : null });
+    list.push({ key: item.cid, item, first: previous !== item.from, last: false, now: false, status: item.from === me ? statusOf(me, chat, item) : null });
     previous = item.from;
+  }
+  // Waqt sirf silsile ke aakhri message ke sath; aur abhi jo kaha gaya woh sab se bara dikhta hai.
+  list.forEach((r, i) => { const next = list[i + 1]; if ('item' in r) r.last = !next || !('item' in next) || next.first; });
+  for (let i = list.length - 1, n = 0; i >= 0 && n < 3; i--, n++) {
+    const r = list[i]!;
+    if (!('item' in r)) break;
+    r.now = true;
+    if (r.first) break;
   }
   return list;
 }
@@ -86,7 +99,7 @@ function Messages({ chat }: { chat: Chat }) {
       <ol id="messages" ref={ol} className="messages">
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
-            : <MessageRow key={r.key} item={r.item} first={r.first} status={r.status} group={chat.kind === 'group'} />))}
+            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && <li className="day">Only the people in this chat can read its messages.</li>}
         {typing && chat.loaded && <li className="dots" aria-hidden="true"><i /><i /><i /></li>}
       </ol>
