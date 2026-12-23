@@ -66,7 +66,7 @@ function ChatInfo({ id }: { id: string }) {
   return (
     <Page title={person ? 'Contact info' : 'Group info'}>
       <div className={`info-head k${hue(id)}`}>
-        <Avatar name={title} photo={photo} seed={id} className={`big${online ? ' online' : ''}`} />
+        <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
@@ -116,7 +116,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
           const who = people.get(u);
           return (
             <Button key={u} className="person" disabled={!who} onClick={() => who && open(who)}>
-              <Face username={u} name={who?.name ?? me.name} />
+              <Face username={u} />
               <span className="grow cut">{personName({ me, people }, u)}</span>{chat.owner === u && <small>Owner</small>}
             </Button>
           );
@@ -228,7 +228,7 @@ function Forward({ item }: { item: Item }) {
       <div className="people">
         {list.map((c) => (
           <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id); void openChat(c.id); }}>
-            <Avatar name={c.title} photo={c.photo} seed={c.id} className="small" />{c.title}
+            <Avatar photo={c.photo} seed={c.id} className="small" />{c.title}
           </Button>
         ))}
       </div>

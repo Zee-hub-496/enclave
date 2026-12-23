@@ -18,7 +18,7 @@ const settled = (animation: Animation | null) => animation?.finished?.catch(() =
 // banne ya messages khulne mein waqt lage to bhi harkat nahi atakti.
 export type Way = 'into' | 'back' | 'swap';
 const SVG = 'http://www.w3.org/2000/svg';
-const PENTAGON = 'M.5 0L1 .382L.809 1H.191L0 .382z';
+const PENTAGON = 'M0.3428 0.0585Q0.5 -0.0585 0.6572 0.0585L0.8864 0.2289Q1.0436 0.3458 0.9835 0.535L0.896 0.8108Q0.8359 1 0.6416 1L0.3584 1Q0.1641 1 0.104 0.8108L0.0165 0.535Q-0.0436 0.3458 0.1136 0.2289z';
 const FLAT = 0.951; // paanch-kone ki oonchai, chaurai ke hisab se
 let settle: (() => void) | null = null;
 /** Khirki ki asal jagah. Khirkiyan khud bhi khisak rahi hoti hain, is liye getBoundingClientRect raaste ki jagah batata. */

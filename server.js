@@ -683,7 +683,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // file badle to pata bhi badal jata hai.
   const known = (url) => `${url}?v=${files.get(url).v}`;
   const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
-  const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')].map(known);
+  const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png').filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
   const last = ['.css', '.html'];
   const names = readdirSync(join(ROOT, 'public')).filter((f) => MIME[extname(f)] && f !== 'sw.js').sort((a, b) => last.indexOf(extname(a)) - last.indexOf(extname(b)));

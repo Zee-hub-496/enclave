@@ -95,14 +95,14 @@ function Edit({ chat }: { chat: Chat | null }) {
     <form id="group-form" noValidate onSubmit={onSubmit}>
       <h2 id="group-title">{chat ? 'Edit group' : 'New group'}</h2>
       <div className="photo-row">
-        <Button id="group-photo" className="photo-pick" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar name={name || '+'} photo={photo} seed={chat?.id ?? 'group'} /></Button>
+        <Button id="group-photo" className="photo-pick" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar photo={photo} seed={chat?.id ?? 'group'} group /></Button>
         <label>Group name <input name="name" maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></label>
       </div>
       <fieldset><legend>{members.size ? `Members, ${members.size} chosen` : 'Choose members'}</legend>
         <div id="group-people" className="people picks">
           {choices.map((p) => (
             <label key={p.username} className="pick">
-              <Avatar name={p.name} photo={p.photo} seed={directId(me.username, p.username)} className={members.has(p.username) ? 'online' : ''} /><span className="cut">{p.name}</span>
+              <Avatar photo={p.photo} seed={directId(me.username, p.username)} face={p.username} asleep={!members.has(p.username)} className={members.has(p.username) ? 'online' : ''} /><span className="cut">{p.name}</span>
               <input type="checkbox" name="member" value={p.username} checked={members.has(p.username)} onChange={() => toggle(p.username)} />
             </label>
           ))}

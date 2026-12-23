@@ -64,7 +64,7 @@ function Finder() {
               const s = { me, people };
               return (
                 <Button key={c.id} id={`go-${i}`} role="option" tabIndex={-1} aria-selected={i === at} onPointerMove={() => setAt(i)} onClick={() => pick(i)}>
-                  <Avatar name={titleOf(s, c)} photo={photoOf(s, c)} seed={c.id} className={peer(s, c)?.online ? 'online' : ''} />
+                  <Avatar photo={photoOf(s, c)} seed={c.id} face={peer(s, c)?.username} group={c.kind === 'group'} asleep={c.kind === 'direct' && !peer(s, c)?.online} className={peer(s, c)?.online ? 'online' : ''} />
                   <span className="cut">{titleOf(s, c)}</span>
                 </Button>
               );

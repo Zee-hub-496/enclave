@@ -44,7 +44,7 @@ function Profile() {
   return (
     <form id="profile-form" className={`profile${changed ? ' changed' : ''}`} noValidate onSubmit={onSubmit} onInput={() => setChanged(true)}>
       <Button id="my-photo" className="photo-pick" aria-label="Change your photo" onClick={() => choosePhoto((p) => { setPhoto(p); setChanged(true); })}>
-        <Avatar name={me.name} photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
+        <Avatar photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
       <p id="my-username" className="hint">@{me.username}</p>
       <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
       <label>Status <input name="about" maxLength={120} dir="auto" placeholder="For example: At work" autoComplete="off" defaultValue={me.about} /></label>

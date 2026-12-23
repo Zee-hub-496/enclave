@@ -56,12 +56,13 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const photo = useApp((s) => photoOf(s, chat));
   const typing = useApp((s) => typingText(s, chat));
   const state = useApp((s) => stateText(s, chat));
+  const face = useApp((s) => peer(s, chat)?.username);
   const online = useApp((s) => !!peer(s, chat)?.online);
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
-        <Avatar name={title} photo={photo} seed={chat.id} className={`small${online ? ' online' : ''}`} />
+        <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}`} />
         <span className="row-main"><strong className="cut">{title}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
@@ -100,6 +101,8 @@ function Messages({ chat }: { chat: Chat }) {
   const toEnd = useApp((s) => s.toEnd);
   const typing = useApp((s) => !!typingText(s, chat));
   const blocked = useApp((s) => !!blockedBy(s, chat));
+  const photo = useApp((s) => photoOf(s, chat));
+  const face = useApp((s) => peer(s, chat)?.username);
   const shown = useApp((s) => s.current === chat.id);
   const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
@@ -116,7 +119,7 @@ function Messages({ chat }: { chat: Chat }) {
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && (
-          <li className="day hello"><p>Only the people in this chat can read its messages.</p>
+          <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
         )}
         {typing && chat.loaded && <li className="dots" aria-hidden="true"><i /><i /><i /></li>}

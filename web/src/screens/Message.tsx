@@ -71,7 +71,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
 
   return (
     <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}`}>
-      {named && <Avatar name={sender} photo={photo} seed={directId(me.username, item.from)} className="face" />}
+      {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}

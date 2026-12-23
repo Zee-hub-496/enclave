@@ -7,26 +7,31 @@ import { api, failure } from '../lib/net';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
-import { Button, Icon, Wordmark } from '../ui/basics';
+import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
 
-/** Raat ki imarat: kabhi kisi khirki ki batti jalti hai, kabhi bujhti hai. */
-const WINDOWS = 160;
+/** Darwaze ke gird rehne wale: kabhi koi jaagta hai, kabhi so jata hai. Password likhte waqt sab aankhein band kar lete hain. */
+const CROWD = 72;
 function Hero() {
-  const [lit, setLit] = useState<ReadonlySet<number>>(() => new Set(Array.from({ length: WINDOWS }, (_, i) => i).filter((i) => (i * 7 + (i >> 2)) % 9 === 0)));
+  const [shy, setShy] = useState(false);
+  const [asleep, setAsleep] = useState<ReadonlySet<number>>(() => new Set(Array.from({ length: CROWD }, (_, i) => i).filter((i) => (i * 7 + (i >> 2)) % 6 === 0)));
   useEffect(() => {
     const t = setInterval(() => {
       if (calm()) return;
-      setLit((was) => {
+      setAsleep((was) => {
         const now = new Set(was);
-        for (let i = 0; i < 3; i++) { const n = Math.floor(Math.random() * WINDOWS); if (!now.delete(n) && now.size < WINDOWS / 5) now.add(n); }
+        const n = Math.floor(Math.random() * CROWD);
+        if (!now.delete(n) && now.size < CROWD / 4) now.add(n);
         return now;
       });
-    }, 900);
-    return () => clearInterval(t);
+    }, 1600);
+    const watch = () => setShy((document.activeElement as HTMLInputElement | null)?.name === 'password');
+    document.addEventListener('focusin', watch);
+    document.addEventListener('focusout', watch);
+    return () => { clearInterval(t); document.removeEventListener('focusin', watch); document.removeEventListener('focusout', watch); };
   }, []);
-  return <div id="hero" className="hero" aria-hidden="true">{Array.from({ length: WINDOWS }, (_, i) => <i key={i} className={lit.has(i) ? 'lit' : ''} />)}</div>;
+  return <div id="hero" className={`hero${shy ? ' shy' : ''}`} aria-hidden="true">{Array.from({ length: CROWD }, (_, i) => <Avatar key={i} seed={`saathi ${i * 5}`} asleep={asleep.has(i)} />)}</div>;
 }
 
 function Password({ current }: { current: boolean }) {

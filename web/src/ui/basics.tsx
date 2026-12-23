@@ -1,8 +1,9 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { hue, initials } from '../lib/format';
+import { hue } from '../lib/format';
 import { photoUrl } from '../lib/media';
 import { directId, type Status } from '../state/select';
 import { useApp, useMe } from '../state/store';
+import { Character } from './Character';
 
 export type IconName = 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
@@ -14,8 +15,10 @@ export const Icon = ({ name, className }: { name: IconName; className?: string }
 export const Wordmark = () => <span className="wordmark">Enclave</span>;
 export const Logo = ({ className = '' }: { className?: string }) => (
   <svg className={`logo ${className}`} viewBox="0 0 512 512" aria-hidden="true">
-    <path className="wall" pathLength="1" d="M256 68L451.9 210.3L377.1 440.7L134.9 440.7L60.1 210.3zM118.9 229.4L171.2 390.7L340.8 390.7L393.1 229.4L256 129.8z" />
-    <path className="word" d="M256 166.9L357.9 240.9L319 360.7L193 360.7L154.1 240.9z" />
+    <path className="wall" pathLength="1" d="M203.6 98.1Q256 60 308.4 98.1L409 171.2Q461.4 209.3 441.4 270.9L403 389.1Q383 450.7 318.2 450.7L193.8 450.7Q129 450.7 109 389.1L70.6 270.9Q50.6 209.3 103 171.2z" />
+    <path className="word" d="M221.1 154.5Q256 129.1 290.9 154.5L360.7 205.2Q395.7 230.6 382.3 271.7L355.7 353.7Q342.3 394.8 299.1 394.8L212.9 394.8Q169.7 394.8 156.3 353.7L129.7 271.7Q116.3 230.6 151.3 205.2z" />
+    <g className="wink"><circle cx="210.6" cy="267.4" r="15.1" /><circle cx="301.4" cy="267.4" r="15.1" /></g>
+    <path className="grin" strokeWidth="14" d="M223.6 310.6Q256 349.4 288.4 310.6" />
   </svg>
 );
 
@@ -47,21 +50,21 @@ export const Ring = ({ part = 0, children }: { part?: number; children: ReactNod
   </span>
 );
 
-/** Har shakhs aur group imarat ka aik paanch-kona hissa hai. online = batti jali hui. */
-export function Avatar({ name, photo, seed, className = '' }: { name: string; photo?: string | null; seed: string; className?: string }) {
+/** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka: sab ko aik jaisa dikhta hai. */
+export function Avatar({ photo, seed, face = seed, group, asleep, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; className?: string }) {
   const url = photo ? photoUrl(photo) : undefined;
-  return <span className={`avatar k${hue(seed)} ${className}`} aria-hidden="true">{url ? <img src={url} alt="" /> : initials(name)}</span>;
+  return <span className={`avatar k${hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} />}</span>;
 }
 
 /** Contact ya ajnabi ki tasveer; rang woh hi jo us ki chat ka hai. */
-export function Face({ username, name, className = 'small' }: { username: string; name: string; className?: string }) {
+export function Face({ username, className = 'small' }: { username: string; className?: string }) {
   const me = useMe();
   const photo = useApp((s) => (username === me.username ? me.photo : s.people.get(username)?.photo));
-  return <Avatar name={name} photo={photo} seed={username === me.username ? username : directId(me.username, username)} className={className} />;
+  return <Avatar photo={photo} seed={username === me.username ? username : directId(me.username, username)} face={username} className={className} />;
 }
 export const PersonLine = ({ person }: { person: { username: string; name: string } }) => (
   <div className="person">
-    <Face username={person.username} name={person.name} />
+    <Face username={person.username} />
     <span className="row-main"><strong className="cut" dir="auto">{person.name}</strong><small>@{person.username}</small></span>
   </div>
 );

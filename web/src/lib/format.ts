@@ -22,12 +22,6 @@ export function lastSeen(ts: number, now = Date.now()) {
 }
 
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-export function initials(name: string) {
-  const words = name.trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}+]/u.test(w));
-  const picked = words.length > 1 ? [words[0]!, words.at(-1)!] : words;
-  return (picked.map((w) => [...w][0]).join('') || '?').toUpperCase();
-}
-
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`';

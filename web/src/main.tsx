@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as crypt from './lib/crypto';
+import { comeAlive } from './lib/life';
 import { session } from './lib/local';
 import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
@@ -37,6 +38,7 @@ window.baithak = {
 
 watchTheme();
 watchInstall();
+comeAlive();
 watchChats();
 watchConnection();
 watchWorker();

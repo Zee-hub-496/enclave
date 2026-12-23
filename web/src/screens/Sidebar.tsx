@@ -76,7 +76,7 @@ function Ground({ children }: { children: ReactNode }) {
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
       <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
-        <Avatar name={me.name} photo={me.photo} seed={me.username} className="tiny" /></Button>
+        <Avatar photo={me.photo} seed={me.username} className="tiny" /></Button>
     </div>
   );
 }
@@ -117,7 +117,7 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
 }
 const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text}</p> : (
   <Button className="row-chat new k4 opening" onClick={() => set({ add: true })}>
-    <span className="avatar online k4" aria-hidden="true"><Icon name="add" /></span>
+    <span className="avatar blank k4" aria-hidden="true"><Icon name="add" /></span>
     <span className="row-main"><strong className="row-name">Add your first contact</strong><span className="row-last">By username or invite link</span></span>
   </Button>
 ));
@@ -176,6 +176,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   useApp((s) => s.today); // aadhi raat ko waqt "Yesterday" ban jaye
   const title = useApp((s) => titleOf(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
+  const face = useApp((s) => peer(s, chat)?.username);
   const online = useApp((s) => !!peer(s, chat)?.online);
   const typing = useApp((s) => typingText(s, chat));
   const muted = useApp((s) => !!s.muted[chat.id]);
@@ -189,7 +190,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   return (
     <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
-      <Avatar name={title} photo={photo} seed={chat.id} className={online ? 'online' : ''} />
+      <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">
         <span className="row-line"><span className="row-name cut">{title}</span>{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         <span className="row-line">

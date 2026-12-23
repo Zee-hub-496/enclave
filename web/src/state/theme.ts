@@ -4,7 +4,7 @@ import { set } from './store';
 
 // theme.js (head mein) yehi kaam style se pehle karta hai, taake dark walon ko safed jhalak na mile.
 const KEY = 'baithak.theme';
-const WALL = { light: '#e8ebf1', dark: '#0c0f16' };
+const WALL = { light: '#eef3fa', dark: '#131a33' };
 const system = matchMedia('(prefers-color-scheme: dark)');
 function paint() {
   const saved = localStorage.getItem(KEY);
@@ -25,9 +25,11 @@ const bars = (colour: string) => { for (const m of document.querySelectorAll<HTM
 
 /** Chat khuli ho to phone ke upar neeche ke kinare bhi usi kamre ke rang ke. */
 export function paintRoom(room: Element) {
-  const [r = 0, g = 0, b = 0] = (getComputedStyle(room).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
-  const srgb = getComputedStyle(room).backgroundColor.startsWith('color('); // color-mix ka jawab 0-1 mein aata hai
-  const colour = `#${[r, g, b].map((n) => Math.round(srgb ? n * 255 : n).toString(16).padStart(2, '0')).join('')}`;
+  // rang oklch mein hai; phone ko #rrggbb chahiye, is liye aik nuqta rang kar parh lo
+  const dot = document.createElement('canvas').getContext('2d')!;
+  dot.fillStyle = getComputedStyle(room).backgroundColor;
+  dot.fillRect(0, 0, 1, 1);
+  const colour = `#${[...dot.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
   bars(colour);
   native?.room?.(colour);
   return () => {
