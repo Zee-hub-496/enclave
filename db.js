@@ -66,13 +66,22 @@ const V3 = `
   INSERT INTO links SELECT x.username, y.username, 'friends', x.username, 0 FROM users x JOIN users y ON x.username < y.username;
 `;
 
+// pins: chat mein upar tika hua message. Message mitne par pin bhi khud mit jata hai.
+const V4 = `
+  CREATE TABLE pins (
+    message INTEGER PRIMARY KEY REFERENCES msgs ON DELETE CASCADE,
+    chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+    by TEXT NOT NULL, ts INTEGER NOT NULL);
+  CREATE INDEX pins_chat ON pins (chat, ts);
+`;
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 3) return db;
+  if (version >= 4) return db;
 
   db.exec('BEGIN');
   try {
@@ -80,8 +89,9 @@ export function openDb(path) {
       db.exec(BASE + V2);
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
     }
-    db.exec(V3);
-    db.exec('PRAGMA user_version = 3; COMMIT');
+    if (version < 3) db.exec(V3);
+    db.exec(V4);
+    db.exec('PRAGMA user_version = 4; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

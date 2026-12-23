@@ -235,6 +235,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
   });
   const messageById = (id) => (Number.isSafeInteger(id) && q('SELECT * FROM msgs WHERE id = ?').get(id)) || fail(404, 'no_message');
+  // Chat mein tike hue messages, naya pehle. Jo member ke judne se pehle ke hain woh use nahi dikhte.
+  const MAX_PINS = 3;
+  const pinsOf = (username, chat, since) => q(`SELECT m.* FROM pins p JOIN msgs m ON m.id = p.message
+                                               WHERE p.chat = ? AND m.id > ? ORDER BY p.ts DESC, p.message DESC`)
+    .all(chat, since).map((m) => messageFor(username, m));
   const pushMessage = (type, m) => {
     for (const u of usersIn(m.chat)) push(u, { type, message: messageFor(u, m) });
   };
@@ -341,6 +346,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id),
           unread: q('SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ?')
             .get(c.id, me.username, c.read_id, c.since).n,
+          pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
           last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
         };
       });
@@ -423,6 +429,25 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         q('INSERT INTO reactions VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, cid, box, keys);
       }
       pushMessage('update', m);
+      return { ok: true };
+    },
+
+    'POST /api/pin'({ me, body }) {
+      limit(`pin|${me.username}`, 60, 60_000);
+      const m = messageById(body.id);
+      const chat = requireChat(me, m.chat);
+      if (chat.since >= m.id) fail(404, 'no_message');
+      if (typeof body.pinned !== 'boolean') fail(400, 'bad_request');
+      if (!body.pinned) {
+        q('DELETE FROM pins WHERE message = ?').run(m.id);
+      } else if (!q('SELECT 1 FROM pins WHERE message = ?').get(m.id)) {
+        if (q('SELECT COUNT(*) n FROM pins WHERE chat = ?').get(chat.id).n >= MAX_PINS) fail(400, 'too_many_pins');
+        q('INSERT INTO pins (message, chat, by, ts) VALUES (?, ?, ?, ?)').run(m.id, chat.id, me.username, Date.now());
+      }
+      for (const u of usersIn(chat.id)) {
+        const since = q('SELECT since FROM chat_members WHERE chat = ? AND username = ?').get(chat.id, u).since;
+        push(u, { type: 'pins', chat: chat.id, pinned: pinsOf(u, chat.id, since) });
+      }
       return { ok: true };
     },
 

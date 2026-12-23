@@ -49,6 +49,7 @@ export interface Chat {
   loaded: boolean;
   typing: ReadonlyMap<string, Typing>;
   firstUnread?: number | null;
+  pinned: readonly Item[]; // upar tike hue messages, naya pehle
   called: readonly string[]; // jin messages mein mujhe bulaya gaya aur abhi dekhe nahi (khuli chat)
   // sirf group
   owner?: string;
@@ -92,6 +93,7 @@ export interface RawMessage {
 export interface RawChat {
   id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;
   owner?: string; info?: (Sealed & { from: string }) | null;
+  pinned?: RawMessage[]; // purane server ya purani saved list mein nahi hota
 }
 export interface Settings {
   ttlDays: number;
@@ -117,6 +119,7 @@ export type ServerEvent =
   | { type: 'receipt'; chat: string; username: string; read?: number; delivered?: number }
   | { type: 'read'; chat: string; id: number }
   | { type: 'typing'; chat: string; username: string; kind: 'text' | 'voice' }
+  | { type: 'pins'; chat: string; pinned: RawMessage[] }
   | { type: 'deleted'; chat: string; id: number };
 
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
