@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, session } from '../lib/local';
+import { front, groups, muted, native, pins, saved as kept, session } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
@@ -78,7 +78,7 @@ async function refresh() {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });

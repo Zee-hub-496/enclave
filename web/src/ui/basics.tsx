@@ -29,14 +29,25 @@ export const Line = ({ icon, children, note, danger, ...rest }: ButtonProps & { 
   <Button className={`line${danger ? ' danger' : ''}`} {...rest}><Icon name={icon} /><span>{children}</span>{note ? <small>{note}</small> : null}</Button>
 );
 
-const STATUS: Record<Status, string> = { clock: 'Sending', one: 'Sent', two: 'Delivered', read: 'Seen' };
+export const STATUS: Record<Status, string> = { clock: 'Sending', one: 'Sent', two: 'Delivered', read: 'Seen' };
 export const Tick = ({ status, fresh }: { status: Status; fresh?: boolean }) => (
   <svg className={`${status === 'read' ? 'read' : ''}${fresh ? ' fresh' : ''}`} role="img" aria-label={STATUS[status]}>
     <use href={`#i-${status === 'read' ? 'two' : status}`} />
   </svg>
 );
 
-/** Har shakhs aur group aik mehrabi khirki hai. online = batti jali hui. */
+/** Kaam kitna hua: paanch-kone ki deewar batti ki tarah bharti jati hai. part na ho to deewar khaali. */
+export const Ring = ({ part = 0, children }: { part?: number; children: ReactNode }) => (
+  <span className="ring">
+    <svg viewBox="0 0 100 95.100" aria-hidden="true">
+      <path d="M50 4.500L95.700 37.700L78.300 91.500H21.700L4.300 37.700z" />
+      <path className="done" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - part} d="M50 4.500L95.700 37.700L78.300 91.500H21.700L4.300 37.700z" />
+    </svg>
+    <span>{children}</span>
+  </span>
+);
+
+/** Har shakhs aur group imarat ka aik paanch-kona hissa hai. online = batti jali hui. */
 export function Avatar({ name, photo, seed, className = '' }: { name: string; photo?: string | null; seed: string; className?: string }) {
   const url = photo ? photoUrl(photo) : undefined;
   return <span className={`avatar k${hue(seed)} ${className}`} aria-hidden="true">{url ? <img src={url} alt="" /> : initials(name)}</span>;

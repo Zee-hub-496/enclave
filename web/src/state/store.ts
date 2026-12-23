@@ -40,6 +40,7 @@ export interface State extends Ui {
   next: string | null; // khirki phailte waqt yeh chat parde ke peeche tayar hoti hai
   drafts: ReadonlyMap<string, Draft>;
   muted: Readonly<Record<string, boolean>>;
+  saved: Readonly<Record<string, number>>;
   front: Readonly<Record<string, number>>;
   offline: boolean;
   recording: string | null; // jis chat ke liye awaz record ho rahi hai
@@ -53,7 +54,7 @@ const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),

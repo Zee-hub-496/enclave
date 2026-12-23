@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
-import { codeFrom, dayName, initials, isBigEmoji, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, codeFrom, dayName, initials, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, readGroup, readMessage, recipients, type Eyes } from '../src/state/read';
 import { chatList, statusOf } from '../src/state/select';
@@ -94,6 +94,12 @@ describe('groups', () => {
 });
 
 describe('dikhana', () => {
+  it('file ki progress aik hi paimane mein likhi jati hai', () => {
+    expect(amountText(3_250_000, 8_800_000)).toBe('3.1 of 8.4 MB');
+    expect(amountText(0, 300)).toBe('0 of 1 KB');
+    expect([0.2, 34.1, 61, 4000].map(leftText)).toEqual(['1 s left', '35 s left', '2 min left', '2 h left']);
+  });
+
   it('din, naam, links, emoji', () => {
     const now = new Date(2026, 11, 22, 1, 0).getTime();
     expect(dayName(now - 30 * 60_000, now)).toBe('Today');

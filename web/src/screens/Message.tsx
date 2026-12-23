@@ -1,15 +1,16 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clock, dayName, isBigEmoji, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, dayName, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
-import { errorText } from '../lib/net';
+import { codeOf, errorText } from '../lib/net';
+import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openViewer, replyTo, saveFile } from '../state/actions';
-import { react, resend, useUploads } from '../state/outbox';
+import { cancelSend, react, resend } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
-import { Avatar, Button, Icon, Tick } from '../ui/basics';
+import { Avatar, Button, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
   const ref = useRef<T>(undefined);
@@ -75,7 +76,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
-        {c?.file && <Attachment item={item} file={c.file} />}
+        {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} /></span> : null}
         <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited'}{clock(item.ts)}
@@ -120,7 +121,7 @@ function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
 }
 
 // ---------- photo, video, awaz, file ----------
-interface FileProps { item: Item; file: FileInfo }
+interface FileProps { item: Item; file: FileInfo; status: Status | null }
 function Attachment(p: FileProps) {
   switch (p.item.content!.kind) {
     case 'image': return <Picture {...p} />;
@@ -130,14 +131,35 @@ function Attachment(p: FileProps) {
   }
 }
 const isSending = (item: Item) => !!item.blob && !item.id;
-function Percent({ item }: { item: Item }) {
-  const part = useUploads((s) => s[item.cid] ?? 0);
-  return <span className="round">{Math.round(part * 100)}%</span>;
+/** File is waqt kahan hai: likha hua status, kitna hissa ho chuka, aur kya use roka ja sakta hai. */
+function useProgress({ item, file, status }: FileProps) {
+  const sending = isSending(item);
+  const t = useTransfers((s) => s[sending && !file.id ? item.cid : file.id ?? '']);
+  const kept = useApp((s) => !!file.id && file.id in s.saved);
+  const moving = t?.stage === 'moving' || t?.stage === 'locking';
+  const busy = sending ? !item.failed : moving;
+  const part = t && moving ? (t.stage === 'locking' && !sending ? 1 : Math.min(0.99, t.got / (t.total || 1))) : sending && file.id ? 1 : 0;
+  const size = sizeText(file.size);
+  const text = item.failed ? `${size}, not sent`
+    : t?.stage === 'locking' ? (sending ? 'Encrypting' : 'Decrypting')
+    : t?.stage === 'moving' ? (t.got >= t.total && t.total ? 'Finishing' : `${amountText(t.got, t.total)}${t.left === null ? '' : `, ${leftText(t.left)}`}`)
+    : t?.stage === 'gone' ? 'No longer on the server'
+    : t?.stage === 'failed' ? 'Download stopped. Try again'
+    : sending ? (file.id ? 'Sending' : `${size}, waiting to send`)
+    : null;
+  const stop = !busy ? null : !sending ? () => stopTransfer(file.id!) : file.id ? null : () => cancelSend(item);
+  return { busy, part, percent: `${Math.floor(part * 100)}%`, text, size, kept, stop, bad: t?.stage === 'gone' || t?.stage === 'failed', word: status && STATUS[status] };
 }
+const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
+  <IconButton icon="close" className="halt" label={sending ? 'Cancel sending' : 'Cancel download'} onClick={stop} />
+);
 
-function Picture({ item, file }: FileProps) {
+function Picture(p: FileProps) {
+  const { item, file } = p;
+  const now = useProgress(p);
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
+  const [tries, setTries] = useState(0);
   const { blob } = item;
   useEffect(() => {
     let gone = false;
@@ -146,38 +168,41 @@ function Picture({ item, file }: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
+    setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id]);
+  }, [file.id, tries]);
   const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
   const [w, h] = [limit(file.w), limit(file.h)];
+  const sending = isSending(item);
   return (
-    <Button className="picture" aria-label="Open photo" onClick={(e) => void openViewer(item, e.currentTarget)}
-      style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
-      <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
-      {isSending(item) && !item.failed && <span className="cover"><Percent item={item} /></span>}
-    </Button>
+    <div className="parcel">
+      <Button className="picture" aria-label={now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
+        style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
+        <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
+        {(now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
+      </Button>
+      {sending && now.stop && <Stop stop={now.stop} sending />}
+    </div>
   );
 }
 
-function Video({ item, file }: FileProps) {
+function Video(p: FileProps) {
+  const { item, file } = p;
+  const now = useProgress(p);
   const [url, setUrl] = useState<string>();
   if (url) return <div className="picture" style={{ width: 380, maxWidth: '100%' }}><video src={url} controls autoPlay playsInline /></div>;
-  const sending = isSending(item);
   const play = async () => {
-    if (sending) return;
-    try { setUrl((await fileBlob(file)).url); } catch (e) { toast(errorText(e)); }
+    if (now.busy) return;
+    try { setUrl((await fileBlob(file)).url); } catch (e) { if (!codeOf(e)) toast(errorText(e)); }
   };
-  return (
-    <Button className="file" aria-label={`Play video, ${sizeText(file.size)}`} onClick={() => void play()}>
-      {sending && !item.failed ? <Percent item={item} /> : <span className="round"><Icon name="play" /></span>}
-      <span className="row-main"><span>Video</span><small>{sizeText(file.size)}</small></span>
-    </Button>
-  );
+  return <Parcel {...now} name="Video" icon="play" idle={now.word ?? 'Play'} sending={isSending(item)} onClick={() => void play()} />;
 }
 
 const STILL = { cid: null, playing: false, at: 0, speed: 1 };
-function Voice({ item, file }: FileProps) {
+function Voice(p: FileProps) {
+  const { item, file } = p;
+  const now = useProgress(p);
   const player = usePlayer((p) => (p.cid === item.cid ? p : STILL)); // sirf bajne wala note dobara banta hai
   const active = player.cid === item.cid;
   const seconds = file.seconds || 0;
@@ -185,8 +210,8 @@ function Voice({ item, file }: FileProps) {
   const peaks = file.peaks ?? [];
   return (
     <div className="voice">
-      <Button className="icon" disabled={isSending(item)} aria-label={player.playing ? 'Pause' : 'Play voice note'}
-        onClick={() => { togglePlay(item.cid, file)?.catch((e: unknown) => toast(errorText(e))); }}><Icon name={player.playing ? 'pause' : 'play'} /></Button>
+      <Button className="icon" disabled={isSending(item) || now.busy} aria-label={player.playing ? 'Pause' : 'Play voice note'}
+        onClick={() => { togglePlay(item.cid, file)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
       <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
         {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
       </span>
@@ -196,10 +221,22 @@ function Voice({ item, file }: FileProps) {
   );
 }
 
-const Download = ({ item, file }: FileProps) => (
-  <Button className="file" disabled={isSending(item)} onClick={() => void saveFile(file)}>
-    {isSending(item) && !item.failed ? <Percent item={item} /> : <Icon name="file" />}
-    <span className="row-main"><span className="cut">{file.name}</span><small>{sizeText(file.size)} · Download</small></span>
-  </Button>
-);
+function Download(p: FileProps) {
+  const now = useProgress(p);
+  const { kept, word } = now;
+  return <Parcel {...now} name={p.file.name} icon={kept ? 'one' : word ? 'file' : 'save'} full={kept} idle={kept ? 'Downloaded' : word ?? 'Download'} sending={isSending(p.item)} onClick={() => { if (!now.busy) void saveFile(p.file, true); }} />;
+}
+/** File ya video ki qataar: baayein taraf ghera bharta hai, neeche poora status likha hota hai. */
+function Parcel({ name, icon, idle, full, busy, part, percent, text, size, stop, bad, sending, onClick }: Omit<ReturnType<typeof useProgress>, 'kept' | 'word'>
+  & { name: string; icon: IconName; idle: string; full?: boolean; sending: boolean; onClick: () => void }) {
+  return (
+    <div className={`parcel${stop ? ' moving' : ''}`}>
+      <Button className={`file${full && !busy ? ' full' : ''}`} aria-disabled={busy || undefined} onClick={onClick}>
+        <Ring part={busy ? part : full ? 1 : 0}>{busy ? percent : <Icon name={bad ? 'save' : icon} />}</Ring>
+        <span className="row-main"><span className="cut" dir="auto">{name}</span><small className="cut">{text ?? `${size}, ${idle.toLowerCase()}`}</small></span>
+      </Button>
+      {stop && <Stop stop={stop} sending={sending} />}
+    </div>
+  );
+}
 export const whenText = (ts: number) => `${dayName(ts)} ${clock(ts)}`;

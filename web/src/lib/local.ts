@@ -29,6 +29,7 @@ export const pins = perUser<string>('pins');        // har dost ki pehli dafa de
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');
 export const front = perUser<number>('front');      // list ke shuru mein lagayi hui chats, aur kab lagayin
+export const saved = perUser<number>('saved');      // jo files is device par utaar li hain, aur kab
 
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),

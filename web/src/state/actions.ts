@@ -1,6 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins } from '../lib/local';
+import { front, groups, muted, native, pins, saved } from '../lib/local';
 import { fileBlob, toText } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
@@ -51,15 +51,25 @@ export async function copyText(text: string) {
   if (native) { native.copy(text); return toast('Copied'); }
   try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('This browser did not allow copying.'); }
 }
-export async function saveFile(file: FileInfo) {
+/** Sirf aakhri 300: is se purani files server par waise bhi kam hi bachti hain. */
+function remember(id: string) {
+  const user = myself().username;
+  const all = saved.set(user, id, Date.now());
+  for (const [old] of Object.entries(all).sort((a, b) => b[1] - a[1]).slice(300)) saved.set(user, old, undefined);
+  set({ saved: saved.all(user) });
+}
+/** told: message par khud likha aa jata hai ke kya hua, is liye alag paigham nahi chahiye. */
+export async function saveFile(file: FileInfo, told = false) {
   try {
     const { blob, url } = await fileBlob(file);
+    if (!get().me) return;
+    remember(file.id!);
     if (!native) return Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
     native.saveStart(file.name, file.type || 'application/octet-stream');
     const bytes = new Uint8Array(await blob.arrayBuffer());
     for (let i = 0; i < bytes.length; i += 393_216) native.saveChunk(toText(bytes.subarray(i, i + 393_216)));
     native.saveEnd();
-  } catch (e) { toast(codeOf(e) === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
+  } catch (e) { if (codeOf(e) !== 'stopped' && !(told && codeOf(e))) toast(codeOf(e) === 'no_file' ? 'This file is no longer on the server.' : errorText(e)); }
 }
 export async function openViewer(item: Item, from: Element | null) {
   const file = item.content?.file;
@@ -68,7 +78,7 @@ export async function openViewer(item: Item, from: Element | null) {
     const { url } = await fileBlob(file);
     await Object.assign(new Image(), { src: url }).decode().catch(() => {});
     if (get().me) set({ viewer: { item, url, from } });
-  } catch { toast('This photo is no longer on the server.'); }
+  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
 }
 
 // ---------- contacts ----------

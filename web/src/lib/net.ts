@@ -1,4 +1,6 @@
 // Server se baat cheet.
+import type { Track } from './transfers';
+
 const ERRORS: Record<string, string> = {
   bad_invite: 'This invite is not valid or has expired.',
   bad_username: 'Usernames are 3 to 20 characters: a-z, 0-9 and _',
@@ -45,22 +47,39 @@ export async function api<T = unknown>(path: string, body?: object): Promise<T> 
 }
 
 // fetch upload ki progress nahi batata, is liye XHR.
-export function upload(chat: string, bytes: Uint8Array, onProgress: (part: number) => void): Promise<string> {
+export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/file?chat=${encodeURIComponent(chat)}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.responseType = 'json';
-    xhr.upload.onprogress = (e) => onProgress(e.loaded / e.total);
+    xhr.upload.onprogress = (e) => moved(e.loaded, e.total);
     xhr.onerror = () => reject(failure('offline'));
+    xhr.onabort = () => reject(failure('stopped'));
+    signal.addEventListener('abort', () => xhr.abort());
     xhr.onload = () => (xhr.status === 200 ? resolve(xhr.response.id) : reject(failure(xhr.response?.error ?? 'server')));
     xhr.send(bytes as BufferSource as XMLHttpRequestBodyInit);
   });
 }
 
-export async function download(id: string) {
-  let res: Response;
-  try { res = await fetch(`/api/file?id=${id}`); } catch { throw failure('offline'); }
-  if (!res.ok) throw failure('no_file');
-  return new Uint8Array(await res.arrayBuffer());
+export async function download(id: string, { moved, signal }: Track) {
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  try {
+    const res = await fetch(`/api/file?id=${id}`, { signal });
+    if (!res.ok) throw failure(res.status === 404 ? 'no_file' : 'server');
+    const all = Number(res.headers.get('Content-Length'));
+    const reader = res.body!.getReader();
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      parts.push(next.value);
+      got += next.value.length;
+      if (all) moved(got, all);
+    }
+  } catch (e) {
+    throw e instanceof Failure ? e : failure(signal.aborted ? 'stopped' : 'offline');
+  }
+  const data = new Uint8Array(got);
+  let at = 0;
+  for (const part of parts) { data.set(part, at); at += part.length; }
+  return data;
 }

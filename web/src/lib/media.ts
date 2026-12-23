@@ -2,7 +2,8 @@
 import { create } from 'zustand';
 import type { FileInfo } from '../types';
 import { decryptFile } from './crypto';
-import { download, failure } from './net';
+import { codeOf, download, failure } from './net';
+import { stopTransfers, track } from './transfers';
 
 export interface Opened { url: string; blob: Blob }
 const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
@@ -12,18 +13,31 @@ export function fileBlob(file: FileInfo): Promise<Opened> {
   if (!id || !key) return Promise.reject(failure('no_file'));
   let job = urls.get(id);
   if (!job) {
-    job = download(id).then((data) => {
-      const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
-      return { blob, url: URL.createObjectURL(blob) };
-    });
-    job.catch(() => urls.delete(id));
+    const mine = job = fetchFile(id, key, file);
+    job.catch(() => { if (urls.get(id) === mine) urls.delete(id); });
     urls.set(id, job);
   }
   return job;
 }
+async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opened> {
+  const job = track(id, file.size);
+  try {
+    const data = await download(id, job);
+    await job.locking(data.length);
+    if (job.signal.aborted) throw failure('stopped');
+    const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
+    job.end();
+    return { blob, url: URL.createObjectURL(blob) };
+  } catch (e) {
+    const code = codeOf(e);
+    job.end(code === 'stopped' ? undefined : code === 'no_file' ? 'gone' : 'failed');
+    throw e;
+  }
+}
 export const rememberBlob = (id: string, blob: Blob) => urls.set(id, Promise.resolve({ blob, url: URL.createObjectURL(blob) }));
 
 export function forgetFiles() {
+  stopTransfers();
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
   urls.clear();
 }

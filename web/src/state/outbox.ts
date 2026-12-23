@@ -1,9 +1,9 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
-import { create } from 'zustand';
 import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
+import { stopTransfer, track } from '../lib/transfers';
 import type { Content, Item, Quote, RawMessage } from '../types';
 import { previewOf } from '../lib/format';
 import { recipients } from './read';
@@ -15,7 +15,6 @@ type Lane = 'text' | 'file';
 interface Waiting { chat: string; cid: string }
 const outbox: Record<Lane, Waiting[]> = { text: [], file: [] };
 const flushing: Record<Lane, boolean> = { text: false, file: false };
-export const useUploads = create<Record<string, number>>()(() => ({}));
 
 export const unsent = () => outbox.text.length + outbox.file.length;
 export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; };
@@ -64,8 +63,15 @@ async function deliver(at: Waiting) {
   const { blob } = item;
   const { file } = item.content;
   if (blob && file && !file.id) {
-    const { key, data } = crypt.encryptFile(new Uint8Array(await blob.arrayBuffer()));
-    const id = await upload(at.chat, data, (p) => useUploads.setState({ [at.cid]: p }));
+    const job = track(at.cid, blob.size);
+    let id, key;
+    try {
+      await job.locking(blob.size);
+      const locked = crypt.encryptFile(new Uint8Array(await blob.arrayBuffer()));
+      if (job.signal.aborted) return;
+      key = locked.key;
+      id = await upload(at.chat, locked.data, job);
+    } finally { job.end(); }
     rememberBlob(id, blob);
     item = { ...item, content: { ...item.content, file: { ...file, id, key } } };
     if (!find(at)) return;
@@ -78,6 +84,11 @@ async function deliver(at: Waiting) {
   addMessage(chat.id, message);
 }
 
+/** Jo file abhi poori nahi gayi use wapas le lo: message bhi nahi rehta. */
+export function cancelSend(item: Item) {
+  stopTransfer(item.cid);
+  dropItem(item.chat, item.cid);
+}
 export function resend(item: Item) {
   putItem({ ...item, failed: null });
   lineUp(item);
