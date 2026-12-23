@@ -258,6 +258,38 @@ test('message foran pohanchta hai, retry se double nahi hota, teesra nahi dekh s
   live.ws.close(); other.ws.close();
 });
 
+test('pin: chat ka koi bhi member message tikata hai, teen se zyada nahi, aur ajnabi kuch nahi kar sakta', async () => {
+  const live = await sara.listen();
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message.id);
+  assert.deepEqual((await chatOf(sara, 'ali:sara')).pinned, []);
+
+  assert.equal((await sara.call('pin', { id: ids[0], pinned: true })).status, 200);
+  assert.equal((await sara.call('pin', { id: ids[0], pinned: true })).status, 200); // dobara tikane se double nahi
+  await until(() => live.events.some((e) => e.type === 'pins'));
+  assert.deepEqual(live.events.find((e) => e.type === 'pins').pinned.map((m) => m.id), [ids[0]]);
+  assert.equal((await omar.call('pin', { id: ids[1], pinned: true })).status, 404);
+  assert.equal((await ali.call('pin', { id: ids[1], pinned: 'haan' })).status, 400);
+  assert.equal((await ali.call('pin', { id: 999999, pinned: true })).status, 404);
+
+  await ali.call('pin', { id: ids[1], pinned: true });
+  await ali.call('pin', { id: ids[2], pinned: true });
+  assert.equal((await ali.call('pin', { id: ids[3], pinned: true })).error, 'too_many_pins');
+  assert.deepEqual((await chatOf(ali, 'ali:sara')).pinned.map((m) => m.id), [ids[2], ids[1], ids[0]]); // naya pehle
+  assert.equal((await omar.call('me')).chats.some((c) => c.id === 'ali:sara'), false);
+
+  // Sirf apni chaabi: pin ke sath bhi message doosre ka nahi khulta
+  const seen = (await chatOf(sara, 'ali:sara')).pinned[0];
+  assert.equal(typeof seen.key, 'string');
+  assert.equal((await sara.call('me?brief=1')).chats.find((c) => c.id === 'ali:sara').pinned.length, 0);
+
+  await sara.call('pin', { id: ids[1], pinned: false });
+  assert.deepEqual((await chatOf(ali, 'ali:sara')).pinned.map((m) => m.id), [ids[2], ids[0]]);
+  await ali.call('delete', { id: ids[0] }); // message mitne se pin bhi mit jata hai
+  assert.deepEqual((await chatOf(ali, 'ali:sara')).pinned.map((m) => m.id), [ids[2]]);
+  live.ws.close();
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
@@ -466,7 +498,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 3);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 4);
   await b2.close();
 });
 
