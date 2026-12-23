@@ -29,6 +29,7 @@ function stepBack() {
   const draft = s.current ? s.drafts.get(s.current) ?? emptyDraft : emptyDraft;
   if (s.emoji) set({ emoji: false });
   else if (s.current && (draft.reply || draft.edit)) patchDraft(s.current, { reply: null, edit: null, ...(draft.edit ? { text: '' } : {}) });
+  else if (s.current && s.info) set({ info: null });
   else if (s.current) goBack();
   else return false;
   return true;
@@ -39,7 +40,7 @@ export function watchKeys() {
     const s = get();
     if (!s.me || s.phase !== 'app' || e.isComposing || e.defaultPrevented) return;
     const at = document.activeElement as HTMLElement | null;
-    const busy = document.querySelector('dialog[open]');
+    const busy = document.querySelector('dialog:modal');
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyK') {
       e.preventDefault(); // browser ki apni talash na khule
       if (s.go || !busy) set({ go: !s.go });

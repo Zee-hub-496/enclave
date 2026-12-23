@@ -16,6 +16,7 @@ export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.fri
 export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? peer(s, chat)! : null);
 
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
+export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file?.id);
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);
 
 export type Status = 'clock' | 'one' | 'two' | 'read';

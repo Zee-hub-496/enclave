@@ -26,9 +26,24 @@ export function initials(name: string) {
 }
 
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file'>, string> = { image: 'Photo', video: 'Video' };
+/** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
+export type Style = '*' | '_' | '~' | '`';
+export type Piece = string | { style: Style; inside: Piece[] };
+const STYLED = /(^|[\s([{"'“‘.,!?:;*_~-])([*_~`])(\S|\S[^\n]*?\S)\2(?=$|[\s)\]}"'”’.,!?:;*_~-])/;
+export function styled(text: string): Piece[] {
+  const m = STYLED.exec(text);
+  if (!m) return text ? [text] : [];
+  const [all, lead, sign, inside] = m as unknown as [string, string, Style, string];
+  const before = text.slice(0, m.index) + lead;
+  return [...(before ? [before] : []), { style: sign, inside: sign === '`' ? [inside] : styled(inside) }, ...styled(text.slice(m.index + all.length))];
+}
+export const plain = (text: string): string => {
+  const flat = (p: Piece): string => (typeof p === 'string' ? p : p.inside.map(flat).join(''));
+  return splitLinks(text).map((part, i) => (i % 2 ? part : styled(part).map(flat).join(''))).join('');
+};
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
-  if (c.text || c.kind === 'text') return c.text;
+  if (c.text || c.kind === 'text') return plain(c.text);
   if (c.kind === 'voice') return `Voice note ${minutes(c.file?.seconds ?? 0)}`;
   return c.kind === 'file' ? c.file?.name ?? 'File' : LABEL[c.kind];
 }

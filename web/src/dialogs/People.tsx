@@ -98,11 +98,11 @@ function Edit({ chat }: { chat: Chat | null }) {
         <Button id="group-photo" className="photo-pick" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar name={name || '+'} photo={photo} seed={chat?.id ?? 'group'} /></Button>
         <label>Group name <input name="name" maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></label>
       </div>
-      <fieldset><legend>Members</legend>
-        <div id="group-people" className="people">
+      <fieldset><legend>{members.size ? `Members, ${members.size} chosen` : 'Choose members'}</legend>
+        <div id="group-people" className="people picks">
           {choices.map((p) => (
-            <label key={p.username} className="person">
-              <Avatar name={p.name} photo={p.photo} seed={directId(me.username, p.username)} className="small" /><span className="grow cut">{p.name}</span>
+            <label key={p.username} className="pick">
+              <Avatar name={p.name} photo={p.photo} seed={directId(me.username, p.username)} className={members.has(p.username) ? 'online' : ''} /><span className="cut">{p.name}</span>
               <input type="checkbox" name="member" value={p.username} checked={members.has(p.username)} onChange={() => toggle(p.username)} />
             </label>
           ))}

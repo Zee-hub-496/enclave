@@ -1,15 +1,15 @@
 // Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { hue } from '../lib/format';
 import { fileBlob, photoUrl } from '../lib/media';
-import { toast } from '../lib/motion';
+import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
 import { block, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward } from '../state/outbox';
-import { blockedBy, chatList, directId, peer, personName, photoOf, relationOf, sorted, titleOf } from '../state/select';
+import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, relationOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -20,9 +20,16 @@ const close = () => set({ info: null });
 
 export function Info() {
   const info = useApp((s) => s.info);
+  const current = useApp((s) => s.current);
+  const wide = useWide();
+  const chat = info?.view === 'chat' ? info.chat : null;
+  const beside = wide && !!chat && chat === current; // chauri screen par kamre ke sath, us ke upar nahi
+  // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
+  const look = useRef({ className: '', beside });
+  if (info) look.current = { className: chat ? `page right${beside ? ` beside k${hue(chat)}` : ''}` : 'bottom', beside };
   return (
-    <Dialog id="info" open={!!info} onClose={close} labelledby="info-title" className={info ? (info.view === 'chat' ? 'page right' : 'bottom') : undefined}>
-      {info && <View key={info.view} info={info} />}
+    <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} labelledby="info-title" className={look.current.className}>
+      {info && <View key={chat ?? info.view} info={info} />}
     </Dialog>
   );
 }
@@ -123,7 +130,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
 }
 
 function Photos({ chat }: { chat: Chat }) {
-  const photos = sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file?.thumb).reverse().slice(0, 9);
+  const photos = photosOf(chat).filter((i) => i.content!.file!.thumb).reverse().slice(0, 9);
   return photos.length > 0 && <section className="lines"><h3>Photos</h3><div className="shots">{photos.map((i) => <Shot key={i.cid} item={i} />)}</div></section>;
 }
 function Shot({ item }: { item: Item }) {

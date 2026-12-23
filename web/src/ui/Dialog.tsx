@@ -7,6 +7,7 @@ interface Props {
   className?: string;
   label?: string;
   labelledby?: string;
+  modal?: boolean; // false: baqi app ke sath sath khula rehta hai
   outside?: boolean; // bahar dabane se band ho
   children?: ReactNode;
 }
@@ -16,7 +17,7 @@ interface Props {
  * Band hote waqt aakhri mawad rehta hai, taake jane ki animation khali na dikhe. Har dafa khulne par nayi shuruaat hoti hai.
  * Band hamesha state se hota hai: el.close() seedha bulane par "close" event der se aata hai, aur us waqfe mein khulne wala naya dialog kho jata.
  */
-export function Dialog({ id, open, onClose, className, label, labelledby, outside = true, children }: Props) {
+export function Dialog({ id, open, onClose, className, label, labelledby, modal = true, outside = modal, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const kept = useRef<{ children: ReactNode; times: number; open: boolean }>({ children: null, times: 0, open: false });
   const k = kept.current;
@@ -28,13 +29,15 @@ export function Dialog({ id, open, onClose, className, label, labelledby, outsid
 
   useLayoutEffect(() => {
     const el = ref.current!;
+    if (open && el.open && el.matches(':modal') !== modal) el.close(); // screen ki chaurai badli
     if (open && !el.open) {
       el.returnValue = '';
-      el.showModal();
+      const at = document.activeElement as HTMLElement | null;
+      if (modal) el.showModal(); else { el.show(); at?.focus({ preventScroll: true }); }
       el.scrollTop = 0;
     }
     if (!open && el.open) el.close();
-  }, [open]);
+  }, [open, modal]);
 
   return (
     <dialog id={id} ref={ref} className={className} aria-label={label} aria-labelledby={labelledby}

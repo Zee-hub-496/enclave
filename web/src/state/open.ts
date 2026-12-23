@@ -55,7 +55,7 @@ export async function openChat(id: string) {
   await passage(swap ? 'swap' : 'into', `k${hue(swap ? was : id)}`, room(), door(swap ? was : id), () => {
     if (going !== id) return;
     line();
-    set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1 }));
+    set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(s.info?.view === 'chat' ? { info: { view: 'chat', chat: id } } : {}) }));
   });
   if (get().current !== id) return;
   if (loading) {
@@ -78,7 +78,7 @@ export function closeChat() {
   if (!current) { settlePassage(); set({ next: null }); return; }
   void passage('back', `k${hue(current)}`, room(), door(current), () => {
     if (going) return;
-    set({ current: null, emoji: false });
+    set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) }));
     if (hasMouse()) (door(current)()?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }); // teer ke button wahin se chalein
   });
 }

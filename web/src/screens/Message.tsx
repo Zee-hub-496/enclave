@@ -1,5 +1,5 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { clock, dayName, isBigEmoji, minutes, previewOf, sizeText, splitLinks } from '../lib/format';
+import { clock, dayName, isBigEmoji, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
@@ -83,13 +83,22 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
-      <Button className="more" aria-label="Message options" onClick={(e) => openMenu(item, spot(e, e.currentTarget))}><Icon name="down" /></Button>
+      <span className="tools">
+        {c && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
+        <Button className="more" aria-label="Message options" title="More" onClick={(e) => openMenu(item, spot(e, e.currentTarget))}><Icon name="down" /></Button>
+      </span>
     </li>
   );
 });
 
 const Linked = ({ text }: { text: string }) => splitLinks(text).map((part, i) => (i % 2
-  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{part}</Fragment>));
+  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map(show)}</Fragment>));
+const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Style, string>;
+function show(p: Piece, i: number) {
+  if (typeof p === 'string') return p;
+  const Tag = TAG[p.style];
+  return <Tag key={i}>{p.inside.map(show)}</Tag>;
+}
 
 function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();

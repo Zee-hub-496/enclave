@@ -83,7 +83,7 @@ function Finder() {
       </div>
       <p className="go-keys">
         <span><kbd>Enter</kbd> open</span><span><kbd>Alt</kbd> <kbd>↑</kbd> <kbd>↓</kbd> next chat</span>
-        <span><kbd>Esc</kbd> step back</span><span><kbd>↑</kbd> edit your last message</span>
+        <span><kbd>Esc</kbd> step back</span><span><kbd>↑</kbd> edit your last message</span><span><kbd>Ctrl</kbd> <kbd>B</kbd> bold</span>
       </p>
     </>
   );

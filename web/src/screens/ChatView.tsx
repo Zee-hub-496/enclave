@@ -6,7 +6,7 @@ import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
 import { acceptKey } from '../state/actions';
 import { goBack } from '../state/open';
-import { offerFiles } from '../state/outbox';
+import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, peer, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
@@ -60,7 +60,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
-      <Button id="chat-info" className="chat-head" onClick={() => set({ info: { view: 'chat', chat: chat.id } })}>
+      <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
         <Avatar name={title} photo={photo} seed={chat.id} className={`small${online ? ' online' : ''}`} />
         <span className="row-main"><strong className="cut">{title}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
@@ -99,6 +99,7 @@ function Messages({ chat }: { chat: Chat }) {
   const today = useApp((s) => s.today);
   const toEnd = useApp((s) => s.toEnd);
   const typing = useApp((s) => !!typingText(s, chat));
+  const blocked = useApp((s) => !!blockedBy(s, chat));
   const shown = useApp((s) => s.current === chat.id);
   const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
@@ -114,7 +115,10 @@ function Messages({ chat }: { chat: Chat }) {
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
-        {chat.loaded && !list.length && <li className="day">Only the people in this chat can read its messages.</li>}
+        {chat.loaded && !list.length && (
+          <li className="day hello"><p>Only the people in this chat can read its messages.</p>
+            {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
+        )}
         {typing && chat.loaded && <li className="dots" aria-hidden="true"><i /><i /><i /></li>}
       </ol>
     </Scroller>

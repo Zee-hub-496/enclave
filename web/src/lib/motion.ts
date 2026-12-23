@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
@@ -94,6 +95,17 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
     }
   });
 }
+/** Kamra tang ya khula hua: andar ki cheezein nayi jagah tak khisakti hain. */
+export function shift(app: HTMLElement, flag: string) {
+  if (calm()) return;
+  const parts = [...app.querySelectorAll<HTMLElement>('.scroll, #composer, #context')];
+  const x = () => parts.map((p) => p.getBoundingClientRect()).map((r) => r.x + r.width / 2);
+  const now = x();
+  app.classList.toggle(flag);
+  const before = x();
+  app.classList.toggle(flag);
+  parts.forEach((p, i) => { if (before[i] !== now[i]) move(p, [{ transform: `translateX(${before[i]! - now[i]!}px)` }, { transform: 'none' }], { duration: 280 }); });
+}
 export interface Spot { x: number; y: number }
 export const centre = (el: Element): Spot => {
   const r = el.getBoundingClientRect();
@@ -189,7 +201,7 @@ export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => 
 }
 
 // Chhoti ittila. Khule dialog ke andar lagti hai, warna us ke peeche chhup jati.
-const front = () => [...document.querySelectorAll<HTMLElement>('dialog[open]')].at(-1) ?? document.body;
+const front = () => [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? document.body;
 export function toast(text: string) {
   document.querySelector('.toast')?.remove();
   const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
@@ -210,9 +222,11 @@ export function onLongPress(el: HTMLElement, action: (e?: MouseEvent) => void, s
     if ((e.target as Element).closest('a')) return;
     e.preventDefault();
     cancel();
-    if (!document.querySelector('dialog[open]')) action(e);
+    if (!document.querySelector('dialog:modal')) action(e);
   }, { signal });
 }
 
+const WIDE = matchMedia('(min-width: 1240px)');
+export const useWide = () => useSyncExternalStore((f) => { WIDE.addEventListener('change', f); return () => WIDE.removeEventListener('change', f); }, () => WIDE.matches);
 export const onPhone = () => matchMedia('(max-width: 760px)').matches;
 export const hasMouse = () => matchMedia('(pointer: fine)').matches;

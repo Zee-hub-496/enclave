@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Confirm } from './dialogs/Confirm';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
@@ -7,6 +7,7 @@ import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
 import { DeleteAccount, Settings } from './dialogs/Settings';
+import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
 import { Sidebar } from './screens/Sidebar';
@@ -21,10 +22,19 @@ export function App() {
 function Main() {
   const chat = useApp((s) => s.chats.get(s.current ?? s.next ?? ''));
   const shown = useApp((s) => !!s.current);
+  const current = useApp((s) => s.current);
+  const wide = useWide();
+  const beside = useApp((s) => !!s.current && s.info?.view === 'chat' && s.info.chat === s.current) && wide;
+  const app = useRef<HTMLDivElement>(null);
+  const was = useRef({ beside, current });
+  useLayoutEffect(() => {
+    if (was.current.beside !== beside && was.current.current === current) shift(app.current!, 'beside');
+    was.current = { beside, current };
+  }, [beside, current]);
   const [picks, inputs] = usePicks();
   return (
     <>
-      <div id="app" className={`app${chat && shown ? ' in-chat' : ''}`}>
+      <div id="app" ref={app} className={`app${chat && shown ? ' in-chat' : ''}${beside ? ' beside' : ''}`}>
         <Sidebar />
         {chat && <section className={`chat${shown ? '' : ' waiting'}`}><ChatView key={chat.id} chat={chat} /></section>}
       </div>

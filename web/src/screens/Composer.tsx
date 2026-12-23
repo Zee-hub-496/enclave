@@ -51,6 +51,18 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     patchDraft(chat.id, { text: t.value });
     recentEmoji.add(e);
   };
+  /** Ctrl B, Ctrl I: chune hue lafzon ke gird nishan. Dobara dabane par hat jata hai. */
+  const wrap = (sign: '*' | '_') => {
+    const t = box.current!;
+    const { selectionStart: from, selectionEnd: to, value } = t;
+    const on = value[from - 1] === sign && value[to] === sign;
+    if (on) t.setRangeText(value.slice(from, to), from - 1, to + 1, 'select');
+    else {
+      t.setRangeText(sign + value.slice(from, to) + sign, from, to);
+      t.setSelectionRange(from + 1, to + 1);
+    }
+    patchDraft(chat.id, { text: t.value });
+  };
   const hasText = !!text.trim();
   const about2 = edit ?? reply;
   return (
@@ -71,6 +83,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
             }}
             onKeyDown={(e) => {
               // Computer par Enter bhejta hai; phone par Enter nayi line banata hai.
+              if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyB' || e.code === 'KeyI')) { e.preventDefault(); return wrap(e.code === 'KeyB' ? '*' : '_'); }
               if (e.key === 'ArrowUp' && !e.currentTarget.value && !e.altKey && !edit && !blocked && editLast(chat)) return e.preventDefault();
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && hasMouse()) { e.preventDefault(); submit(); }
             }}

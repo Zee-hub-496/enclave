@@ -102,23 +102,24 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
     watch.observe(el);
     return () => watch.disconnect();
   }, [beside]);
-  const used = list.reduce((n, c) => n + (c.unread ? 2 : 1), 0);
-  const rows = rowsOf(list.map((c) => (c.unread ? Math.min(2, wall.columns) : 1)), wall.columns);
+  const used = list.reduce((n, c) => n + (c.unread ? 2 : 1), 0) || 2;
+  const alone = !list.length && !search.trim() && filter === 'all';
+  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread ? Math.min(2, wall.columns) : 1)), wall.columns);
   const fits = rows <= Math.floor(wall.rows);
   useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200);
   return (
-    <nav id="chats" ref={nav} className={`chats${fits && list.length ? ' still' : ''}`} aria-label="Chats">
+    <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.' }[filter]} />}
-      {!search && list.length > 0 && Array.from({ length: Math.max(0, (fits ? Math.ceil(wall.rows) : rows) * wall.columns - used) }, (_, i) => <span key={i} className="niche" aria-hidden="true" />)}
+      {!search && (list.length > 0 || alone) && Array.from({ length: Math.max(0, (fits ? Math.ceil(wall.rows) : rows) * wall.columns - used) }, (_, i) => <span key={i} className="niche" aria-hidden="true" />)}
     </nav>
   );
 }
 const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text}</p> : (
-  <div className="empty">
-    <p>No contacts yet. Add someone by username, or send them an invite link.</p>
-    <Button className="primary" onClick={() => set({ add: true })}>Add your first contact</Button>
-  </div>
+  <Button className="row-chat new k4 opening" onClick={() => set({ add: true })}>
+    <span className="avatar online k4" aria-hidden="true"><Icon name="add" /></span>
+    <span className="row-main"><strong className="row-name">Add your first contact</strong><span className="row-last">By username or invite link</span></span>
+  </Button>
 ));
 
 /** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */

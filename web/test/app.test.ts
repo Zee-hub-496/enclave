@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
-import { codeFrom, dayName, initials, isBigEmoji, previewOf, splitLinks } from '../src/lib/format';
+import { codeFrom, dayName, initials, isBigEmoji, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, readGroup, readMessage, recipients, type Eyes } from '../src/state/read';
 import { chatList, statusOf } from '../src/state/select';
@@ -101,6 +101,9 @@ describe('dikhana', () => {
     expect(dayName(now - 3 * 86_400_000, now)).toBe('Saturday');
     expect(dayName(new Date(2025, 0, 5).getTime(), now)).toBe('5 Jan 2025');
     expect([initials('Ali Raza'), initials('sara'), initials('🌙'), initials('محمد علی')]).toEqual(['AR', 'S', '?', 'مع']);
+    expect(styled('yeh *bohat _ahem_* hai')).toEqual(['yeh ', { style: '*', inside: ['bohat ', { style: '_', inside: ['ahem'] }] }, ' hai']);
+    for (const same of ['2*3*4', 'mera_naam_ali', '* list *', '**', 'a * b * c', '5 * 3']) expect(plain(same)).toBe(same);
+    expect(plain('`npm *test*` aur https://a.b/_x_/y')).toBe('npm *test* aur https://a.b/_x_/y');
     expect(splitLinks('dekho https://a.b/c?d=1 yahan')).toEqual(['dekho ', 'https://a.b/c?d=1', ' yahan']);
     expect([isBigEmoji('🎉🔥'), isBigEmoji('❤️'), isBigEmoji('ok 🎉'), isBigEmoji('')]).toEqual([true, true, false, false]);
     expect(codeFrom(' https://x.y/#invite=abc ')).toBe('abc');
