@@ -78,16 +78,16 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
       if (next) a.finished.then(() => { if (settle === end) next(); }, () => {});
     };
     const leave = (to = small(), from = 'none') => {
-      play([{ transform: from }, { transform: to }], { duration: 340, easing: 'cubic-bezier(.4, 0, .1, 1)' }, end);
-      play([{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: 230 });
+      play([{ transform: from }, { transform: to }], { duration: 300, easing: 'cubic-bezier(.4, 0, .1, 1)' }, end);
+      play([{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: 190 });
     };
     const late = setTimeout(() => end(), 1600); // screen ruki hui ho to bhi app na ruke
     settle = end;
     document.body.append(leaf);
     if (way === 'into') {
-      play([{ transform: small() }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.4, 0, .35, 1)' }, () => {
+      play([{ transform: small() }, { transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.4, 0, .35, 1)' }, () => {
         run();
-        play([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' }, end);
+        play([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: 'ease-out' }, end);
       });
       play([{ opacity: 0 }, { opacity: 1 }], { duration: 70 });
     } else if (way === 'back') {

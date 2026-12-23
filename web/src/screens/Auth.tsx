@@ -69,6 +69,7 @@ async function login({ username = '', password = '' }) {
   username = username.trim().toLowerCase();
   if (!username || !password) throw failure('local', 'Enter your username and password.');
   const { salt } = await api<{ salt: string }>('salt', { username });
+  await crypt.ready;
   const { authKey, wrapKey } = crypt.loginKeys(password, salt);
   const { publicKey, wrappedKey } = await api<{ publicKey: string; wrappedKey: string }>('login', { username, authKey });
   const secretKey = crypt.unwrapSecretKey(wrappedKey, wrapKey);
@@ -80,6 +81,7 @@ async function signup({ invite = '', name = '', username = '', password = '' }) 
   username = username.trim().toLowerCase();
   if (!isUsername(username)) throw failure('bad_username');
   if (password.length < 10) throw failure('local', 'Use a password of at least 10 characters.');
+  await crypt.ready;
   const { secretKey, upload: keys } = crypt.createAccount(password);
   const code = codeFrom(invite);
   await api('signup', { invite: code, name, username, ...keys });

@@ -1,7 +1,39 @@
+// App ki files is device par rakhta hai, taake Enclave foran khule chahe internet dheema ho.
+// Server is file mein har file ka pata uski pehchan ke sath likhta hai (server.js). List badle to browser naya set khud utarta hai.
+const SHELL = [];
+const STORE = `shell-${SHELL[0]}`;
+const kept = new Map(SHELL.map((url) => [url.split('?')[0], url]));
+
+self.addEventListener('install', (e) => e.waitUntil((async () => {
+  if (SHELL.length) {
+    const store = await caches.open(STORE);
+    await Promise.all(SHELL.map(async (url) => {
+      const res = await fetch(url);
+      // Isi lamhe server badal gaya ho to purani aur nayi files na milen: poora set agli dafa.
+      if (!res.ok || !/immutable/.test(res.headers.get('Cache-Control'))) throw new Error(url);
+      await store.put(url, res);
+    }));
+  }
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const name of await caches.keys()) if (name.startsWith('shell-') && name !== STORE) await caches.delete(name);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', (e) => {
+  const { request } = e;
+  const { origin, pathname, search } = new URL(request.url);
+  const url = kept.get(pathname);
+  if (!url || request.method !== 'GET' || origin !== location.origin) return;
+  if (request.mode !== 'navigate' && search && pathname + search !== url) return; // kisi aur version ki file
+  e.respondWith((async () => {
+    const hit = await caches.open(STORE).then((s) => s.match(url)).catch(() => undefined);
+    return hit ?? fetch(request);
+  })());
+});
+
 // Browser aur iPhone par notifications. Push khali aata hai (us mein koi naam ya text nahi);
 // naam yahan, isi device par, server ke jawab se banta hai.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 async function local() {
   const saved = await (await caches.open('enclave')).match('/local/chats');

@@ -1,9 +1,21 @@
 // Saari encryption yahan, user ke browser mein hoti hai. Algorithms libsodium ke hain.
-// Files libsodium ki apni hain, bina tabdeeli ke /vendor/ se aati hain.
+// sodium.js libsodium hi hai (vite.config.ts mein banti hai). Login ka safha us ka intezar nahi karta: ready hone tak yahan kuch na bulayein.
 import type { Sealed } from '../types';
 
-const s = (globalThis as unknown as { sodium: typeof import('libsodium-wrappers-sumo') }).sodium;
-export const ready = s.ready;
+type Sodium = typeof import('libsodium-wrappers-sumo');
+const loaded = () => (globalThis as unknown as { sodium?: Sodium }).sodium;
+let s: Sodium;
+export const ready = (async () => {
+  for (let n = 0; !loaded(); n++) {
+    const tag = document.createElement('script');
+    tag.dataset.own = ''; // na aaye to yahin dobara mangwate hain, poora safha nahi
+    tag.src = document.querySelector<HTMLLinkElement>('link[href*="sodium.js"]')!.href;
+    const came = await new Promise<boolean>((done) => { tag.onload = () => done(true); tag.onerror = () => done(false); document.head.append(tag); });
+    if (!came) await new Promise((go) => { setTimeout(go, Math.min(8000, 500 * 2 ** n)); });
+  }
+  s = loaded()!;
+  await s.ready;
+})();
 
 const b64 = (bytes: Uint8Array): string => s.to_base64(bytes, s.base64_variants.URLSAFE_NO_PADDING);
 const unb64 = (text: string): Uint8Array => s.from_base64(text, s.base64_variants.URLSAFE_NO_PADDING);

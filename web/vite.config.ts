@@ -1,12 +1,31 @@
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
 const out = fileURLToPath(new URL('../public', import.meta.url));
 
+/**
+ * libsodium ki file mein do nuskhe hote hain: WebAssembly, aur 900 KB ka purana JavaScript jo sirf un browsers ke liye hai jin mein WebAssembly band ho.
+ * sodium.js mein pehla nuskha harf-ba-harf wohi hai; doosre ki jagah yeh chhota tukra poori file tabhi mangwata hai jab zaroorat ho.
+ */
+const wholeLibrary = `function(){return new Promise(function(ok,no){var t=document.createElement("script");t.dataset.own="";t.src="/vendor/libsodium.js";t.onerror=no;
+t.onload=function(){var whole=window.libsodium;whole.ready.then(function(){for(var k of Object.keys(C))if(k!=="ready")delete C[k];for(k of Object.keys(whole))if(k!=="ready")C[k]=whole[k];ok()},no)};document.head.append(t)})}`;
+function smallSodium() {
+  const require = createRequire(import.meta.url);
+  const read = (name: string) => readFileSync(require.resolve(name), 'utf8');
+  const whole = read('libsodium-sumo');
+  const old = String((require('libsodium-sumo') as { useBackupModule: () => void }).useBackupModule);
+  if (whole.split(old).length !== 2 || !whole.includes('var C=I;')) throw new Error('libsodium badal gayi hai: smallSodium dobara dekhein');
+  return `${whole.replace(old, () => wholeLibrary)}\n${read('libsodium-wrappers-sumo')}`;
+}
+
 export default defineConfig({
   plugins: [react(), {
+    name: 'sodium',
+    config() { writeFileSync(fileURLToPath(new URL('public/sodium.js', import.meta.url)), smallSodium()); },
+  }, {
     // Purani files hatao, magar APK ko na chhero: woh alag banti hai.
     name: 'clean',
     apply: 'build',

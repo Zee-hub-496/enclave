@@ -12,6 +12,7 @@ import { watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
+import type { MeResponse } from './types';
 import { openFromOutside, setWanted, signOut, start, watchConnection } from './state/sync';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
@@ -51,7 +52,6 @@ setInterval(() => { sky(); const today = new Date().setHours(0, 0, 0, 0); if (to
 createRoot(document.getElementById('root')!).render(<StrictMode><Boundary><App /></Boundary></StrictMode>);
 
 // ---------- shuruaat ----------
-await crypt.ready;
 history.replaceState(null, '');
 // Invite code # ke baad hota hai, is liye link kholne par server ke log mein nahi jata.
 const fromLink = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? '';
@@ -71,8 +71,12 @@ api<{ join: string }>('info').then(({ join }) => set({ joinOpen: join === 'open'
 if (!session.get()) {
   set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });
 } else {
+  // Encryption ki file aane tak list ki request nikal chuki hoti hai.
+  const early = api<MeResponse>('me');
+  early.catch(() => {});
   try {
-    await start();
+    await crypt.ready;
+    await start(early);
     linkWhileSignedIn(invite);
   } catch (e) {
     if (codeOf(e) === 'signed_out') signOut();

@@ -187,7 +187,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const kind = last?.content?.kind;
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar name={title} photo={photo} seed={chat.id} className={online ? 'online' : ''} />
       <span className="row-main">

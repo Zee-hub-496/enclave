@@ -5,7 +5,8 @@ import { createReadStream, createWriteStream, mkdirSync, readFileSync, readdirSy
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { brotliCompress, gzip, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb } from './db.js';
@@ -666,15 +667,29 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const files = new Map();
   const addFile = (url, path) => {
-    const body = readFileSync(join(ROOT, path));
+    let body = readFileSync(join(ROOT, path));
     const type = MIME[extname(path)];
-    files.set(url, {
-      type, body, etag: `"${sha256(body).toString('base64url')}"`,
-      gzip: ['.png', '.apk', '.woff2'].includes(extname(path)) ? null : gzipSync(body),
-    });
+    if (['.html', '.css'].includes(extname(path))) body = Buffer.from(stamped(body.toString()));
+    if (url === '/sw.js') body = Buffer.from(body.toString().replace('const SHELL = [];', () => `const SHELL = ${JSON.stringify(shell())};`));
+    const hash = sha256(body).toString('base64url');
+    const f = { type, body, etag: `"${hash}"`, v: hash.slice(0, 12), gzip: null, br: null };
+    files.set(url, f);
+    if (['.png', '.apk', '.woff2'].includes(extname(path))) return;
+    f.gzip = gzipSync(body);
+    // Brotli aur chhoti hoti hai magar banane mein waqt leti hai: server ka shuru hona us ke liye nahi rukta.
+    brotliCompress(body, (e, small) => { if (!e) f.br = small; });
   };
-  for (const f of readdirSync(join(ROOT, 'public'))) if (MIME[extname(f)]) addFile(`/${f}`, `public/${f}`);
+  // Har file ke pate mein us ki pehchan (?v=...) hoti hai. Is liye browser use hamesha rakh sakta hai aur dobara poochta nahi;
+  // file badle to pata bhi badal jata hai.
+  const known = (url) => `${url}?v=${files.get(url).v}`;
+  const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
+  const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png')].map(known);
+  // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
+  const last = ['.css', '.html'];
+  const names = readdirSync(join(ROOT, 'public')).filter((f) => MIME[extname(f)] && f !== 'sw.js').sort((a, b) => last.indexOf(extname(a)) - last.indexOf(extname(b)));
+  for (const f of names) addFile(`/${f}`, `public/${f}`);
   files.set('/', files.get('/index.html'));
+  addFile('/sw.js', 'public/sw.js');
   addFile('/vendor/libsodium.js', 'node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js');
   addFile('/vendor/sodium.js', 'node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js');
 
@@ -730,20 +745,31 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         out = { error: e instanceof HttpError ? e.code : 'server' };
       }
       if (res.headersSent) return; // file download khud jawab bhejta hai
-      return res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-        .end(JSON.stringify(out));
+      let body = Buffer.from(JSON.stringify(out));
+      const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+      if (body.length > 1400 && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+        body = await promisify(gzip)(body);
+        headers['Content-Encoding'] = 'gzip';
+      }
+      return res.writeHead(status, { ...headers, 'Content-Length': body.length }).end(body);
     }
 
     const f = files.get(url.pathname);
     if (!f || !['GET', 'HEAD'].includes(req.method)) return res.writeHead(404).end();
-    const headers = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
+    const headers = { 'Content-Type': f.type, 'Cache-Control': url.searchParams.get('v') === f.v ? 'public, max-age=31536000, immutable' : 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
     if (req.headers['if-none-match'] === f.etag) return res.writeHead(304, headers).end();
-    const gz = f.gzip && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
-    if (gz) headers['Content-Encoding'] = 'gzip';
-    const body = gz ? f.gzip : f.body;
+    const how = ['br', 'gzip'].find((h) => f[h] && new RegExp(`\\b${h}\\b`).test(req.headers['accept-encoding'] ?? ''));
+    if (how) headers['Content-Encoding'] = how;
+    const body = how ? f[how] : f.body;
     headers['Content-Length'] = body.length;
     res.writeHead(200, headers).end(req.method === 'HEAD' ? undefined : body);
   });
+
+  // Tailscale (ya koi aur proxy) connection khula rakh kar dobara istemal karta hai. Node use 5 second baad band kar deta tha:
+  // usi lamhe koi page khole to use error milta tha.
+  server.keepAliveTimeout = 120_000;
+  server.headersTimeout = 125_000;
+  server.requestTimeout = 30 * 60_000; // dheeme internet par 25 MB ki file bhi poori aa sake
 
   // ---------- WebSocket: server -> app, foran khabar ----------
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
@@ -769,6 +795,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       ws.on('message', (data) => {
         let m;
         try { m = JSON.parse(data); } catch { return; }
+        if (isObject(m) && m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
         if (!isObject(m) || !['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
         if (findChat(name, m.chat)) for (const u of usersIn(m.chat)) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });

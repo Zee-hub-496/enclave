@@ -1,6 +1,6 @@
 /* Enclave paanch-kona imarat hai, upar se dekhi hui: har chat us ka aik hissa hai, aur khuli chat us ke rang ka kamra.
    Batti ka rang (--lamp) sirf zindagi dikhata hai: kaun online hai, kya naya hai, aur aap ne kya kaha. */
-@font-face { font-family: "Anek Latin"; src: url(/anek.woff2) format("woff2"); font-weight: 100 800; font-display: block; }
+@font-face { font-family: "Anek Latin"; src: url(/anek.woff2) format("woff2"); font-weight: 100 800; font-display: swap; }
 :root {
   color-scheme: light;
   --ground: #dde2ea; --panel: #e8ebf1; --ink: #141a2e; --soft: #565f78; --line: #c9d0dc; --hover: #dce1ea; --field: #dbe0e9;
@@ -80,7 +80,7 @@ label input { color: var(--ink); font-weight: 400; }
 .logo.drawn .word { transform-box: fill-box; transform-origin: 30% 100%; animation: pop .3s .7s var(--glide) backwards; }
 @keyframes fill { 0%, 55% { fill-opacity: 0; } }
 .boot { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--soft); background: var(--panel); }
-.boot p { animation: rise .4s 1s backwards; }
+.boot p { max-width: calc(100vw - 56px); text-align: center; animation: rise .4s 1s backwards; }
 
 /* paanch-kona: bahar ki deewar kamre ke rang ki, andar ke ghere andhere ya batti se roshan */
 .avatar { position: relative; isolation: isolate; flex: none; width: 44px; height: 42px; padding-top: .24em; display: grid; place-items: center; color: #fff; font-weight: 650; font-size: 15px; line-height: 1; }

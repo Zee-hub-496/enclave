@@ -15,7 +15,12 @@ import { useApp } from './state/store';
 
 export function App() {
   const phase = useApp((s) => s.phase);
-  useLayoutEffect(() => { document.getElementById('boot')!.hidden = phase !== 'boot'; }, [phase]);
+  useLayoutEffect(() => {
+    document.getElementById('boot')!.hidden = phase !== 'boot';
+    if (phase === 'boot') return;
+    document.documentElement.dataset.ready = ''; // theme.js ko: app chal pari
+    sessionStorage.removeItem('baithak.boot');
+  }, [phase]);
   return <>{phase === 'auth' && <Auth />}{phase === 'app' && <Main />}<Confirm /></>;
 }
 

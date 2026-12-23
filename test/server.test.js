@@ -481,3 +481,38 @@ test('backup na ban sake to server chalta rehta hai aur batata hai', async () =>
   assert.equal(logs.length, 1); // foran dobara koshish nahi
   await a.close();
 });
+
+test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata hai', async () => {
+  const get = (path, headers = {}) => fetch(base + path, { headers });
+  const html = await (await get('/')).text();
+  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]);
+  assert(urls.some((u) => u.startsWith('/app.js?v=')) && urls.some((u) => u.startsWith('/sodium.js?v=')));
+  for (const u of urls) {
+    const res = await get(u);
+    assert.equal(res.status, 200, u);
+    assert.match(res.headers.get('cache-control'), /immutable/, u);
+    await res.arrayBuffer();
+  }
+  for (const u of ['/', '/app.js', '/app.js?v=purana', '/sw.js']) {
+    const res = await get(u);
+    assert.equal(res.headers.get('cache-control'), 'no-cache', u);
+    await res.arrayBuffer();
+  }
+  const list = JSON.parse((await (await get('/sw.js')).text()).match(/const SHELL = (\[.+\]);/)[1]);
+  assert(list[0].startsWith('/?v=') && list.length > 8 && !list.some((u) => /apk|sw\.js/.test(u)));
+  for (const u of list) { const res = await get(u); assert.match(res.headers.get('cache-control'), /immutable/, u); await res.arrayBuffer(); }
+});
+
+test('bari list chhoti ho kar jati hai, aur connection proxy se pehle band nahi hota', async () => {
+  const res = await fetch(`${base}/api/info`);
+  assert.equal(res.headers.get('content-encoding'), null);
+  await res.arrayBuffer();
+  assert(app.server.keepAliveTimeout > 90_000 && app.server.headersTimeout > app.server.keepAliveTimeout);
+});
+
+test('sodium.js mein libsodium ka WebAssembly harf-ba-harf wohi hai', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const wasm = (t) => t.match(/AGFzb[\w+/=]{1000,}/)[0];
+  assert.equal(wasm(read('../public/sodium.js')), wasm(read('../node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js')));
+  assert(read('../public/sodium.js').endsWith(read('../node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js')));
+});

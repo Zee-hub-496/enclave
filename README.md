@@ -20,6 +20,12 @@ sudo tailscale funnel --bg 3000
 
 The script copies existing data to `enclave-backups` next to this folder, then starts the new version. Accounts and messages are kept. Once data from version 1 has been converted, version 1 can no longer read it, so keep the backup.
 
+Enclave does not open for someone? This looks for the reason (the app, this computer, the home internet, the public link) and says what to do. It changes nothing:
+
+```bash
+sudo bash check.sh
+```
+
 On a first install, get the invite code for the admin account with:
 
 ```bash
@@ -129,7 +135,7 @@ The server offers `public/enclave.apk` at `/enclave.apk`, and the login page lin
 
 - **Passwords cannot be reset.** The password unlocks the encryption key. If someone forgets it, the admin can remove the account and send a new invite, but old messages are lost.
 - **Verify your contacts.** Tap the name at the top of a chat and compare the security number in person or on a call.
-- **Log out** on computers that are not yours. The key stays in the browser while you are logged in.
+- **Log out** on computers that are not yours. The key stays in the browser while you are logged in, and so does the last list of chats (names, and the newest message of each chat, still encrypted), so that Enclave opens at once. Logging out removes both.
 - When updating from version 2, everyone who was already a member stays in everyone else's contacts.
 
 ## What is and is not protected

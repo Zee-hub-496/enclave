@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="/theme.js"></script>
-  <script src="/vendor/libsodium.js" defer></script>
-  <script src="/vendor/sodium.js" defer></script>
+  <link rel="preload" href="/anek.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/sodium.js" as="script" fetchpriority="low">
   <script src="/src/main.tsx" type="module"></script>
 </head>
 <body>
-  <div id="boot" class="boot" role="status"><svg class="logo drawn" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M256 68L451.9 210.3L377.1 440.7L134.9 440.7L60.1 210.3zM118.9 229.4L171.2 390.7L340.8 390.7L393.1 229.4L256 129.8z"/><path class="word" d="M256 166.9L357.9 240.9L319 360.7L193 360.7L154.1 240.9z"/></svg><p>Loading Enclave…</p></div>
+  <div id="boot" class="boot" role="status"><svg class="logo drawn" viewBox="0 0 512 512" aria-hidden="true"><path class="wall" pathLength="1" d="M256 68L451.9 210.3L377.1 440.7L134.9 440.7L60.1 210.3zM118.9 229.4L171.2 390.7L340.8 390.7L393.1 229.4L256 129.8z"/><path class="word" d="M256 166.9L357.9 240.9L319 360.7L193 360.7L154.1 240.9z"/></svg><p>Loading Enclave…</p><button type="button" class="primary" hidden>Try again</button></div>
   <div id="root"></div>
   <noscript>This app needs JavaScript.</noscript>
 

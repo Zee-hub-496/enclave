@@ -1,6 +1,7 @@
 // Notifications: Android service, service worker, aur khuli hui browser tab.
 import { native } from '../lib/local';
 import { api } from '../lib/net';
+import { unsent } from './outbox';
 import { titleOf } from './select';
 import { get, useApp } from './store';
 
@@ -62,9 +63,29 @@ export function forgetPush() {
   navigator.serviceWorker?.getRegistration().then(async (reg) => { await (await reg?.pushManager?.getSubscription())?.unsubscribe(); }).catch(() => {});
   window.caches?.delete('enclave').catch(() => {});
 }
+/** Koi likhi hui baat, awaz, file ya khula hua dialog to nahi jo reload se chala jaye? */
+const idle = () => !get().recording && !unsent() && !get().preview && ![...get().drafts.values()].some((d) => d.text.trim() || d.edit || d.reply)
+  && !document.querySelector('dialog[open]') && ![...document.querySelectorAll('input, textarea')].some((i) => (i as HTMLInputElement).value);
 export function watchWorker() {
   if (native || !navigator.serviceWorker) return;
-  navigator.serviceWorker.register('/sw.js').catch(() => {});
+  const { serviceWorker } = navigator;
+  // Files is device par rakhna safha khulne ke baad ka kaam hai: pehli dafa khulne mein hissa na bataye.
+  const keep = () => void serviceWorker.register('/sw.js').then((reg) => {
+    let looked = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - looked < 1_800_000) return;
+      looked = Date.now();
+      reg.update().catch(() => {});
+    });
+  }, () => {});
+  if (document.readyState === 'complete') keep(); else addEventListener('load', keep, { once: true });
+  // Server par naya version aaya aur us ki files utar chuki hain. Kaam ke beech safha kabhi nahi badalta.
+  if (serviceWorker.controller) serviceWorker.addEventListener('controllerchange', () => {
+    const opened = performance.now();
+    const change = () => { if (idle()) location.reload(); };
+    if (opened < 15_000) change();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) change(); });
+  });
   navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ open?: unknown }>) => {
     if (typeof e.data?.open === 'string') window.baithak.open(e.data.open);
   });

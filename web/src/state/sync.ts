@@ -6,7 +6,8 @@ import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
 import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
-import { closeChat, forgetPlace, openChat } from './open';
+import { forgetList, keepList, keepNews, keptList } from './keep';
+import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { emptyOutbox, flush } from './outbox';
 import { dropRecording } from './recorder';
 import { readGroup, readMessage, readProfile, lockFor, type Eyes } from './read';
@@ -29,8 +30,17 @@ export const eyes = (): Eyes => ({ me: myself(), people: get().people });
 
 // ---------- server se data ----------
 let first = true;
-async function refresh() {
-  const data = await api<MeResponse>('me');
+let asked = 0;
+let shown = 0; // sab se nayi list jo lag chuki; der se aane wala purana jawab use na dabaye
+async function refresh(early?: Promise<MeResponse>) {
+  const turn = ++asked;
+  const data = await (early ?? api<MeResponse>('me'));
+  if (turn < shown) return;
+  apply(data);
+  shown = turn;
+  if (get().me) keepList(data);
+}
+function apply(data: MeResponse) {
   const saved = session.get();
   if (!saved || saved.username !== data.me.username || crypt.publicKeyOf(saved.secretKey) !== data.me.publicKey) throw failure('signed_out');
   const s = get();
@@ -183,8 +193,13 @@ export function openFromOutside(id: string) {
   if (wanted && get().me) resyncSoon();
 }
 
-export async function start() {
-  await refresh();
+/** early: safha khulte hi bheji hui request. Tab pichhli dafa ki list foran dikhti hai, aur taaza us ke upar aa jati hai. */
+export async function start(early?: Promise<MeResponse>) {
+  const kept = early && await keptList(session.get()?.username ?? '');
+  let quick = false;
+  if (kept) try { apply(kept); quick = true; } catch { /* kisi aur account ki list */ }
+  if (quick) refresh(early).catch((e: unknown) => { if (codeOf(e) === 'signed_out') signOut(); });
+  else await refresh(early);
   if (!get().me) return;
   // Login ke baad usi darwaze se andar jate hain.
   const door = document.getElementById('door');
@@ -196,32 +211,59 @@ export async function start() {
   native?.signedIn();
 }
 
+let heard = 0;       // server se aakhri khabar kab aayi
+let answers = false; // kya yeh server "zinda ho?" ka jawab deta hai
+let shut = 0;        // lagatar kitni dafa WebSocket khula hi nahi
 function connect() {
   if (asleep) return;
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
   ws = socket;
+  let open = false;
+  setTimeout(() => { if (!open && ws === socket && get().me) set({ offline: true }); }, 3000);
+  setTimeout(() => { if (!open) lost(socket); }, 12_000);
   socket.onopen = () => {
-    retry = 0;
+    open = true;
+    retry = shut = 0;
+    heard = Date.now();
     set({ offline: false });
-    resyncSoon();
+    say({ ping: 1 });
+    resync().then(warmTop, onSyncError);
   };
-  socket.onmessage = (e) => onEvent(JSON.parse(e.data as string) as ServerEvent);
-  socket.onclose = () => {
-    if (!get().me || ws !== socket || asleep) return;
-    set({ offline: true });
-    again();
+  socket.onmessage = (e) => {
+    heard = Date.now();
+    const event = JSON.parse(e.data as string) as ServerEvent | { type: 'pong' };
+    if (event.type === 'pong') answers = true; else onEvent(event);
   };
+  socket.onclose = () => { if (!open) shut++; lost(socket); };
+}
+/** Band hone ki khabar ka intezar nahi: mara hua connection kabhi kabhar kayi minute tak "khula" dikhta hai. */
+function lost(socket: WebSocket) {
+  if (ws !== socket) return;
+  ws = null;
+  socket.close();
+  if (!get().me || asleep) return;
+  set({ offline: true });
+  again();
+}
+function probe(wait: number) {
+  const socket = ws;
+  if (!answers || socket?.readyState !== WebSocket.OPEN) return;
+  const at = Date.now();
+  say({ ping: 1 });
+  setTimeout(() => { if (heard < at) lost(socket); }, wait);
 }
 function again() {
+  clearTimeout(retryTimer);
   retryTimer = window.setTimeout(reconnect, Math.min(15_000, 500 * 2 ** retry++));
 }
 function reconnect() {
-  api('me').then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
+  // Kuch networks WebSocket rok dete hain: tab naye messages isi raste se aate rehte hain.
+  (shut > 1 ? resync() : api('me?brief=1')).then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
 }
 function onSyncError(e: unknown) {
   if (codeOf(e) === 'signed_out') return signOut();
   if (!codeOf(e)) console.error(e);
-  ws?.close();
+  if (ws) lost(ws);
 }
 export function say(data: object) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
@@ -230,11 +272,13 @@ export function say(data: object) {
 export function watchConnection() {
   const hurry = () => {
     const s = get();
-    if (!s.me || document.hidden || !s.offline) return;
+    if (!s.me || document.hidden) return;
+    if (!s.offline) return probe(5000); // net badla ho ya device soya raha ho: connection zinda hai?
     clearTimeout(retryTimer);
     retry = 0;
     reconnect();
   };
+  setInterval(() => { if (!document.hidden) probe(10_000); }, 25_000);
   addEventListener('online', hurry);
   document.addEventListener('visibilitychange', () => {
     if ((native || pushOn()) && get().me) {
@@ -242,6 +286,7 @@ export function watchConnection() {
       clearTimeout(retryTimer);
       retry = 0;
       if (asleep) ws?.close();
+      else if (ws?.readyState === WebSocket.OPEN) hurry();
       else reconnect();
     } else {
       hurry();
@@ -267,6 +312,7 @@ function onEvent(e: ServerEvent) {
     case 'message': return addMessage(chat.id, e.message);
     case 'update': {
       const item = readMessage(eyes(), e.message);
+      if (chat.last?.id === item.id) keepNews(chat, e.message);
       return patchChat(chat.id, (c) => ({
         items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
         last: c.last?.id === item.id ? item : c.last,
@@ -278,7 +324,7 @@ function onEvent(e: ServerEvent) {
       return;
     }
     case 'read':
-      if (!(chat.last?.id && chat.last.from !== s.me.username && chat.last.id > e.id)) patchChat(chat.id, () => ({ unread: 0 }));
+      if (!(chat.last?.id && chat.last.from !== s.me.username && chat.last.id > e.id)) { patchChat(chat.id, () => ({ unread: 0 })); keepNews({ ...chat, unread: 0 }); }
       return;
     case 'typing': {
       const until = Date.now() + 5000;
@@ -318,6 +364,7 @@ export function addMessage(id: string, raw: RawMessage) {
     if (!mine) typing.delete(raw.from);
     return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine) };
   });
+  if (isNew) keepNews(get().chats.get(id)!, raw);
   if (!isNew || mine) return;
   if (s.current === id && !document.hidden) markRead();
   else if (!s.muted[id]) notifyBrowser(id, titleOf(get(), chat), 'New message');
@@ -330,6 +377,7 @@ export function markRead() {
   const last = sorted(chat).findLast((i) => i.id);
   if (!last) return;
   patchChat(chat.id, () => ({ unread: 0 }));
+  keepNews({ ...chat, unread: 0 });
   api('read', { chat: chat.id, id: last.id }).catch(() => {});
 }
 
@@ -341,6 +389,7 @@ export function signOut() {
   clearTimeout(retryTimer);
   dropRecording();
   stopPlayer();
+  forgetList();
   forgetFiles();
   emptyOutbox();
   rows.clear();

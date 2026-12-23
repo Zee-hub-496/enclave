@@ -33,15 +33,30 @@ export function errorText(e: unknown) {
 const FALLBACK = 'Something went wrong. Please try again.';
 
 export async function api<T = unknown>(path: string, body?: object): Promise<T> {
+  // Kamzor internet par jawab kabhi aata hi nahi: hadd ke baghair app hamesha intezar karti rehti.
+  // Sirf mangwane wali request khud dobara jati hai; bhejne wali ka faisla bulane wala karta hai.
+  for (let left = body ? 0 : 2; ; left--) {
+    try {
+      return await ask<T>(path, body);
+    } catch (e) {
+      if (codeOf(e) !== 'offline' || !left || !navigator.onLine) throw e;
+      await new Promise((go) => { setTimeout(go, left === 2 ? 400 : 1500); });
+    }
+  }
+}
+async function ask<T>(path: string, body?: object): Promise<T> {
   let res: Response;
+  let data;
   try {
-    res = await fetch(`/api/${path}`, body ? {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    } : undefined);
+    res = await fetch(`/api/${path}`, {
+      signal: AbortSignal.timeout(body ? 40_000 : 20_000),
+      ...(body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    });
+    data = await res.json().catch((e: unknown) => { if (e instanceof SyntaxError) return { error: 'server' }; throw e; });
   } catch {
     throw failure('offline');
   }
-  const data = await res.json().catch(() => ({ error: 'server' }));
+  if (res.status >= 502 && res.status <= 504) throw failure('offline'); // server abhi dobara chal raha hai: yeh jawab beech wale ka hai
   if (!res.ok) throw failure(data.error);
   return data;
 }
@@ -65,19 +80,25 @@ export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track
 export async function download(id: string, { moved, signal }: Track) {
   const parts: Uint8Array[] = [];
   let got = 0;
+  const still = new AbortController(); // 30 second kuch na aaye to rasta band samjhein
+  let timer = 0;
+  const alive = () => { clearTimeout(timer); timer = window.setTimeout(() => still.abort(), 30_000); };
+  signal.addEventListener('abort', () => still.abort());
+  alive();
   try {
-    const res = await fetch(`/api/file?id=${id}`, { signal });
+    const res = await fetch(`/api/file?id=${id}`, { signal: still.signal });
     if (!res.ok) throw failure(res.status === 404 ? 'no_file' : 'server');
     const all = Number(res.headers.get('Content-Length'));
     const reader = res.body!.getReader();
     for (let next = await reader.read(); !next.done; next = await reader.read()) {
       parts.push(next.value);
       got += next.value.length;
+      alive();
       if (all) moved(got, all);
     }
   } catch (e) {
     throw e instanceof Failure ? e : failure(signal.aborted ? 'stopped' : 'offline');
-  }
+  } finally { clearTimeout(timer); }
   const data = new Uint8Array(got);
   let at = 0;
   for (const part of parts) { data.set(part, at); at += part.length; }
