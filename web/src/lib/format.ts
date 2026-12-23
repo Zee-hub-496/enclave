@@ -22,7 +22,7 @@ export function lastSeen(ts: number, now = Date.now()) {
 }
 
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file'>, string> = { image: 'Photo', video: 'Video' };
+const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`';
 export type Piece = string | { style: Style; inside: Piece[] };
@@ -40,6 +40,7 @@ export const plain = (text: string): string => {
 };
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
+  if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
   if (c.text || c.kind === 'text') return plain(c.text);
   if (c.kind === 'voice') return `Voice note ${minutes(c.file?.seconds ?? 0)}`;
   return c.kind === 'file' ? c.file?.name ?? 'File' : LABEL[c.kind];

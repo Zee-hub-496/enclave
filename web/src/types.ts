@@ -1,4 +1,4 @@
-export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file';
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll';
 
 export interface FileInfo {
   id?: string;
@@ -19,8 +19,10 @@ export interface Content {
   file?: FileInfo;
   reply?: Quote | null;
   forwarded?: boolean;
+  options?: string[]; // sirf poll: text sawal hai, yeh jawab
 }
 export interface Reaction { from: string; emoji: string }
+export interface Vote { from: string; choice: number }
 
 export interface Item {
   id?: number; // server ne qabool kiya to milti hai
@@ -31,6 +33,7 @@ export interface Item {
   edited?: boolean;
   content: Content | null; // null: khul nahi saka
   reactions: Reaction[];
+  votes?: Vote[];
   blob?: Blob; // sirf bhejne ke dauran
   failed?: string | null;
 }
@@ -81,6 +84,8 @@ export interface Me {
   self: Uint8Array;
   photo: string | null;
   about: string;
+  hidePresence: boolean;
+  noReceipts: boolean;
 }
 export interface Stub { username: string; name: string; ts?: number }
 
@@ -89,6 +94,7 @@ export interface RawMessage {
   id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean;
   box: string; key?: string; v1?: boolean;
   reactions: (Sealed & { from: string })[];
+  votes?: (Sealed & { from: string })[];
 }
 export interface RawChat {
   id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;
@@ -106,7 +112,7 @@ export interface Settings {
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
-  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[] };
+  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean };
   members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
   chats: RawChat[];
 }

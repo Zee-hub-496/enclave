@@ -9,6 +9,9 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ## Features
 
 - **Chats:** direct and group, with replies, reactions, edit, forward, delete for me or for everyone, select several messages at once, and clear chat
+- **Polls:** a question with up to ten answers in a group. Votes are encrypted, and everyone sees the results live
+- **Privacy:** hide your online and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
+- **Message info:** see who has read your message, and who it has reached
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
 - **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
 - **Starred messages:** keep messages in a list under Settings. Stars stay on your device, locked with your own key

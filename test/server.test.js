@@ -327,6 +327,46 @@ test('apne liye mitana aur chat khali karna: sirf mere liye, doosre ke paas sab 
   live.ws.close();
 });
 
+test('poll ke vote: har shakhs ka ek, badla ja sakta hai, ajnabi nahi de sakta', async () => {
+  const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  const votes = async () => (await ali.call('messages?chat=ali:sara')).messages.find((m) => m.id === id).votes;
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).status, 200);
+  const second = sealed('ali', 'sara');
+  await sara.call('vote', { id, ...second });
+  assert.deepEqual((await votes()).map((v) => [v.from, v.box]), [['sara', second.box]]);
+  assert.equal(typeof (await votes())[0].key, 'string'); // sirf ali ki chaabi
+  assert.equal((await omar.call('vote', { id, ...sealed('omar') })).status, 404);
+  await sara.call('vote', { id });
+  assert.deepEqual(await votes(), []);
+});
+
+test('raaz: online aur blue ticks chhupane wala doosron ke bhi nahi dekhta', async () => {
+  const live = await ali.listen();
+  const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  const saraIn = async (c) => (await c.call('me')).members.find((m) => m.username === 'sara');
+  const readBySara = async () => (await chatOf(ali, 'ali:sara')).members.find((m) => m.username === 'sara').read;
+  assert.equal((await sara.call('privacy', { hidePresence: 'haan', noReceipts: false })).status, 400);
+
+  assert.equal((await sara.call('privacy', { hidePresence: true, noReceipts: true })).status, 200);
+  assert.equal('online' in (await saraIn(ali)), false);
+  assert.equal('lastSeen' in (await saraIn(ali)), false);
+  assert.equal('online' in (await sara.call('me')).members.find((m) => m.username === 'ali'), false); // badle mein woh bhi nahi dekhti
+  const me = (await sara.call('me')).me;
+  assert.deepEqual([me.hidePresence, me.noReceipts], [true, true]);
+
+  live.events.length = 0;
+  await sara.call('read', { chat: 'ali:sara', id });
+  await until(() => live.events.some((e) => e.type === 'receipt' && e.username === 'sara'));
+  assert.equal(live.events.find((e) => e.type === 'receipt' && e.username === 'sara').read, undefined);
+  assert.equal(await readBySara(), 0);
+  assert.equal((await chatOf(sara, 'ali:sara')).unread, 0); // apne liye parha hua hi hai
+
+  await sara.call('privacy', { hidePresence: false, noReceipts: false });
+  assert.equal(await readBySara() >= id, true);
+  assert.equal('online' in (await saraIn(ali)), true);
+  live.ws.close();
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
@@ -535,7 +575,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 5);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 6);
   await b2.close();
 });
 

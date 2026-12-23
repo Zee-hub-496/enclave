@@ -1,10 +1,10 @@
 // Server se aaya hua band data kholna. Dost ka app badla hua bhi ho sakta hai: har cheez ki shakal jaanchte hain.
 import * as crypt from '../lib/crypto';
 import type { GroupInfo, Star } from '../lib/local';
-import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed } from '../types';
+import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
-const KINDS = new Set(['text', 'image', 'video', 'voice', 'file']);
+const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll']);
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => !!v && typeof v === 'object';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -16,12 +16,18 @@ export function sharedWith({ me, people }: Eyes, username: string): Uint8Array |
   return p && !p.keyChanged ? p.shared : null;
 }
 
+export const MAX_OPTIONS = 10;
 export function checked(c: unknown): Content | null {
   if (!isObject(c) || !KINDS.has(c.kind as string)) return null;
   const kind = c.kind as Kind;
   let file: FileInfo | undefined;
+  let options: string[] | undefined;
   if (kind === 'text') {
     if (typeof c.text !== 'string') return null;
+  } else if (kind === 'poll') {
+    if (typeof c.text !== 'string' || !Array.isArray(c.options)) return null;
+    options = c.options.slice(0, MAX_OPTIONS).map((o) => text(o).slice(0, 100));
+    if (options.length < 2) return null;
   } else {
     const f = c.file;
     if (!isObject(f) || typeof f.id !== 'string' || typeof f.key !== 'string') return null;
@@ -32,7 +38,7 @@ export function checked(c: unknown): Content | null {
     };
   }
   const reply = isObject(c.reply) ? { cid: text(c.reply.cid), from: text(c.reply.from), text: text(c.reply.text) } : null;
-  return { kind, text: text(c.text), file, reply, forwarded: !!c.forwarded };
+  return { kind, text: kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }) };
 }
 
 export function readMessage(eyes: Eyes, raw: RawMessage): Item {
@@ -52,7 +58,13 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     const c = shared && crypt.unseal(r, { from: r.from, chat: raw.chat }, shared);
     if (c?.kind === 'react' && c.target === raw.cid && typeof c.emoji === 'string') reactions.push({ from: r.from, emoji: c.emoji.slice(0, 16) });
   }
-  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, content: checked(content), reactions };
+  const votes: Vote[] = [];
+  for (const v of raw.votes ?? []) {
+    const shared = sharedWith(eyes, v.from);
+    const c = shared && crypt.unseal(v, { from: v.from, chat: raw.chat }, shared);
+    if (c?.kind === 'vote' && c.target === raw.cid && Number.isSafeInteger(c.choice) && (c.choice as number) >= 0) votes.push({ from: v.from, choice: c.choice as number });
+  }
+  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, content: checked(content), reactions, votes };
 }
 
 /** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */

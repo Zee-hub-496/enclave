@@ -84,13 +84,24 @@ const V5 = `
   CREATE INDEX hidden_message ON hidden (message);
 `;
 
+// Raaz ki settings, aur poll ke vote (reaction ki tarah lock shuda: server ko pata nahi kis ko vote diya).
+const V6 = `
+  ALTER TABLE users ADD COLUMN hide_presence INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN no_receipts INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE votes (
+    message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL,
+    PRIMARY KEY (message, username));
+`;
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 5) return db;
+  if (version >= 6) return db;
 
   db.exec('BEGIN');
   try {
@@ -100,8 +111,9 @@ export function openDb(path) {
     }
     if (version < 3) db.exec(V3);
     if (version < 4) db.exec(V4);
-    db.exec(V5);
-    db.exec('PRAGMA user_version = 5; COMMIT');
+    if (version < 5) db.exec(V5);
+    db.exec(V6);
+    db.exec('PRAGMA user_version = 6; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

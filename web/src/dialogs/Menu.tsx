@@ -17,6 +17,7 @@ const close = () => set({ sheet: null });
 export function Menu({ picks }: { picks: Picks }) {
   const sheet = useApp((s) => s.sheet);
   const pop = !!sheet?.at && !onPhone() && hasMouse();
+  const groupOpen = useApp((s) => s.chats.get(s.current ?? '')?.kind === 'group');
   useLayoutEffect(() => {
     if (!sheet) return;
     const el = document.getElementById('sheet')!;
@@ -33,6 +34,7 @@ export function Menu({ picks }: { picks: Picks }) {
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
           {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Camera</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
+          {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
         </div>
       )}
       {!pop && <div className="actions"><Act icon="close" onClick={() => {}}>Close</Act></div>}
@@ -89,6 +91,7 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
         {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
         {(starred || (c && item.id)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
         {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
+        {mine && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
         {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
         {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}

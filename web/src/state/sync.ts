@@ -51,7 +51,7 @@ function apply(data: MeResponse) {
   const self = crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = readProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '' };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts };
 
   let known = pins.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {

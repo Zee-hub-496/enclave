@@ -9,7 +9,7 @@ export type InfoView =
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
-  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' };
+  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
 /** Khule hue dabbe (dialogs) aur menu. */
@@ -25,6 +25,7 @@ export interface Ui {
   add: boolean;
   deleting: boolean;
   emoji: boolean;
+  poll: string | null; // naya poll kis chat ke liye
 }
 
 export interface State extends Ui {
@@ -52,7 +53,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null };
 const nobody = {
   ...closed,
   me: null,

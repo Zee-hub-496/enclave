@@ -7,7 +7,7 @@ import { Character } from './Character';
 
 export type IconName = 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
-  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'pin' | 'sun' | 'settings' | 'at' | 'star';
+  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll';
 
 export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
   <svg className={className} aria-hidden="true"><use href={`#i-${name}`} /></svg>

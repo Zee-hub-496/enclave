@@ -44,6 +44,7 @@ function View({ info }: { info: InfoView }) {
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
+    case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
 }
 const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -236,6 +237,35 @@ function Forward({ item }: { item: Item }) {
           </Button>
         ))}
       </div>
+    </Sheet>
+  );
+}
+
+// ---------- message ki maloomat: kis ne parha, kis tak pohancha ----------
+function MessageInfo({ chatId, cid }: { chatId: string; cid: string }) {
+  const me = useMe();
+  const chat = useApp((s) => s.chats.get(chatId));
+  const item = chat?.items.get(cid);
+  const preview = useApp((s) => (item ? previewIn(s, chat, item.content) : ''));
+  const people = useApp((s) => s.people);
+  if (!chat || !item?.id) return <Sheet title="Message info"><p className="hint info-hint">This message is no longer in the chat.</p></Sheet>;
+  const id = item.id;
+  const others = [...chat.members.values()].filter((m) => m.username !== me.username);
+  const groups: [string, typeof others][] = [
+    ['Read by', others.filter((m) => m.read >= id)],
+    ['Delivered to', others.filter((m) => m.read < id && m.delivered >= id)],
+    ['Not delivered yet', others.filter((m) => m.delivered < id && m.read < id)],
+  ];
+  return (
+    <Sheet title="Message info">
+      <p className="info-preview cut" dir="auto">{preview}</p>
+      <p className="hint info-hint">Sent {whenText(item.ts)}</p>
+      {groups.filter(([, list]) => list.length).map(([title, list]) => (
+        <section key={title} className="lines"><h3>{title}</h3>
+          {list.map((m) => <PersonLine key={m.username} person={{ username: m.username, name: personName({ me, people }, m.username) }} />)}
+        </section>
+      ))}
+      {me.noReceipts && <p className="hint info-hint">You turned off read receipts, so you cannot see who read your messages.</p>}
     </Sheet>
   );
 }

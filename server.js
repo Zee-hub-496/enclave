@@ -152,6 +152,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           JOIN msgs s ON s.chat = c.id AND s.id > m.since WHERE m.username = ?1 AND s.sender != ?1`).all(u).map((r) => r.sender),
   ]);
   const pushAll = (usernames, data) => { for (const u of usernames) push(u, data); };
+  // Raaz: jo apna online/last seen ya "parh liya" chhupata hai, woh doosron ka bhi nahi dekhta.
+  const settingsOf = (u) => q('SELECT hide_presence, no_receipts FROM users WHERE username = ?').get(u) ?? { hide_presence: 0, no_receipts: 0 };
+  const hidesPresence = (u) => !!settingsOf(u).hide_presence;
+  const hidesReceipts = (u) => !!settingsOf(u).no_receipts;
+  const readSeenBy = (viewer, reader) => viewer === reader || (!hidesReceipts(viewer) && !hidesReceipts(reader));
+  const pushPresence = (name, data) => {
+    if (hidesPresence(name)) return;
+    pushAll(friendsOf(name).filter((f) => !hidesPresence(f)), data);
+  };
   const befriend = (x, y) => {
     for (const u of [x, y]) if (friendsOf(u).length >= MAX_CONTACTS) fail(400, 'too_many_contacts');
     setLink(x, y, 'friends', x);
@@ -212,6 +221,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const requireChat = (me, id) => findChat(me.username, id) ?? fail(404, 'no_chat');
   const usersIn = (chat) => q('SELECT username FROM chat_members WHERE chat = ?').all(chat).map((r) => r.username);
   const pushChat = (chat, data) => { for (const u of usersIn(chat)) push(u, data); };
+  /** "Parh liya" sirf unhein jinhein dikhna chahiye; baqi ko sirf "pohanch gaya". */
+  const pushReceipt = (chat, username, read, delivered) => {
+    for (const u of usersIn(chat)) {
+      push(u, readSeenBy(u, username) ? { type: 'receipt', chat, username, read, delivered } : { type: 'receipt', chat, username, delivered });
+    }
+  };
 
   // Do doston ki chat pehle message par khud ban jati hai.
   const chatFor = (me, id) => {
@@ -232,6 +247,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited,
     v1: m.keys === null, key: m.keys && (JSON.parse(m.keys)[username] ?? null),
     reactions: q('SELECT * FROM reactions WHERE message = ?').all(m.id)
+      .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
+    votes: q('SELECT * FROM votes WHERE message = ?').all(m.id)
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
   });
   const messageById = (id) => (Number.isSafeInteger(id) && q('SELECT * FROM msgs WHERE id = ?').get(id)) || fail(404, 'no_message');
@@ -345,7 +362,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         return {
           id: c.id, kind: c.kind, owner: c.owner,
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
-          members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id),
+          members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
+            .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
           unread: q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}`)
             .get(c.id, me.username, c.read_id, c.since, me.username).n,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
@@ -362,6 +380,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
           profile: brief ? null : sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
+          hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts,
         },
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
         canInvite: !!me.is_admin || setting('join') === 'open',
@@ -369,7 +388,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
           // Online aur last seen sirf contacts ko.
-          ...(friends.has(u.username) ? { online: isOnline(u.username), lastSeen: u.last_seen } : {}),
+          ...(friends.has(u.username) && !u.hide_presence && !me.hide_presence ? { online: isOnline(u.username), lastSeen: u.last_seen } : {}),
           profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)),
         })),
         requests: pending(false), sent: pending(true),
@@ -478,9 +497,32 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         q(`UPDATE chat_members SET since = ?1, read_id = MAX(read_id, ?1), delivered_id = MAX(delivered_id, ?1)
            WHERE chat = ?2 AND username = ?3`).run(top, chat.id, me.username);
         q('DELETE FROM hidden WHERE username = ? AND message IN (SELECT id FROM msgs WHERE chat = ? AND id <= ?)').run(me.username, chat.id, top);
-        if (top > chat.read_id) pushChat(chat.id, { type: 'receipt', chat: chat.id, username: me.username, read: top, delivered: top });
+        if (top > chat.read_id) pushReceipt(chat.id, me.username, top, top);
       }
       push(me.username, { type: 'chats' });
+      return { ok: true };
+    },
+
+    // Poll par vote: reaction ki tarah, har shakhs ka ek. Khali box = vote wapas.
+    'POST /api/vote'({ me, body }) {
+      limit(`vote|${me.username}`, 120, 60_000);
+      const m = messageById(body.id);
+      if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
+      q('DELETE FROM votes WHERE message = ? AND username = ?').run(m.id, me.username);
+      if (body.box) {
+        const { cid, box, keys } = checkSealed(body);
+        q('INSERT INTO votes VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, cid, box, keys);
+      }
+      pushMessage('update', m);
+      return { ok: true };
+    },
+
+    'POST /api/privacy'({ me, body }) {
+      const { hidePresence, noReceipts } = body;
+      if (typeof hidePresence !== 'boolean' || typeof noReceipts !== 'boolean') fail(400, 'bad_request');
+      q('UPDATE users SET hide_presence = ?, no_receipts = ? WHERE username = ?').run(Number(hidePresence), Number(noReceipts), me.username);
+      // Sab ki list taaza: kis ka online aur kis ke blue ticks dikhte hain, badal gaya.
+      pushAll([me.username, ...visibleTo(me.username)], { type: 'chats' });
       return { ok: true };
     },
 
@@ -491,7 +533,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (id > chat.read_id) {
         q('UPDATE chat_members SET read_id = ?1, delivered_id = MAX(delivered_id, ?1) WHERE chat = ?2 AND username = ?3')
           .run(id, chat.id, me.username);
-        pushChat(chat.id, { type: 'receipt', chat: chat.id, username: me.username, read: id, delivered: id });
+        pushReceipt(chat.id, me.username, id, id);
         push(me.username, { type: 'read', chat: chat.id, id });
       }
       return { ok: true };
@@ -847,7 +889,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const wasOnline = isOnline(name);
       if (!sockets.has(name)) sockets.set(name, new Set());
       sockets.get(name).add(ws);
-      if (!background && !wasOnline) pushAll([name, ...friendsOf(name)], { type: 'presence', username: name, online: true });
+      if (!background && !wasOnline) { push(name, { type: 'presence', username: name, online: true }); pushPresence(name, { type: 'presence', username: name, online: true }); }
       // App se sirf ek cheez aati hai: "likh raha hai" / "record kar raha hai".
       let lastTyping = 0;
       ws.on('message', (data) => {
@@ -865,7 +907,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (background || isOnline(name)) return;
         const lastSeen = Date.now();
         q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
-        pushAll(friendsOf(name), { type: 'presence', username: name, online: false, lastSeen });
+        pushPresence(name, { type: 'presence', username: name, online: false, lastSeen });
       });
     });
   });

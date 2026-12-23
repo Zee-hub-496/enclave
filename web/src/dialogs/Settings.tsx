@@ -25,6 +25,7 @@ export function Settings() {
         <header className="page-head"><Button className="icon" aria-label="Close" data-close onClick={close}><Icon name="back" /></Button><h2 id="settings-title">Settings</h2></header>
         <Profile />
         <Appearance />
+        <Privacy />
         <Rest />
       </>}
     </Dialog>
@@ -64,6 +65,29 @@ function Appearance() {
           <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
+    </div>
+  );
+}
+
+/** Dono taraf barabar: jo chhupata hai woh doosron ka bhi nahi dekhta. */
+function Privacy() {
+  const me = useMe();
+  const [busy, setBusy] = useState(false);
+  const save = async (change: { hidePresence?: boolean; noReceipts?: boolean }) => {
+    setBusy(true);
+    try {
+      await api('privacy', { hidePresence: me.hidePresence, noReceipts: me.noReceipts, ...change });
+      await resync();
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div id="privacy" className="lines">
+      <h3>Privacy</h3>
+      <Button id="hide-presence" className="line" role="switch" aria-checked={me.hidePresence} disabled={busy} onClick={() => void save({ hidePresence: !me.hidePresence })}>
+        <Icon name="eye" /><span>Hide online and last seen</span><i className="switch" /></Button>
+      <Button id="no-receipts" className="line" role="switch" aria-checked={me.noReceipts} disabled={busy} onClick={() => void save({ noReceipts: !me.noReceipts })}>
+        <Icon name="two" /><span>Turn off read receipts</span><i className="switch" /></Button>
+      <p className="hint privacy-note">If you hide these, you cannot see them for other people either.</p>
     </div>
   );
 }

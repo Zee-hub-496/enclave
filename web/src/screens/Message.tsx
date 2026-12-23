@@ -6,7 +6,7 @@ import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, react, resend } from '../state/outbox';
+import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
@@ -87,6 +87,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
+          : c.kind === 'poll' ? <Poll item={item} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
@@ -108,6 +109,38 @@ function show(p: Piece, i: number, group: boolean): React.ReactNode {
   if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;
   const Tag = TAG[p.style];
   return <Tag key={i}>{p.inside.map((q, n) => show(q, n, group && p.style !== '`'))}</Tag>;
+}
+
+/** Poll: har jawab ki patti utni bhari jitne vote. Apna jawab dobara dabane se vote wapas. */
+function Poll({ item }: { item: Item }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const c = item.content!;
+  const options = c.options ?? [];
+  const votes = (item.votes ?? []).filter((v) => v.choice < options.length);
+  const mine = votes.find((v) => v.from === me.username)?.choice;
+  return (
+    <div className="poll">
+      <strong className="poll-q" dir="auto">{c.text}</strong>
+      <ol className="poll-options">
+        {options.map((o, i) => {
+          const by = votes.filter((v) => v.choice === i).map((v) => personName({ me, people }, v.from));
+          const share = votes.length ? Math.round((by.length * 100) / votes.length) : 0;
+          return (
+            <li key={i}>
+              <Button className={`poll-option${mine === i ? ' own' : ''}`} aria-pressed={mine === i} disabled={!item.id} title={by.join(', ')}
+                onClick={() => void vote(item, i)}>
+                <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden="true" />
+                <span className="poll-label" dir="auto">{o}</span>
+                <span className="poll-count">{by.length}</span>
+              </Button>
+            </li>
+          );
+        })}
+      </ol>
+      <small className="poll-total">{votes.length === 1 ? '1 vote' : `${votes.length} votes`}{mine === undefined && item.id ? ', tap an answer to vote' : ''}</small>
+    </div>
+  );
 }
 
 function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {

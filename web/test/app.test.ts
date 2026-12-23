@@ -68,6 +68,18 @@ describe('encryption', () => {
 });
 
 describe('badla hua app jo bhi bheje', () => {
+  it('poll: kam se kam do jawab, aur vote sirf usi poll ka maana jata hai', () => {
+    expect(checked({ kind: 'poll', text: 'Kahan?', options: ['a'] })).toBeNull();
+    expect(checked({ kind: 'poll', text: 'Kahan?', options: ['a', 'b'] })?.options).toEqual(['a', 'b']);
+    const raw = message('ali', 'g:x', { kind: 'poll', text: 'Kahan?', options: ['a', 'b'] }, 'sara');
+    const ballot = (target: string, choice: number) => {
+      const s = crypt.seal({ kind: 'vote', target, choice }, { from: 'omar', chat: 'g:x', cid: crypt.randomId() }, lock('omar', ['sara']));
+      return { from: 'omar', cid: s.cid, box: s.box, key: s.keys.sara };
+    };
+    const seen = readMessage(eyesOf('sara'), { ...raw, votes: [ballot(raw.cid, 1), ballot(crypt.randomId(), 0)] });
+    expect(seen.content?.options).toEqual(['a', 'b']);
+    expect(seen.votes).toEqual([{ from: 'omar', choice: 1 }]);
+  });
   it('ghalat shakal rad hoti hai', () => {
     for (const c of [null, 5, 'x', {}, { kind: 'naya' }, { kind: 'text', text: { a: 1 } }, { kind: 'image' }, { kind: 'file', file: { id: 'x' } }]) expect(checked(c)).toBeNull();
   });

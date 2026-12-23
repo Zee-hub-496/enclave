@@ -14,6 +14,7 @@
 |---|---|
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
 | Group names and photos, profile photos, status text | The server cannot open them |
+| Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |
