@@ -14,8 +14,8 @@ export const Icon = ({ name, className }: { name: IconName; className?: string }
 export const Wordmark = () => <span className="wordmark">Enclave</span>;
 export const Logo = ({ className = '' }: { className?: string }) => (
   <svg className={`logo ${className}`} viewBox="0 0 512 512" aria-hidden="true">
-    <path className="wall" pathLength="1" d="M116 392V244C116 162 180 108 256 72c76 36 140 90 140 172v148z" />
-    <path className="word" d="M178 250h156a22 22 0 0 1 22 22v62a22 22 0 0 1-22 22h-92l-44 34v-34h-20a22 22 0 0 1-22-22v-62a22 22 0 0 1 22-22z" />
+    <path className="wall" pathLength="1" d="M256 68L451.9 210.3L377.1 440.7L134.9 440.7L60.1 210.3zM118.9 229.4L171.2 390.7L340.8 390.7L393.1 229.4L256 129.8z" />
+    <path className="word" d="M256 166.9L357.9 240.9L319 360.7L193 360.7L154.1 240.9z" />
   </svg>
 );
 

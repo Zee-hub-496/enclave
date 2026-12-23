@@ -123,7 +123,7 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
 ));
 
 /** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
-type Place = [x: number, y: number, wide: number];
+type Place = [x: number, y: number, high: number, wide: number];
 function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean) {
   const places = useRef(new Map<Element, Place>());
   const last = useRef<{ current: string | null; scroll: number }>({ current: null, scroll: 0 });
@@ -152,15 +152,19 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
     const now = new Map<Element, Place>();
     let n = 0;
     const shown = on && !calm() ? parent.current!.scrollTop + parent.current!.clientHeight : 0;
-    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) now.set(el, [el.offsetLeft, el.offsetTop, el.querySelector<HTMLElement>('.avatar')!.offsetWidth]);
-    for (const [el, [x, y, wide]] of now as Map<HTMLElement, Place>) {
+    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) {
+      const a = el.querySelector<HTMLElement>('.avatar')!;
+      now.set(el, [el.offsetLeft, el.offsetTop, a.offsetHeight, a.offsetWidth]);
+    }
+    for (const [el, [x, y, high, wide]] of now as Map<HTMLElement, Place>) {
       if (y > shown) continue;
       const before = was.get(el);
       if (before === undefined) {
         if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 28, fill: 'backwards' });
         n++;
-      } else if (before[0] !== x || before[1] !== y - slid || before[2] !== wide) {
-        move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y + slid}px) scale(${before[2] / wide})` }, { transform: 'none' }], { duration: 360 });
+      } else if (before[0] !== x || before[1] !== y - slid || before[2] !== high || before[3] !== wide) {
+        const by = before[2] / high; // shakal apni jagah ke beech mein hoti hai
+        move(el, [{ transform: `translate(${before[0] - x + before[3] / 2 - (by * wide) / 2}px, ${before[1] - y + slid}px) scale(${by})` }, { transform: 'none' }], { duration: 360 });
       }
     }
     places.current = now;

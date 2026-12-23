@@ -13,13 +13,13 @@ export function move(el: HTMLElement | null | undefined, frames: Keyframe[], opt
 }
 const settled = (animation: Animation | null) => animation?.finished?.catch(() => {});
 
-// Khirki se kamre mein jana aur wapas aana. Kamre ke rang ki aik mehrab screen ke upar phailti ya simatti hai.
+// Khirki se kamre mein jana aur wapas aana. Kamre ke rang ki aik paanch-kona screen ke upar phailti ya simatti hai.
 // Is par sirf transform aur opacity chalte hain, is liye graphics card isay khud chalata hai: neeche naya screen
 // banne ya messages khulne mein waqt lage to bhi harkat nahi atakti.
 export type Way = 'into' | 'back' | 'swap';
 const SVG = 'http://www.w3.org/2000/svg';
-const ARCH = 'M0 1V.5375C0 .281.229.1125.5 0 .771.1125 1 .281 1 .5375V1z';
-const TALL = 2.2; // itni oonchi ke gol hissa screen se upar reh jaye
+const PENTAGON = 'M.5 0L1 .382L.809 1H.191L0 .382z';
+const FLAT = 0.951; // paanch-kone ki oonchai, chaurai ke hisab se
 let settle: (() => void) | null = null;
 /** Khirki ki asal jagah. Khirkiyan khud bhi khisak rahi hoti hain, is liye getBoundingClientRect raaste ki jagah batata. */
 function place(el: Element | null | undefined): DOMRect | undefined {
@@ -46,13 +46,17 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
   svg.setAttribute('viewBox', '0 0 1 1');
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.append(document.createElementNS(SVG, 'path'));
-  svg.firstElementChild!.setAttribute('d', ARCH);
+  svg.firstElementChild!.setAttribute('d', PENTAGON);
   leaf.append(svg);
-  const box = { x: room.x, y: room.bottom - room.height * TALL, w: room.width, h: room.height * TALL };
+  // Itna bara ke poora kamra us ke andar aa jaye: upar ki dhalan aur neeche ki tangi dono ka hisaab.
+  const w = Math.max(room.width + room.height * 0.526, (room.width * 0.363 + room.height) / FLAT) + 4;
+  const box = { x: room.x + (room.width - w) / 2, y: room.y - room.width * 0.363 - 2, w, h: w * FLAT };
   Object.assign(leaf.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
   const small = () => {
     let r = place(door());
-    if (!r?.width || r.bottom < 0 || r.top > innerHeight) r = new DOMRect(room.x + room.width * 0.35, room.bottom - room.height * 0.4, room.width * 0.3, room.height * 0.4);
+    if (!r?.width || r.bottom < 0 || r.top > innerHeight) r = new DOMRect(room.x + room.width * 0.35, room.y + room.height * 0.35, room.width * 0.3, room.width * 0.3 * FLAT);
+    const [high, wide] = [Math.min(r.height, r.width * FLAT), Math.min(r.width, r.height / FLAT)]; // jagah chaurkhane ki hai, shakal us ke beech mein
+    r = new DOMRect(r.x + (r.width - wide) / 2, r.y + (r.height - high) / 2, wide, high);
     return `translate(${r.x - box.x}px, ${r.y - box.y}px) scale(${r.width / box.w}, ${r.height / box.h})`;
   };
   return new Promise((resolve) => {
@@ -73,8 +77,8 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
       const a = leaf.animate(frames, { fill: 'both', ...options });
       if (next) a.finished.then(() => { if (settle === end) next(); }, () => {});
     };
-    const leave = (to = small()) => {
-      play([{ transform: 'none' }, { transform: to }], { duration: 340, easing: 'cubic-bezier(.4, 0, .1, 1)' }, end);
+    const leave = (to = small(), from = 'none') => {
+      play([{ transform: from }, { transform: to }], { duration: 340, easing: 'cubic-bezier(.4, 0, .1, 1)' }, end);
       play([{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: 230 });
     };
     const late = setTimeout(() => end(), 1600); // screen ruki hui ho to bhi app na ruke
@@ -91,7 +95,8 @@ export function passage(way: Way, tint: string, room: DOMRect, door: () => Eleme
     } else {
       const to = small();
       run();
-      leave(to);
+      const by = room.width / w; // kamre ke andar se shuru, taake list na dhake
+      leave(to, `translate(${(w - room.width) / 2}px, ${room.y + (room.height - room.width * FLAT) / 2 - box.y}px) scale(${by})`);
     }
   });
 }

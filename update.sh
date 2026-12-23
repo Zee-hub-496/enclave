@@ -11,7 +11,7 @@ BACKUPS="$(dirname "$PWD")/enclave-backups"
 install -d -m 700 -o 1000 -g 1000 "$BACKUPS"
 
 # Files that older versions had and this one does not.
-rm -f public/{crypto,media,motion,net,hero}.js public/style.css public/jaali.svg
+rm -f public/{crypto,media,motion,net,hero}.js public/style.css public/jaali.svg public/arch.svg
 
 echo "1/3 Building the new version (this can take a few minutes)..."
 docker build -q -t "$NAME" . >/dev/null
