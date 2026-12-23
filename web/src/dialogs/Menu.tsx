@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { copyText, pinMessage, replyTo, saveFile, startEdit, toggleFront, toggleMute } from '../state/actions';
+import { copyText, pinMessage, replyTo, saveFile, startEdit, toggleFront, toggleMute, toggleStar } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named } from '../state/select';
@@ -71,6 +71,7 @@ function ChatMenu({ id }: { id: string }) {
 function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
   const me = useMe();
   const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
+  const starred = useApp((s) => !!s.stars[cid]);
   const isPinned = useApp((s) => !!item?.id && !!s.chats.get(chatId)?.pinned.some((p) => p.id === item.id));
   const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
   if (!item) return null;
@@ -85,6 +86,7 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
         {c?.text && <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy text</Act>}
         {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
+        {(starred || (c && item.id)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
         {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
         {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}

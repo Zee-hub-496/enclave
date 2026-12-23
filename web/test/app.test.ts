@@ -3,7 +3,7 @@ import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, codeFrom, dayName, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
-import { checked, readGroup, readMessage, recipients, type Eyes } from '../src/state/read';
+import { checked, readGroup, readMessage, readStar, recipients, type Eyes } from '../src/state/read';
 import { chatList, statusOf } from '../src/state/select';
 import { newChat } from '../src/state/store';
 import type { Chat, Me, Person, RawChat, RawMessage } from '../src/types';
@@ -40,6 +40,15 @@ describe('encryption', () => {
     expect(readMessage(eyesOf('sara'), { ...raw, box: `${raw.box.slice(0, -4)}AAAA` }).content).toBeNull();
     expect(readMessage(eyesOf('omar'), raw).content).toBeNull();
     expect(readMessage(eyesOf('sara', ['ali']), raw).content).toBeNull(); // key badal chuki
+  });
+  it('sitara lagi nakal sirf meri apni key se khulti hai', () => {
+    const { me } = eyesOf('ali');
+    const cid = crypt.randomId();
+    const s = crypt.seal({ kind: 'text', text: 'yaad rakhna' }, { from: 'ali', chat: 'starred', cid }, [{ username: 'ali', shared: me.self }]);
+    const star = { chat: 'ali:sara', id: 1, from: 'sara', ts: 1, at: 1, box: s.box, key: s.keys.ali! };
+    expect(readStar(me, cid, star)?.text).toBe('yaad rakhna');
+    expect(readStar(eyesOf('sara').me, cid, star)).toBeNull();
+    expect(readStar(me, crypt.randomId(), star)).toBeNull();
   });
   it('group ka member doosre ke naam se message nahi bana sakta', () => {
     const cid = crypt.randomId();
