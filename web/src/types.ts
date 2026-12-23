@@ -49,6 +49,7 @@ export interface Chat {
   loaded: boolean;
   typing: ReadonlyMap<string, Typing>;
   firstUnread?: number | null;
+  called: readonly string[]; // jin messages mein mujhe bulaya gaya aur abhi dekhe nahi (khuli chat)
   // sirf group
   owner?: string;
   version: number;

@@ -2,7 +2,7 @@
 
 Private messaging on your own server, open to anyone you want to let in. Messages, photos and voice notes are encrypted on the sender's device and can only be opened by the people in the chat. The server stores encrypted data only.
 
-**Included:** contacts by username or invite link, contact requests, block and report, direct and group chats, photos, videos, files (up to 25 MB), voice notes, replies, emoji reactions, edit, forward, delete for everyone, typing indicators, sent / delivered / seen ticks, online and last seen, profile photos, mute, automatic message deletion, account deletion, an admin page, an Android app, and an installable web app for iPhone, iPad, Windows, Mac and Linux with notifications.
+**Included:** contacts by username or invite link, contact requests, block and report, direct and group chats, photos, videos, files (up to 25 MB), voice notes, replies, mentions (`@name` or `@everyone`) in groups, emoji reactions, edit, forward, delete for everyone, typing indicators, sent / delivered / seen ticks, online and last seen, profile photos, mute, automatic message deletion, account deletion, an admin page, an Android app, and an installable web app for iPhone, iPad, Windows, Mac and Linux with notifications.
 
 **Not included:** voice and video calls, status posts, finding people by phone number, password reset.
 
@@ -126,10 +126,12 @@ Notifications here pass through Apple, Google, Mozilla or Microsoft, because bro
 
 The server offers `public/enclave.apk` at `/enclave.apk`, and the login page links to it on Android phones.
 
+This repository does not include an APK or a signing key, because an APK only works with the one server address built into it. Build your own as described below. Without one, the login page simply does not show the link.
+
 - The app's code is inside the APK and is not loaded from the server.
-- Notifications come straight from your server, not through Google. This needs a small permanent notification. Message notifications show the person or group name, never the text.
+- Notifications come straight from your server, not through Google. This needs a small permanent notification. Message notifications show the person or group name, never the text. The server is not told who was mentioned, so a notification that arrives while the app is closed says only that there is a new message.
 - To build a new APK: set the server address in `android/gradle.properties`, raise `versionCode` in `android/app/build.gradle.kts`, run `npm install` in the parent folder and `npm run build` in `web`, then make a release build of `android` in Android Studio.
-- **Never share or lose** the files in `android/signing/`. Only an APK signed with them can update an installed app.
+- **Never share or lose** the files in `android/signing/`, and never add them to this repository. Only an APK signed with them can update an installed app.
 
 ## Good to know
 

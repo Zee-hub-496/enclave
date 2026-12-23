@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { minutes, previewOf } from '../lib/format';
+import { minutes } from '../lib/format';
 import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, stoppedTyping } from '../state/actions';
 import { offerFiles, sendText } from '../state/outbox';
 import { finishRecording, record, useMeter } from '../state/recorder';
-import { personName, titleOf } from '../state/select';
+import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
+import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
+import { Callers, choicesFor, written, type Choice } from './Mention';
 
 const EMOJI: Record<string, string> = {
   Smileys: '😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪😎🤓🥳🤗🤔🤨😐😏🙄😬😴🤤😷🤒😮😳🥺😢😭😤😡🤯😱😰😈💀🤡👻',
@@ -25,6 +27,35 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const title = useApp((s) => titleOf(s, chat));
   const emoji = useApp((s) => s.emoji);
   const box = useRef<HTMLTextAreaElement>(null);
+  const group = chat.kind === 'group';
+  // @ ke baad jo likha ja raha hai; null = koi naam nahi likha ja raha
+  const [word, setWord] = useState<string | null>(null);
+  const [at, setAt] = useState(0);
+  const members = useApp((s) => s.me && group && word !== null ? s.people : null) && membersOf(get(), chat);
+  const choices = members && word !== null && !blocked ? choicesFor(members, get().me!.username, word) : [];
+  const listen = () => {
+    const t = box.current!;
+    const next = group && t.selectionStart === t.selectionEnd ? halfWritten(t.value.slice(0, t.selectionStart)) : null;
+    if (next !== word) { setWord(next); setAt(0); }
+  };
+  const call = (c: Choice) => {
+    const t = box.current!;
+    const name = written(c, members || []);
+    const end = t.selectionStart;
+    t.setRangeText(name, end - (word?.length ?? 0) - 1, t.value[end] === ' ' ? end + 1 : end, 'end');
+    patchDraft(chat.id, { text: t.value });
+    setWord(null);
+    t.focus();
+  };
+  const startCall = () => {
+    const t = box.current!;
+    t.focus();
+    if (word !== null) return setWord(null);
+    const before = t.value.slice(0, t.selectionStart);
+    t.setRangeText(before && !/[\s(]$/.test(before) ? ' @' : '@', t.selectionStart, t.selectionEnd, 'end');
+    patchDraft(chat.id, { text: t.value });
+    listen();
+  };
 
   // Likha hua browser khud sambhalta hai (Urdu keyboard aur autocorrect na tootein); hum sirf bahar se aayi tabdeeli lagate hain.
   useLayoutEffect(() => {
@@ -41,6 +72,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     const written = t.value.trim();
     if (!written || blocked) return;
     t.value = '';
+    setWord(null);
     stoppedTyping();
     void sendText(written);
     if (hasMouse()) t.focus(); // button ghaib ho jata hai, focus us ke sath na jaye
@@ -68,20 +100,31 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   return (
     <>
       <div id="context" className="context" hidden={!about2}>
-        <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewOf(about2.content)}</span></div>
+        <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
         <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
       </div>
       <div id="emoji" className="emoji" hidden={!emoji}>{emoji && <Emoji onPick={insert} />}</div>
-      <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
+      <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
           <IconButton id="emoji-open" icon="smile" label="Emoji" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
+            aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
+            onSelect={listen} onBlur={() => setWord(null)}
             onInput={(e) => {
               const { value } = e.currentTarget;
               patchDraft(chat.id, { text: value });
               if (value.trim()) sendTyping('text');
+              listen();
             }}
             onKeyDown={(e) => {
+              if (choices.length && !e.nativeEvent.isComposing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                const now = Math.min(at, choices.length - 1);
+                const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+                if (by) { e.preventDefault(); return setAt((now + by + choices.length) % choices.length); }
+                if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); return call(choices[now]!); }
+                if (e.key === 'Escape') { e.preventDefault(); return setWord(null); }
+              }
               // Computer par Enter bhejta hai; phone par Enter nayi line banata hai.
               if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === 'KeyB' || e.code === 'KeyI')) { e.preventDefault(); return wrap(e.code === 'KeyB' ? '*' : '_'); }
               if (e.key === 'ArrowUp' && !e.currentTarget.value && !e.altKey && !edit && !blocked && editLast(chat)) return e.preventDefault();
@@ -90,6 +133,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); offerFiles(e.clipboardData.files); } }} />
           <IconButton id="attach" icon="clip" label="Attach a photo or file"
             onClick={(e) => set({ sheet: { menu: 'attach', at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } })} />
+          {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
         <Button id="mic" className="primary send" aria-label="Record a voice note" hidden={hasText || !!edit} onClick={() => void record()}><Icon name="mic" /></Button>

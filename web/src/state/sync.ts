@@ -11,7 +11,7 @@ import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { emptyOutbox, flush } from './outbox';
 import { dropRecording } from './recorder';
 import { readGroup, readMessage, readProfile, lockFor, type Eyes } from './read';
-import { contacts, directId, firstSaved, sorted, titleOf } from './select';
+import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
 import { dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
@@ -359,15 +359,17 @@ export function addMessage(id: string, raw: RawMessage) {
   const isNew = !chat.last?.id || chat.last.id < raw.id;
   const mine = raw.from === s.me.username;
   if (isNew && !chat.items.has(raw.cid) && s.current === id) fresh.add(raw.cid);
+  const called = isNew && callsMe(s, chat, item);
   patchChat(id, (c) => {
     const typing = new Map(c.typing);
     if (!mine) typing.delete(raw.from);
-    return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine) };
+    return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine), ...(called && s.current === id ? { called: [...c.called, raw.cid] } : {}) };
   });
   if (isNew) keepNews(get().chats.get(id)!, raw);
   if (!isNew || mine) return;
   if (s.current === id && !document.hidden) markRead();
-  else if (!s.muted[id]) notifyBrowser(id, titleOf(get(), chat), 'New message');
+  // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
+  else if (called || !s.muted[id]) notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message');
 }
 
 export function markRead() {

@@ -1,6 +1,7 @@
 // Haalat se nikalne wali cheezein. Yahan kuch badalta nahi.
-import { lastSeen } from '../lib/format';
-import type { Chat, Item, Me, Person, Relation } from '../types';
+import { lastSeen, previewOf } from '../lib/format';
+import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
+import type { Chat, Content, Item, Me, Person, Relation } from '../types';
 import type { State } from './store';
 
 export type Known = Pick<State, 'people'> & { me: Me | null };
@@ -18,6 +19,34 @@ export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? 
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
 export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file?.id);
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);
+
+// ---------- @mention ----------
+export const membersOf = (s: Known, chat: Chat): Named[] => (chat.kind === 'group'
+  ? [...chat.members.keys()].map((username) => ({ username, name: (username === s.me?.username ? s.me.name : s.people.get(username)?.name) ?? username })) : []);
+/** Parhne ke liye: @sara ki jagah @Sara Khan. */
+export const named = (s: Known, chat: Chat | undefined, text: string) => (chat?.kind === 'group' && text.includes('@')
+  ? toNames(text, (u) => (u === EVERYONE ? u : u === s.me?.username ? s.me.name : s.people.get(u)?.name)) : text);
+export const previewIn = (s: Known, chat: Chat | undefined, c: Content | null | undefined) => named(s, chat, previewOf(c));
+/** Durust karne ke liye: woh hi likhai jo dobara bhejne par sahi shakhs tak pohanche. */
+export function editable(s: Known, chat: Chat | undefined, text: string) {
+  if (chat?.kind !== 'group') return text;
+  const members = membersOf(s, chat);
+  return toNames(text, (u) => { const m = members.find((x) => x.username === u); return m && handleOf(m, members); });
+}
+export const callsMe = (s: Known, chat: Chat, item: Item | null) => !!item?.id && chat.kind === 'group' && !!s.me && item.from !== s.me.username && calls(item.content?.text ?? '', s.me.username);
+const known = new WeakMap<Chat, string[]>();
+/** Na parhe hue messages mein se woh jin mein mera naam hai. Server ko yeh kabhi pata nahi chalta. */
+export function unreadCalls(s: Known, chat: Chat): string[] {
+  if (chat.kind !== 'group' || !chat.unread) return [];
+  let list = known.get(chat);
+  if (!list) {
+    const all = sorted(chat).filter((i) => i.id && i.from !== s.me?.username);
+    const { last } = chat;
+    if (last && !chat.items.has(last.cid) && last.from !== s.me?.username) all.push(last);
+    known.set(chat, list = all.slice(-chat.unread).filter((i) => callsMe(s, chat, i)).map((i) => i.cid));
+  }
+  return list;
+}
 
 export type Status = 'clock' | 'one' | 'two' | 'read';
 export function statusOf(me: string, chat: Chat, item: Item): Status {

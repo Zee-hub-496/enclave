@@ -4,7 +4,7 @@ import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, resyncSoon, signedOut } from './sync';
-import { chatList, sorted } from './select';
+import { chatList, sorted, unreadCalls } from './select';
 import { get, myself, patchChat, set } from './store';
 
 const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
@@ -36,7 +36,8 @@ export async function warmTop() {
   const { connection } = navigator as { connection?: { saveData?: boolean; effectiveType?: string } };
   if (warmed || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
   warmed = true;
-  const top = chatList(get(), 'all', '').filter((c) => c.last).sort((a, b) => Number(!!b.unread) - Number(!!a.unread)).slice(0, 4);
+  // Na parhe hue groups bhi: un mein mera naam aaya ho to list mein nazar aaye.
+  const top = chatList(get(), 'all', '').filter((c) => c.last).sort((a, b) => Number(!!b.unread) - Number(!!a.unread)).filter((c, i) => i < 4 || (i < 10 && c.kind === 'group' && c.unread > 1));
   for (const { id } of top) {
     if (!get().me || get().offline) return;
     if (get().chats.get(id)?.loaded === false) await load(id).catch(() => {});
@@ -54,10 +55,12 @@ export async function openChat(id: string) {
   else history.pushState(state, '');
   const { unread } = chat;
   fresh.clear();
+  let called: string[] | null = null;
   const line = () => {
     const c = get().chats.get(id);
     const first = unread && c?.loaded ? sorted(c).filter((i) => i.id && i.from !== myself().username).slice(-unread)[0]?.id ?? null : null;
     if (c && c.firstUnread !== first) patchChat(id, () => ({ firstUnread: first }));
+    if (c?.loaded && !called) { called = unreadCalls(get(), c); patchChat(id, () => ({ called: called! })); }
   };
   const loading = chat.loaded ? null : load(id);
   loading?.then(() => { if (going === id) line(); }, () => {}); // ghalti neeche dekhte hain

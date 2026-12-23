@@ -1,9 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { clock, dayName, hue, previewOf } from '../lib/format';
+import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Kind } from '../types';
 import { openChat, warmUp } from '../state/open';
-import { chatList, contacts, peer, personName, photoOf, statusOf, titleOf, typingText, type Filter } from '../state/select';
+import { chatList, contacts, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
 
@@ -186,6 +186,8 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const mine = last?.from === me.username;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
   const kind = last?.content?.kind;
+  const said = useApp((s) => (last ? previewIn(s, chat, last.content) : ''));
+  const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   return (
     <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
@@ -193,14 +195,15 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">
         <span className="row-line"><span className="row-name cut">{title}</span>{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
+        {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
           {!typing && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}
           {!typing && draft && <span className="unsent">Draft:</span>}
           {!typing && !draft && kind && SIGN[kind] && <Icon name={SIGN[kind]} className="sign" />}
           <span className={`row-last cut${typing ? ' live' : ''}`} dir="auto">
-            {typing ?? (draft || (last ? sender + previewOf(last.content) : 'No messages yet'))}</span>
+            {typing ?? (draft || (last ? sender + said : 'No messages yet'))}</span>
           {muted && <Icon name="mute" />}
-          {chat.unread > 0 && <span key={chat.unread} className="badge bump" aria-label={`${chat.unread} new messages`}>{chat.unread}</span>}
+          {chat.unread > 0 && <span key={chat.unread} className="badge bump" aria-label={`${chat.unread} new messages${called ? ', you were mentioned' : ''}`}>{called ? '@' : ''}{chat.unread}</span>}
         </span>
       </span>
     </button>

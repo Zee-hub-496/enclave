@@ -12,6 +12,7 @@ import { set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
 import { Composer } from './Composer';
+import { CalledYou } from './Mention';
 import { MessageRow } from './Message';
 import { Seek } from './Seek';
 
@@ -40,6 +41,7 @@ export function ChatView({ chat }: { chat: Chat }) {
         </div>
       )}
       <Messages chat={chat} />
+      {chat.kind === 'group' && <CalledYou chat={chat} />}
       <Composer chat={chat} blocked={!!changed} />
     </div>
   );

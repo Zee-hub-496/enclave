@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Chat } from '../types';
 import { jumpTo } from '../state/actions';
-import { sorted } from '../state/select';
+import { named, sorted } from '../state/select';
 import { get } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Icon, IconButton } from '../ui/basics';
 
 const find = (chat: Chat, word: string) => sorted(chat).filter(({ content: c }) =>
-  `${c?.text ?? ''} ${c?.kind === 'file' ? c.file!.name : ''}`.toLowerCase().includes(word)).map((i) => i.cid);
+  `${named(get(), chat, c?.text ?? '')} ${c?.kind === 'file' ? c.file!.name : ''}`.toLowerCase().includes(word)).map((i) => i.cid);
 
 /** Isi chat mein talash: yahin device par hoti hai, server ko kuch pata nahi chalta. */
 export function Seek({ id, onClose }: { id: string; onClose(): void }) {

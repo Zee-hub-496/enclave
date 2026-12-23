@@ -4,8 +4,8 @@ import { hasMouse, onPhone } from '../lib/motion';
 import { copyText, replyTo, saveFile, startEdit, toggleFront, toggleMute } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy } from '../state/select';
-import { set, useApp, useMe, type Spot } from '../state/store';
+import { blockedBy, named } from '../state/select';
+import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import type { Picks } from './Picks';
@@ -82,7 +82,7 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
       {usable && <div className="quick">{QUICK.map((e) => <Button key={e} className={own === e ? 'own' : ''} onClick={() => { close(); void react(item, e); }}>{e}</Button>)}</div>}
       <div className="actions">
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
-        {c?.text && <Act icon="copy" onClick={() => void copyText(c.text)}>Copy text</Act>}
+        {c?.text && <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy text</Act>}
         {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
         {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}

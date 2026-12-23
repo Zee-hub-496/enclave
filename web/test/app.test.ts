@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
+import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, codeFrom, dayName, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, readGroup, readMessage, recipients, type Eyes } from '../src/state/read';
@@ -114,6 +115,20 @@ describe('dikhana', () => {
     expect(codeFrom(' https://x.y/#invite=abc ')).toBe('abc');
     expect(previewOf({ kind: 'voice', text: '', file: { name: 'voice', type: '', size: 1, seconds: 65 } })).toBe('Voice note 1:05');
     expect(squeeze([0, 0.5, 1, 0.25], 2)).toEqual([0.5, 1]);
+  });
+  it('@mention: naam se username, username se naam', () => {
+    const all = [{ username: 'ali', name: 'Ali Raza' }, { username: 'sara_k', name: 'Sara' }, { username: 'sara2', name: 'Sara Khan' }, { username: 'omar1', name: 'Omar' }, { username: 'omar2', name: 'omar' }, { username: 'zain', name: 'محمد زین' }];
+    const send = (text: string) => toUsernames(text, all);
+    expect(send('@Sara Khan aur @sara, suno')).toBe('@sara2 aur @sara_k, suno');
+    expect(send('@Omar dekho @omar2')).toBe('@Omar dekho @omar2'); // do Omar: naam se faisla nahi
+    expect(send('(@محمد زین) @Everyone @ali_ @ALI')).toBe('(@zain) @everyone @ali_ @ali');
+    expect(send('sara@Sara.com https://x.y/@Sara Saraa @Saraa')).toBe('sara@Sara.com https://x.y/@Sara Saraa @Saraa');
+    expect(toUsernames('@Sara', [])).toBe('@Sara');
+    expect(toNames('@sara2 aur @koi https://x.y/@sara2', (u) => all.find((m) => m.username === u)?.name)).toBe('@Sara Khan aur @koi https://x.y/@sara2');
+    expect(splitMentions('suno @ali!')).toEqual(['suno ', 'ali', '!']);
+    expect([calls('oye @ali', 'ali'), calls('@everyone', 'ali'), calls('@ali2 a@ali https://x.y/@ali', 'ali')]).toEqual([true, true, false]);
+    expect(['@', 'suno @sa', '@Sara Kh', '@Sara ', 'a@b', '@a\n'].map(halfWritten)).toEqual(['', 'sa', 'Sara Kh', null, null, null]);
+    expect([fits(all[2]!, 'kh'), fits(all[1]!, 'sara_'), fits(all[0]!, 'za')]).toEqual([true, true, false]);
   });
   it('ticks aur list ki tarteeb', () => {
     const at = (username: string, read: number, delivered: number) => [username, { username, read, delivered }] as const;

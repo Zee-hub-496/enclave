@@ -5,10 +5,10 @@ import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { stopTransfer, track } from '../lib/transfers';
 import type { Content, Item, Quote, RawMessage } from '../types';
-import { previewOf } from '../lib/format';
+import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { addMessage, eyes, fresh, signOut } from './sync';
-import { blockedBy } from './select';
+import { blockedBy, membersOf, named, previewIn } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
@@ -94,7 +94,7 @@ export function resend(item: Item) {
   lineUp(item);
 }
 
-const quoteOf = (item: Item | null | undefined): Quote | null => item ? { cid: item.cid, from: item.from, text: previewOf(item.content).slice(0, 160) } : null;
+const quoteOf = (item: Item | null | undefined): Quote | null => item ? { cid: item.cid, from: item.from, text: previewIn(get(), get().chats.get(item.chat), item.content).slice(0, 160) } : null;
 /** Jis message ka jawab de rahe hain woh ek hi dafa istemal hota hai. */
 function takeReply(chat: string) {
   const reply = quoteOf(get().drafts.get(chat)?.reply);
@@ -113,6 +113,7 @@ export async function sendText(text: string) {
   const { edit } = get().drafts.get(chat.id) ?? emptyDraft;
   const reply = takeReply(chat.id);
   patchDraft(chat.id, emptyDraft);
+  text = toUsernames(text, membersOf(get(), chat));
   if (!edit) return queue(chat.id, { kind: 'text', text, reply });
   if (!edit.content || text === edit.content.text) return;
   try {
@@ -121,6 +122,8 @@ export async function sendText(text: string) {
 }
 
 export async function sendFile(chat: string, f: File, text = '') {
+  const to = get().chats.get(chat);
+  if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
   const base = { name: (f.name || 'file').slice(0, 120), type: f.type, size: f.size };
   if (f.type.startsWith('image/')) {
@@ -148,7 +151,8 @@ export function offerFiles(list: Iterable<File>) {
 
 export async function forward(item: Item, chat: string) {
   if (!item.content) return;
-  const { file, kind, text } = item.content;
+  const { file, kind } = item.content;
+  const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
   if (!file) return queue(chat, { kind, text, forwarded: true });
   try {
     const { blob } = await fileBlob(file);

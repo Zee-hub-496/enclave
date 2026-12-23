@@ -99,5 +99,5 @@ export function answered(yes: boolean) {
 
 export const newChat = (id: string, kind: Chat['kind']): Chat => ({
   id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(),
-  version: 0, title: 'Group', photo: null, sealedMembers: [],
+  version: 0, title: 'Group', photo: null, sealedMembers: [], called: [],
 });

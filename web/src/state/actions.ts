@@ -7,7 +7,7 @@ import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Stub } from '../types';
 import { openChat } from './open';
 import { lockFor } from './read';
-import { directId } from './select';
+import { directId, editable } from './select';
 import { ask, get, myself, patchDraft, set, type Spot } from './store';
 import { eyes, resync, resyncSoon, rows, say } from './sync';
 
@@ -27,7 +27,7 @@ export function replyTo(item: Item) {
   focusText();
 }
 export function startEdit(item: Item) {
-  patchDraft(item.chat, { edit: item, reply: null, text: item.content?.text ?? '' });
+  patchDraft(item.chat, { edit: item, reply: null, text: editable(get(), get().chats.get(item.chat), item.content?.text ?? '') });
   focusText();
 }
 export function openMenu(item: Item, at: Spot | null) {

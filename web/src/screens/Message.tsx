@@ -10,6 +10,7 @@ import { cancelSend, react, resend } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
+import { withMentions } from './Mention';
 import { Avatar, Button, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -78,8 +79,8 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
-          : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} /></span> : null}
-        <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited'}{clock(item.ts)}
+          : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
+        <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
@@ -92,13 +93,13 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   );
 });
 
-const Linked = ({ text }: { text: string }) => splitLinks(text).map((part, i) => (i % 2
-  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map(show)}</Fragment>));
+const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
+  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
 const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Style, string>;
-function show(p: Piece, i: number) {
-  if (typeof p === 'string') return p;
+function show(p: Piece, i: number, group: boolean): React.ReactNode {
+  if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;
   const Tag = TAG[p.style];
-  return <Tag key={i}>{p.inside.map(show)}</Tag>;
+  return <Tag key={i}>{p.inside.map((q, n) => show(q, n, group && p.style !== '`'))}</Tag>;
 }
 
 function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
