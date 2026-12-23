@@ -68,6 +68,7 @@ function apply(data: MeResponse) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
       members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last),
+      pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
       const before = groups.all(username)[raw.id];
@@ -316,8 +317,10 @@ function onEvent(e: ServerEvent) {
       return patchChat(chat.id, (c) => ({
         items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
         last: c.last?.id === item.id ? item : c.last,
+        pinned: c.pinned.map((p) => (p.id === item.id ? item : p)),
       }));
     }
+    case 'pins': return patchChat(chat.id, () => ({ pinned: e.pinned.map((m) => readMessage(eyes(), m)) }));
     case 'receipt': {
       const m = chat.members.get(e.username);
       if (m) patchChat(chat.id, (c) => ({ members: new Map(c.members).set(m.username, { ...m, read: Math.max(m.read, e.read ?? 0), delivered: Math.max(m.delivered, e.delivered ?? 0) }) }));
@@ -339,6 +342,7 @@ function onEvent(e: ServerEvent) {
       const drop = () => {
         const now = get().chats.get(chat.id);
         if (item) dropItem(chat.id, item.cid);
+        patchChat(chat.id, (c) => (c.pinned.some((p) => p.id === e.id) ? { pinned: c.pinned.filter((p) => p.id !== e.id) } : {}));
         if (now && (now.last?.id === e.id || now.unread)) resyncSoon();
       };
       if (item && chat.id === s.current) void messageOut(rows.get(item.cid)).then(drop); else drop();

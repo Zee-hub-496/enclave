@@ -9,7 +9,7 @@ import { openChat } from './open';
 import { lockFor } from './read';
 import { directId, editable } from './select';
 import { ask, get, myself, patchDraft, set, type Spot } from './store';
-import { eyes, resync, resyncSoon, rows, say } from './sync';
+import { eyes, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
 
@@ -46,6 +46,18 @@ export function jumpTo(cid: string) {
   row.classList.remove('flash');
   void row.offsetWidth; // animation dobara shuru ho
   row.classList.add('flash');
+}
+/** Tika hua message khud server se aa kar sab ke liye badal jata hai (live khabar 'pins'). */
+export async function pinMessage(item: Item, pinned: boolean) {
+  try { await api('pin', { id: item.id, pinned }); } catch (e) { toast(errorText(e)); }
+}
+/** Tike hue message tak jao; purana ho to uske aane tak purane messages mangwate hain. */
+export async function showPinned(chat: Chat, item: Item) {
+  try {
+    for (let n = 0; n < 20 && get().chats.get(chat.id)?.items.has(item.cid) === false && get().chats.get(chat.id)?.more; n++) await loadOlder(chat.id);
+  } catch (e) { return void toast(errorText(e)); }
+  if (get().chats.get(chat.id)?.items.has(item.cid)) requestAnimationFrame(() => jumpTo(item.cid));
+  else toast('This message is no longer available.');
 }
 export async function copyText(text: string) {
   if (native) { native.copy(text); return toast('Copied'); }

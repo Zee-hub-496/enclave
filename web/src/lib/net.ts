@@ -16,6 +16,7 @@ const ERRORS: Record<string, string> = {
   no_chat: 'You can only message people who are your contacts.',
   not_contact: 'You can only add your own contacts to a group.',
   too_many_contacts: 'The limit of 500 contacts has been reached.',
+  too_many_pins: 'You can pin up to 3 messages in a chat. Unpin one first.',
   bad_password: 'Incorrect password.',
   admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',

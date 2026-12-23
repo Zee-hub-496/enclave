@@ -10,6 +10,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - **Chats:** direct and group, with replies, reactions, edit, forward and delete for everyone
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
+- **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
 - **Media:** photos, videos, voice notes and files up to 25 MB, with progress, time left and cancel
 - **People:** contacts by username or invite link, requests, block and report. There is no public member list
 - **At a glance:** typing, online, last seen, and sent, delivered and seen ticks

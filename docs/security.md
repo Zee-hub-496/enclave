@@ -16,7 +16,7 @@
 | Group names and photos, profile photos, status text | The server cannot open them |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |
-| Who messaged whom, when, and when it was seen | **Visible to the server** until deleted |
+| Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
 | Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
 | IP addresses | Not saved by the app; network and hosting providers may have them |
 

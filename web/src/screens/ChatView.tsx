@@ -4,10 +4,10 @@ import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
-import { acceptKey } from '../state/actions';
+import { acceptKey, pinMessage, showPinned } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, peer, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
@@ -40,9 +40,33 @@ export function ChatView({ chat }: { chat: Chat }) {
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
         </div>
       )}
+      {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
       <Composer chat={chat} blocked={!!changed} />
+    </div>
+  );
+}
+
+/** Chat ke upar tike hue message. Dabane par us tak jate hain; ek se zyada hon to har dabane par agle par. */
+function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
+  const [at, setAt] = useState(0);
+  const item = chat.pinned[Math.min(at, chat.pinned.length - 1)]!;
+  const text = useApp((s) => (item.content ? previewIn(s, chat, item.content) : 'Message could not be opened'));
+  const who = useApp((s) => personName(s, item.from));
+  const count = chat.pinned.length;
+  const index = Math.min(at, count - 1);
+  return (
+    <div id="pinbar" className="pinbar">
+      <Button id="pin-open" className="pin-main" aria-label={`Go to pinned message${count > 1 ? ` ${index + 1} of ${count}` : ''}`}
+        onClick={() => { void showPinned(chat, item); setAt((index + 1) % count); }}>
+        <Icon name="pin" />
+        <span className="row-main">
+          <strong className="cut">{count > 1 ? `Pinned message ${index + 1} of ${count}` : 'Pinned message'}</strong>
+          <span className="cut" dir="auto">{who}: {text}</span>
+        </span>
+      </Button>
+      {!blocked && <IconButton id="pin-remove" icon="close" label="Unpin message" title="Unpin" onClick={() => void pinMessage(item, false)} />}
     </div>
   );
 }
