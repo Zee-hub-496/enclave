@@ -4,7 +4,7 @@ import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
-import { acceptKey, pinMessage, showPinned } from '../state/actions';
+import { acceptKey, goToMessage, pinMessage } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
@@ -59,7 +59,7 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   return (
     <div id="pinbar" className="pinbar">
       <Button id="pin-open" className="pin-main" aria-label={`Go to pinned message${count > 1 ? ` ${index + 1} of ${count}` : ''}`}
-        onClick={() => { void showPinned(chat, item); setAt((index + 1) % count); }}>
+        onClick={() => { void goToMessage(chat.id, item.cid); setAt((index + 1) % count); }}>
         <Icon name="pin" />
         <span className="row-main">
           <strong className="cut">{count > 1 ? `Pinned message ${index + 1} of ${count}` : 'Pinned message'}</strong>

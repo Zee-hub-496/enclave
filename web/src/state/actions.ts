@@ -1,6 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved } from '../lib/local';
+import { front, groups, muted, native, pins, saved, stars } from '../lib/local';
 import { fileBlob, toText } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
@@ -51,13 +51,31 @@ export function jumpTo(cid: string) {
 export async function pinMessage(item: Item, pinned: boolean) {
   try { await api('pin', { id: item.id, pinned }); } catch (e) { toast(errorText(e)); }
 }
-/** Tike hue message tak jao; purana ho to uske aane tak purane messages mangwate hain. */
-export async function showPinned(chat: Chat, item: Item) {
+/** Kisi message tak jao; purana ho to us ke aane tak purane messages mangwate hain. */
+export async function goToMessage(chatId: string, cid: string) {
+  const has = () => !!get().chats.get(chatId)?.items.has(cid);
   try {
-    for (let n = 0; n < 20 && get().chats.get(chat.id)?.items.has(item.cid) === false && get().chats.get(chat.id)?.more; n++) await loadOlder(chat.id);
+    if (get().current !== chatId) await openChat(chatId);
+    if (get().current !== chatId) return;
+    for (let n = 0; n < 20 && !has() && get().chats.get(chatId)?.more; n++) await loadOlder(chatId);
   } catch (e) { return void toast(errorText(e)); }
-  if (get().chats.get(chat.id)?.items.has(item.cid)) requestAnimationFrame(() => jumpTo(item.cid));
-  else toast('This message is no longer available.');
+  // Chat khulte hi neeche jati hai: us ke baad message tak.
+  if (has()) requestAnimationFrame(() => requestAnimationFrame(() => jumpTo(cid)));
+  else toast('This message is no longer in the chat.');
+}
+
+export const unstar = (cid: string) => set({ stars: stars.set(myself().username, cid, undefined) });
+const MAX_STARS = 300;
+/** Sitara sirf is device par: message ki nakal meri apni key se lock ho kar rehti hai. */
+export function toggleStar(item: Item) {
+  const { username, self } = myself();
+  if (get().stars[item.cid]) return unstar(item.cid);
+  if (!item.id || !item.content) return;
+  const sealed = crypt.seal(item.content, { from: username, chat: 'starred', cid: item.cid }, [{ username, shared: self }]);
+  let all = stars.set(username, item.cid, { chat: item.chat, id: item.id, from: item.from, ts: item.ts, at: Date.now(), box: sealed.box, key: sealed.keys[username]! });
+  for (const [old] of Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(MAX_STARS)) all = stars.set(username, old, undefined);
+  set({ stars: all });
+  toast('Starred');
 }
 export async function copyText(text: string) {
   if (native) { native.copy(text); return toast('Copied'); }

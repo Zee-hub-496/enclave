@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved as kept, session } from '../lib/local';
+import { front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
@@ -89,7 +89,7 @@ function apply(data: MeResponse) {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });
@@ -343,6 +343,9 @@ function onEvent(e: ServerEvent) {
         const now = get().chats.get(chat.id);
         if (item) dropItem(chat.id, item.cid);
         patchChat(chat.id, (c) => (c.pinned.some((p) => p.id === e.id) ? { pinned: c.pinned.filter((p) => p.id !== e.id) } : {}));
+        // Bhejne wale ne sab ke liye mitaya: is device ki nakal bhi.
+        const star = Object.entries(get().stars).find(([, x]) => x.chat === chat.id && x.id === e.id);
+        if (star) set({ stars: stars.set(myself().username, star[0], undefined) });
         if (now && (now.last?.id === e.id || now.unread)) resyncSoon();
       };
       if (item && chat.id === s.current) void messageOut(rows.get(item.cid)).then(drop); else drop();

@@ -38,6 +38,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   const sender = useApp((s) => (named ? personName(s, item.from) : ''));
   const photo = useApp((s) => (named ? s.people.get(item.from)?.photo : null));
   const quoted = useApp((s) => (item.content?.reply ? personName(s, item.content.reply.from) : ''));
+  const starred = useApp((s) => !!s.stars[item.cid]);
   const was = usePrevious(status);
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
@@ -80,7 +81,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
-        <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited '}{clock(item.ts)}
+        <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
