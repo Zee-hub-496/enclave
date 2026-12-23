@@ -1,0 +1,32 @@
+# Security and privacy
+
+## Who sees whom
+
+- Anyone can create an account. To allow invited people only, open **Settings > Admin** and turn off "Anyone can create an account".
+- Each person sees only their own contacts. There is no public member list: finding someone needs their exact username.
+- Two people become contacts when one accepts the other's request, or when one opens the other's invite link. Only contacts can message each other or be added to a group. People in the same group see each other's names.
+- Blocking or removing a contact closes the chat for both. A person who is blocked is not told.
+- Reports reach the admin with the text the reporter wrote. The admin cannot read messages, but can delete an account.
+
+## What is and is not protected
+
+| Data | Protection |
+|---|---|
+| Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
+| Group names and photos, profile photos, status text | The server cannot open them |
+| Passwords | Never sent to the server; keys are derived with Argon2id |
+| Contact lists, requests, blocks and reports | **Visible to the server** |
+| Who messaged whom, when, and when it was seen | **Visible to the server** until deleted |
+| Names, usernames, group membership, last seen, file sizes | **Visible to the server** |
+| IP addresses | Not saved by the app; network and hosting providers may have them |
+
+Known limits:
+
+- One server process and one database file. This suits hundreds of people on a home connection, not many thousands. Photos and videos use the home connection's upload speed.
+- If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
+- Someone removed from a group cannot read new messages, but may keep what they already saw.
+- Anyone holding an unlocked phone or a logged-in browser can read the chats there.
+- **In a browser**, the app's code comes from the server (not so in the Android app). Someone who takes over the server could change that code to capture **future** messages.
+- There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
+- Backups keep (encrypted) messages for some days after they were deleted. See [Backups](server.md#backups).
+- This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
