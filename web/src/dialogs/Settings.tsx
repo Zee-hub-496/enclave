@@ -61,7 +61,7 @@ function Appearance() {
     <div className="lines">
       <fieldset id="appearance" className="segments"><legend>Appearance</legend>
         {THEMES.map(([value, label]) => (
-          <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={(e) => void setTheme(value, e.currentTarget.nextElementSibling!)} /><span>{label}</span></label>
+          <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
     </div>

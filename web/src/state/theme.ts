@@ -1,5 +1,4 @@
 import { native } from '../lib/local';
-import { centre, transition } from '../lib/motion';
 import type { Theme } from '../types';
 import { set } from './store';
 
@@ -13,7 +12,11 @@ function paint() {
   const dark = theme === 'dark' || (theme === 'system' && system.matches);
   const root = document.documentElement;
   if (theme === 'system') delete root.dataset.theme; else root.dataset.theme = theme;
+  // Rang aik sath badlein: har khirki apni alag harkat na chalaye.
+  root.toggleAttribute('data-still', true);
   root.toggleAttribute('data-dark', dark);
+  void getComputedStyle(document.body).color;
+  requestAnimationFrame(() => root.removeAttribute('data-still'));
   bars(dark ? WALL.dark : WALL.light);
   set({ theme });
   native?.theme?.(dark);
@@ -32,9 +35,9 @@ export function paintRoom(room: Element) {
     native?.room?.('');
   };
 }
-export function setTheme(theme: Theme, from: Element) {
+export function setTheme(theme: Theme) {
   if (theme === 'system') localStorage.removeItem(KEY); else localStorage.setItem(KEY, theme);
-  return transition('open', paint, centre(from));
+  paint();
 }
 export function watchTheme() {
   system.addEventListener('change', paint);

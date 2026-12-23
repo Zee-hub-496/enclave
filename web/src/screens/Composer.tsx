@@ -33,7 +33,8 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     t.style.height = 'auto';
     t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
   }, [text, recording]);
-  useLayoutEffect(() => { if (hasMouse()) box.current!.focus(); }, []);
+  const shown = useApp((s) => s.current === chat.id);
+  useLayoutEffect(() => { if (shown && hasMouse()) box.current!.focus(); }, [shown]);
 
   const submit = () => {
     const t = box.current!;

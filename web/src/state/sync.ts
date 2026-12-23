@@ -2,7 +2,7 @@
 import * as crypt from '../lib/crypto';
 import { groups, muted, native, pins, session } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
-import { messageOut, transition } from '../lib/motion';
+import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
 import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
@@ -188,7 +188,8 @@ export async function start() {
   if (!get().me) return;
   // Login ke baad usi darwaze se andar jate hain.
   const door = document.getElementById('door');
-  await transition(door ? 'into' : 'fade', () => set({ phase: 'app' }), null, () => door);
+  const enter = () => set({ phase: 'app' });
+  if (door) await passage('into', 'plain', new DOMRect(0, 0, innerWidth, innerHeight), () => door, enter); else enter();
   openWanted();
   connect();
   void keepPush();

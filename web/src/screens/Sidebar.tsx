@@ -2,7 +2,7 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from
 import { clock, dayName, previewOf } from '../lib/format';
 import { calm, move, toast } from '../lib/motion';
 import type { Chat, Kind } from '../types';
-import { openChat } from '../state/open';
+import { openChat, warmUp } from '../state/open';
 import { chatList, contacts, peer, personName, photoOf, statusOf, titleOf, typingText, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
@@ -61,21 +61,24 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Khali khirkiyan farsh tak jati hain; aakhri qataar farsh ke peeche chhup sakti hai.
+  const beside = !!current;
   useLayoutEffect(() => {
     const el = nav.current!;
     const count = () => {
       const s = getComputedStyle(el);
       const gap = parseFloat(s.rowGap);
       const rows = ((el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) + gap) / (parseFloat(s.gridAutoRows) + gap));
-      setWall({ rows, columns: s.gridTemplateColumns.split(' ').length });
+      const columns = s.gridTemplateColumns.split(' ').length;
+      setWall((was) => (was.rows === rows && was.columns === columns ? was : { rows, columns }));
     };
+    count();
     const watch = new ResizeObserver(count);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [beside]);
   const used = list.reduce((n, c) => n + (c.unread ? 2 : 1), 0);
   const fits = used <= Math.floor(wall.rows) * wall.columns;
-  useFlip(nav, list.map((c) => c.id).join(' '), !search && list.length <= 200);
+  useFlip(nav, `${beside} ${list.map((c) => c.id).join(' ')}`, !search && list.length <= 200);
   return (
     <nav id="chats" ref={nav} className={`chats${fits && list.length ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
@@ -91,23 +94,25 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
   </div>
 ));
 
-/** Tarteeb badle to khirkiyan apni nayi jagah tak khisakti hain. */
+/** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
+type Place = [x: number, y: number, wide: number];
 function useFlip(parent: React.RefObject<HTMLElement | null>, order: string, on: boolean) {
-  const places = useRef(new Map<Element, [number, number]>());
+  const places = useRef(new Map<Element, Place>());
   useLayoutEffect(() => {
+    if (!parent.current!.offsetWidth) return; // phone par chat ke waqt list chhupi hoti hai
     const was = places.current;
-    const now = new Map<Element, [number, number]>();
+    const now = new Map<Element, Place>();
     let n = 0;
-    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) {
-      const [x, y] = [el.offsetLeft, el.offsetTop];
-      now.set(el, [x, y]);
-      if (!on || calm()) continue;
+    const shown = on && !calm() ? parent.current!.scrollTop + parent.current!.clientHeight : 0;
+    for (const el of parent.current!.querySelectorAll<HTMLElement>('.row-chat')) now.set(el, [el.offsetLeft, el.offsetTop, el.querySelector<HTMLElement>('.avatar')!.offsetWidth]);
+    for (const [el, [x, y, wide]] of now as Map<HTMLElement, Place>) {
+      if (y > shown) continue;
       const before = was.get(el);
       if (before === undefined) {
         if (n < 14) move(el, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 240, delay: n * 28, fill: 'backwards' });
         n++;
-      } else if (before[0] !== x || before[1] !== y) {
-        move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y}px)` }, { transform: 'none' }], { duration: 420 });
+      } else if (before[0] !== x || before[1] !== y || before[2] !== wide) {
+        move(el, [{ transform: `translate(${before[0] - x}px, ${before[1] - y}px) scale(${before[2] / wide})` }, { transform: 'none' }], { duration: 360 });
       }
     }
     places.current = now;
@@ -129,7 +134,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const kind = last?.content?.kind;
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat${chat.unread ? ' new' : ''}`} data-chat={chat.id} aria-current={open || undefined} onClick={() => void openChat(chat.id)}>
+    <button type="button" className={`row-chat${chat.unread ? ' new' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onClick={() => void openChat(chat.id)}>
       <Avatar name={title} photo={photo} seed={chat.id} className={online ? 'online' : ''} />
       <span className="row-main">
         <span className="row-line"><span className="row-name cut">{title}</span>{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>

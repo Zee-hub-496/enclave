@@ -18,13 +18,14 @@ export function App() {
 }
 
 function Main() {
-  const chat = useApp((s) => (s.current ? s.chats.get(s.current) : undefined));
+  const chat = useApp((s) => s.chats.get(s.current ?? s.next ?? ''));
+  const shown = useApp((s) => !!s.current);
   const [picks, inputs] = usePicks();
   return (
     <>
-      <div id="app" className={`app${chat ? ' in-chat' : ''}`}>
+      <div id="app" className={`app${chat && shown ? ' in-chat' : ''}`}>
         <Sidebar />
-        {chat && <section className="chat"><ChatView key={chat.id} chat={chat} /></section>}
+        {chat && <section className={`chat${shown ? '' : ' waiting'}`}><ChatView key={chat.id} chat={chat} /></section>}
       </div>
       {/* Tarteeb ahem hai: baad wala upar hota hai, aur phone ka back button aakhri ko pehle band karta hai. */}
       <Menu picks={picks} />

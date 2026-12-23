@@ -1,45 +1,82 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
-import { transition } from '../lib/motion';
+import { hue } from '../lib/format';
+import { onPhone, passage, settlePassage } from '../lib/motion';
 
-const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, signedOut } from './sync';
 import { sorted } from './select';
-import { get, patchChat, set } from './store';
+import { get, myself, patchChat, set } from './store';
+
+const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
+/** Kamra kitni jagah leta hai. Chat abhi khuli na ho to wahi chaurai jo style.css mein .app.in-chat ki hai. */
+function room() {
+  const now = document.querySelector('.chat')?.getBoundingClientRect();
+  if (now) return now;
+  const side = onPhone() ? 0 : Math.min(430, Math.max(330, innerWidth * 0.31));
+  return new DOMRect(side, 0, innerWidth - side, innerHeight);
+}
+
+// Mouse khirki par aate hi messages mangwa lete hain, taake click tak aa chuke hon.
+const loads = new Map<string, Promise<void>>();
+function load(id: string) {
+  let p = loads.get(id);
+  if (!p) {
+    p = holdingEvents(() => loadChat(id)).finally(() => loads.delete(id));
+    loads.set(id, p);
+  }
+  return p;
+}
+export function warmUp(id: string) {
+  if (get().chats.get(id)?.loaded === false) load(id).catch(() => {});
+}
 
 let going: string | null = null; // jis chat ki taraf ja rahe hain; screen badalne mein lamha lagta hai
 export async function openChat(id: string) {
-  const chat = get().chats.get(id);
-  if (going === id || !chat || get().recording) return;
+  const { chats, recording, current: was } = get();
+  const chat = chats.get(id);
+  if (going === id || !chat || recording) return;
   going = id;
   const state = { chat: id };
   if ((history.state as { chat?: string } | null)?.chat) history.replaceState(state, '');
   else history.pushState(state, '');
   const { unread } = chat;
   fresh.clear();
-  await transition('into', () => {
+  const line = () => {
+    const c = get().chats.get(id);
+    const first = unread && c?.loaded ? sorted(c).filter((i) => i.id && i.from !== myself().username).slice(-unread)[0]?.id ?? null : null;
+    if (c && c.firstUnread !== first) patchChat(id, () => ({ firstUnread: first }));
+  };
+  const loading = chat.loaded ? null : load(id);
+  loading?.then(() => { if (going === id) line(); }, () => {}); // ghalti neeche dekhte hain
+  // Computer par aik kamre se doosre mein: naya fauran samne, purana apni khirki mein wapas.
+  const swap = was && !onPhone();
+  // Mehrab ke phailne tak ka waqt zaya nahi jata: tab tak chat us ke peeche ban chuki hoti hai.
+  if (!was) setTimeout(() => { if (going === id && !get().current) set({ next: id }); }, 50);
+  await passage(swap ? 'swap' : 'into', `k${hue(swap ? was : id)}`, room(), door(swap ? was : id), () => {
     if (going !== id) return;
-    patchChat(id, () => ({ firstUnread: null }));
-    set((s) => ({ current: id, emoji: false, toEnd: s.toEnd + 1 }));
-  }, null, door(id));
+    line();
+    set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1 }));
+  });
   if (get().current !== id) return;
-  try {
-    if (!get().chats.get(id)?.loaded) await holdingEvents(() => loadChat(id));
-  } catch (e) {
-    if (signedOut(e)) return;
+  if (loading) {
+    try {
+      await loading;
+    } catch (e) {
+      if (signedOut(e)) return;
+    }
+    if (get().current !== id || !get().me) return;
+    line();
+    set((s) => ({ toEnd: s.toEnd + 1 }));
   }
-  const { current, me } = get();
-  if (current !== id || !me) return;
-  if (unread) patchChat(id, (c) => ({ firstUnread: sorted(c).filter((i) => i.id && i.from !== me.username).slice(-unread)[0]?.id }));
   markRead();
-  set((s) => ({ toEnd: s.toEnd + 1 }));
 }
 
 export function closeChat() {
   if (get().recording) void finishRecording(false);
   going = null;
-  if (!get().current) return;
-  void transition('back', () => { if (!going) set({ current: null, emoji: false }); }, null, door(get().current));
+  const { current } = get();
+  if (!current) { settlePassage(); set({ next: null }); return; }
+  void passage('back', `k${hue(current)}`, room(), door(current), () => { if (!going) set({ current: null, emoji: false }); });
 }
 export const goBack = () => ((history.state as { chat?: string } | null)?.chat ? history.back() : closeChat());
-export const forgetPlace = () => { going = null; };
+export const forgetPlace = () => { going = null; set({ next: null }); };

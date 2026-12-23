@@ -12,60 +12,89 @@ export function move(el: HTMLElement | null | undefined, frames: Keyframe[], opt
 }
 const settled = (animation: Animation | null) => animation?.finished?.catch(() => {});
 
-// Poori screen badalna: phone par chat andar/bahar khisakti hai, theme aur login daire mein khulte hain.
-let turn = 0;
-export type Turn = 'into' | 'back' | 'open' | 'fade';
-export interface Spot { x: number; y: number }
-/** Mehrab ka khaka, logo wala hi. */
-const arch = (x: number, y: number, w: number, h: number) => {
-  const p = (u: number, v: number) => `${(x + u * w).toFixed(1)} ${(y + v * h).toFixed(1)}`;
-  return `path("M${p(0, 1)}L${p(0, 0.5375)}C${p(0, 0.281)} ${p(0.229, 0.1125)} ${p(0.5, 0)}C${p(0.771, 0.1125)} ${p(1, 0.281)} ${p(1, 0.5375)}L${p(1, 1)}Z")`;
-};
-/** door: jis khirki se andar jana ya bahar aana hai. Bahar aate waqt woh screen badalne ke baad hi milti hai. */
-export function transition(kind: Turn | null, update: () => void, at?: Spot | null, door?: () => Element | null): Promise<unknown> {
-  let done = false;
-  const run = () => {
-    if (done) return;
-    done = true;
-    flushSync(update); // naya screen isi waqt banna chahiye, browser us ki tasveer leta hai
-  };
-  if (!kind || calm() || !document.startViewTransition) { run(); return Promise.resolve(); }
-  const root = document.documentElement;
-  const mine = ++turn;
-  root.dataset.turn = kind;
-  if (at) {
-    root.style.setProperty('--x', `${at.x}px`);
-    root.style.setProperty('--y', `${at.y}px`);
-  }
-  const from = kind === 'into' ? door?.() : null;
-  let hole = from?.getBoundingClientRect();
-  // Computer par khirkiyan sath hi rehti hain: wahan khirki aur kamra aik hi cheez hain jo jagah badalti hai (style.css mein "room").
-  const beside = !onPhone() && (kind === 'back' || !!from?.matches('.avatar'));
-  const room = (el?: Element | null) => {
-    for (const old of document.querySelectorAll<HTMLElement>('.chat, .avatar')) if (old.style.viewTransitionName) old.style.viewTransitionName = '';
-    if (el) (el as HTMLElement).style.viewTransitionName = 'room';
-  };
-  if (beside) room(kind === 'into' ? from : document.querySelector('.chat'));
-  const t = document.startViewTransition(() => {
-    run();
-    if (beside) room(kind === 'into' ? document.querySelector('.chat') : door?.());
-  });
-  root.toggleAttribute('data-beside', beside);
-  if (!beside && (kind === 'into' || kind === 'back')) void t.ready.then(() => {
-    if (kind === 'back') hole = door?.()?.getBoundingClientRect();
-    const [w, h] = [innerWidth, innerHeight];
-    if (!hole?.width || hole.bottom < 0 || hole.top > h) hole = new DOMRect(w * 0.3, h * 0.35, w * 0.4, h * 0.3);
-    const [small, full] = [arch(hole.x, hole.y, hole.width, hole.height), arch(-w, -2 * h, 3 * w, 4 * h)];
-    root.animate({ clipPath: kind === 'into' ? [small, full] : [full, small] }, {
-      duration: kind === 'into' ? 520 : 420, easing: kind === 'into' ? 'cubic-bezier(.6, 0, .15, 1)' : 'cubic-bezier(.5, 0, .1, 1)', fill: 'both',
-      pseudoElement: `::view-transition-${kind === 'into' ? 'new' : 'old'}(root)`,
-    });
-  }, () => {});
-  setTimeout(run, 500); // screen ruki hui ho to bhi app na ruke
-  t.ready.catch(() => {});
-  t.finished.catch(() => {}).then(() => { if (turn !== mine) return; delete root.dataset.turn; room(); });
-  return t.updateCallbackDone.catch(() => {});
+// Khirki se kamre mein jana aur wapas aana. Kamre ke rang ki aik mehrab screen ke upar phailti ya simatti hai.
+// Is par sirf transform aur opacity chalte hain, is liye graphics card isay khud chalata hai: neeche naya screen
+// banne ya messages khulne mein waqt lage to bhi harkat nahi atakti.
+export type Way = 'into' | 'back' | 'swap';
+const SVG = 'http://www.w3.org/2000/svg';
+const ARCH = 'M0 1V.5375C0 .281.229.1125.5 0 .771.1125 1 .281 1 .5375V1z';
+const TALL = 2.2; // itni oonchi ke gol hissa screen se upar reh jaye
+let settle: (() => void) | null = null;
+/** Khirki ki asal jagah. Khirkiyan khud bhi khisak rahi hoti hain, is liye getBoundingClientRect raaste ki jagah batata. */
+function place(el: Element | null | undefined): DOMRect | undefined {
+  const row = el?.closest<HTMLElement>('.row-chat');
+  const list = row?.parentElement;
+  if (!row || !list || !(el instanceof HTMLElement)) return el?.getBoundingClientRect();
+  const r = list.getBoundingClientRect();
+  return new DOMRect(r.x + row.offsetLeft + el.offsetLeft, r.y + row.offsetTop + el.offsetTop - list.scrollTop, el.offsetWidth, el.offsetHeight);
 }
+/** Chalti harkat fauran poori kar do. */
+export const settlePassage = () => settle?.();
+
+/**
+ * into: mehrab phail kar jagah dhaanp le, phir update, phir oojhal. back: pehle dhaanpna, phir update, phir simatna.
+ * swap: update fauran, aur purana kamra simat kar apni khirki mein wapas.
+ * tint: kamre ke rang ki class. room: jitni jagah dhaanpni hai. door: khirki; back mein woh update ke baad hi milti hai.
+ */
+export function passage(way: Way, tint: string, room: DOMRect, door: () => Element | null | undefined, update: () => void): Promise<void> {
+  settle?.();
+  if (calm()) { flushSync(update); return Promise.resolve(); }
+  const leaf = document.createElement('div');
+  leaf.className = `passage ${way} ${tint}`;
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 1 1');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.append(document.createElementNS(SVG, 'path'));
+  svg.firstElementChild!.setAttribute('d', ARCH);
+  leaf.append(svg);
+  const box = { x: room.x, y: room.bottom - room.height * TALL, w: room.width, h: room.height * TALL };
+  Object.assign(leaf.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+  const small = () => {
+    let r = place(door());
+    if (!r?.width || r.bottom < 0 || r.top > innerHeight) r = new DOMRect(room.x + room.width * 0.35, room.bottom - room.height * 0.4, room.width * 0.3, room.height * 0.4);
+    return `translate(${r.x - box.x}px, ${r.y - box.y}px) scale(${r.width / box.w}, ${r.height / box.h})`;
+  };
+  return new Promise((resolve) => {
+    let done = false;
+    const run = () => {
+      if (done) return;
+      done = true;
+      flushSync(update);
+      resolve();
+    };
+    const end = () => {
+      if (settle === end) settle = null;
+      clearTimeout(late);
+      leaf.remove();
+      run();
+    };
+    const play = (frames: Keyframe[], options: KeyframeAnimationOptions, next?: () => void) => {
+      const a = leaf.animate(frames, { fill: 'both', ...options });
+      if (next) a.finished.then(() => { if (settle === end) next(); }, () => {});
+    };
+    const leave = (to = small()) => {
+      play([{ transform: 'none' }, { transform: to }], { duration: 340, easing: 'cubic-bezier(.4, 0, .1, 1)' }, end);
+      play([{ opacity: 1 }, { opacity: 0 }], { duration: 110, delay: 230 });
+    };
+    const late = setTimeout(() => end(), 1600); // screen ruki hui ho to bhi app na ruke
+    settle = end;
+    document.body.append(leaf);
+    if (way === 'into') {
+      play([{ transform: small() }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.4, 0, .35, 1)' }, () => {
+        run();
+        play([{ opacity: 1 }, { opacity: 0 }], { duration: 170, easing: 'ease-out' }, end);
+      });
+      play([{ opacity: 0 }, { opacity: 1 }], { duration: 70 });
+    } else if (way === 'back') {
+      play([{ opacity: 0 }, { opacity: 1 }], { duration: 80 }, () => { run(); leave(); });
+    } else {
+      const to = small();
+      run();
+      leave(to);
+    }
+  });
+}
+export interface Spot { x: number; y: number }
 export const centre = (el: Element): Spot => {
   const r = el.getBoundingClientRect();
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

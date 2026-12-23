@@ -21,7 +21,8 @@ export function ChatView({ chat }: { chat: Chat }) {
   const changed = useApp((s) => blockedBy(s, chat));
   const room = useRef<HTMLDivElement>(null);
   const theme = useApp((s) => s.theme);
-  useLayoutEffect(() => paintRoom(room.current!), [theme]);
+  const shown = useApp((s) => s.current === chat.id);
+  useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
   return (
     <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}`}>
       <Head chat={chat} onSeek={() => setSeeking(true)} />
@@ -86,12 +87,13 @@ function Messages({ chat }: { chat: Chat }) {
   const today = useApp((s) => s.today);
   const toEnd = useApp((s) => s.toEnd);
   const typing = useApp((s) => !!typingText(s, chat));
+  const shown = useApp((s) => s.current === chat.id);
   const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
   const ol = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
-    if (!onPhone()) move(ol.current, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280 });
-  }, []);
+    if (shown && !onPhone()) move(ol.current, [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 280 });
+  }, [shown]);
   return (
     <Scroller toEnd={toEnd} firstKey={firstKey} settled={chat.loaded} list={ol}>
       {chat.more && <Older id={chat.id} />}
