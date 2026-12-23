@@ -26,6 +26,7 @@ export interface Ui {
   deleting: boolean;
   emoji: boolean;
   poll: string | null; // naya poll kis chat ke liye
+  password: boolean;
 }
 
 export interface State extends Ui {
@@ -53,7 +54,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false };
 const nobody = {
   ...closed,
   me: null,
@@ -111,5 +112,5 @@ export function answered(yes: boolean) {
 
 export const newChat = (id: string, kind: Chat['kind']): Chat => ({
   id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(),
-  version: 0, title: 'Group', photo: null, sealedMembers: [], called: [], pinned: [],
+  version: 0, title: 'Group', photo: null, sealedMembers: [], called: [], pinned: [], ttl: 0, admins: [],
 });

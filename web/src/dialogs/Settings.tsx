@@ -123,10 +123,47 @@ function Rest() {
         <Install className="line-install" />
       </div>
       <div className="lines">
+        <Line id="password-open" icon="lock" onClick={() => set({ settings: false, password: true })}>Change password</Line>
         <Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line>
         {!me.isAdmin && <Line id="delete-open" icon="bin" danger onClick={() => set({ settings: false, deleting: true })}>Delete my account</Line>}
       </div>
     </>
+  );
+}
+
+export function ChangePassword() {
+  const open = useApp((s) => s.password);
+  return (
+    <Dialog id="password-dialog" className="bottom" labelledby="password-title" open={open} onClose={() => set({ password: false })}>{open && <PasswordForm />}</Dialog>
+  );
+}
+function PasswordForm() {
+  const { busy, error, onSubmit } = useForm(async ({ current = '', next = '', again = '' }) => {
+    if (next.length < 10) throw failure('local', 'Use a new password of at least 10 characters.');
+    if (next !== again) throw failure('local', 'The new passwords do not match.');
+    if (next === current) throw failure('local', 'Choose a password different from the current one.');
+    const me = get().me!;
+    const { salt } = await api<{ salt: string }>('salt', { username: me.username });
+    const fresh = crypt.rewrap(next, me.secretKey);
+    try {
+      const { loggedOut } = await api<{ loggedOut: number }>('password', { authKey: crypt.loginKeys(current, salt).authKey, salt: fresh.salt, newAuthKey: fresh.authKey, wrappedKey: fresh.wrappedKey });
+      set({ password: false });
+      toast(loggedOut ? `Password changed. ${loggedOut === 1 ? 'Your other device was' : `${loggedOut} other devices were`} logged out.` : 'Password changed.');
+    } catch (e) {
+      if (codeOf(e) === 'bad_password') throw failure('local', 'The current password is not correct.');
+      throw e;
+    }
+  });
+  return (
+    <form id="password-form" noValidate onSubmit={onSubmit}>
+      <h2 id="password-title">Change password</h2>
+      <p className="hint">Your messages stay readable. Other devices are logged out and need the new password.</p>
+      <label>Current password <input name="current" type="password" autoComplete="current-password" /></label>
+      <label>New password <input name="next" type="password" autoComplete="new-password" /></label>
+      <label>New password again <input name="again" type="password" autoComplete="new-password" /></label>
+      {error}
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
+    </form>
   );
 }
 

@@ -5,7 +5,7 @@ import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, stoppedTyping } from '../state/actions';
 import { offerFiles, sendText } from '../state/outbox';
-import { finishRecording, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
+import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
@@ -158,7 +158,7 @@ function Recording() {
       <div className="box">
         <IconButton id="rec-cancel" className="danger" icon="bin" label="Discard recording" onClick={() => void finishRecording(false)} />
         <span className="rec-dot" aria-hidden="true" />
-        <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
+        <span id="rec-time" className={`rec-time${seconds > LIMIT - 60 ? ' late' : ''}`} role="timer">{minutes(seconds)}</span>
         {paused && <IconButton id="rec-listen" icon={hearing ? 'pause' : 'play'} label={hearing ? 'Stop listening' : 'Listen to the recording'} title={hearing ? 'Stop' : 'Listen'} onClick={() => void togglePreview()} />}
         <span id="rec-wave" className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
         {paused

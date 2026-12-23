@@ -7,9 +7,9 @@ import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Stub } from '../types';
 import { openChat } from './open';
 import { lockFor } from './read';
-import { directId, editable } from './select';
+import { directId, editable, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
-import { eyes, loadOlder, resync, resyncSoon, rows, say } from './sync';
+import { eyes, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
 
@@ -189,18 +189,75 @@ export async function acceptInvite(code: string, check = true) {
 }
 
 // ---------- groups ----------
-export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[]) {
+export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[], admins = chat?.admins ?? []) {
   if (!name) throw failure('local', 'Enter a group name.');
   if (!members.length) throw failure('local', 'Choose at least one member.');
   const id = chat?.id ?? `g:${crypt.randomId()}`;
   const { username } = myself();
-  const all = [username, ...members];
-  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all };
-  await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)) });
+  const owner = chat?.owner ?? username;
+  const all = [username, ...members.filter((u) => u !== username)];
+  if (!all.includes(owner)) throw failure('local', 'The group owner cannot be removed.');
+  const kept = admins.filter((a) => all.includes(a) && a !== owner);
+  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept };
+  await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)), ...(owner === username && { admins: kept }) });
   set({ group: null });
   await resync();
   if (!chat) void openChat(id);
 }
+export const runsGroup = (chat: Chat, username: string) => chat.owner === username || chat.admins.includes(username);
+/** Sirf malik: kisi member ko admin banana ya hatana. */
+export async function setAdmin(chat: Chat, username: string, on: boolean) {
+  const admins = on ? [...chat.admins, username] : chat.admins.filter((a) => a !== username);
+  try {
+    await saveGroup(chat, chat.title, chat.photo, [...chat.members.keys()].filter((u) => u !== myself().username), admins);
+  } catch (e) { toast(errorText(e)); }
+}
+export const TIMERS: [number, string][] = [[0, 'Off'], [3600, '1 hour'], [86_400, '1 day'], [604_800, '7 days']];
+export const timerName = (ttl: number) => TIMERS.find(([t]) => t === ttl)?.[1] ?? 'Off';
+export async function setTimer(chat: Chat, ttl: number) {
+  try {
+    await api('timer', { chat: chat.id, ttl });
+    patchChat(chat.id, () => ({ ttl }));
+  } catch (e) { toast(errorText(e)); }
+}
+
+/** Chat ki saaf likhai wali file: is device par khulti hai, server ko kuch nahi jata. */
+export async function exportChat(chatId: string) {
+  if (!await ask('This saves the whole chat as a plain text file that is not encrypted. Anyone who gets the file can read it.', 'Export', false)) return;
+  try {
+    if (!get().chats.get(chatId)?.loaded) await loadChat(chatId);
+    for (let n = 0; n < 500 && get().chats.get(chatId)?.more; n++) await loadOlder(chatId);
+  } catch (e) { return void toast(errorText(e)); }
+  const s = get();
+  const chat = s.chats.get(chatId);
+  if (!chat) return;
+  const title = titleOf(s, chat);
+  const when = (ts: number) => new Date(ts).toLocaleString();
+  const lines = [`Chat: ${title}`, `Exported from Enclave on ${when(Date.now())}`, ''];
+  for (const i of sorted(chat).filter((x) => x.id)) {
+    const c = i.content;
+    let text = c ? named(s, chat, c.text) : '[This message could not be opened]';
+    if (c?.kind === 'poll') {
+      text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
+    } else if (c?.file) {
+      const file = c.kind === 'voice' ? `[Voice note ${Math.round(c.file.seconds ?? 0)}s]` : `[${c.kind === 'image' ? 'Photo' : c.kind === 'video' ? 'Video' : 'File'}: ${c.file.name}]`;
+      text = text ? `${file} ${text}` : file;
+    }
+    lines.push(`[${when(i.ts)}] ${personName(s, i.from)}: ${text}${i.edited ? ' (edited)' : ''}`);
+  }
+  const name = `Enclave - ${title.replace(/[\\/:*?"<>|]/g, '').slice(0, 60) || 'chat'}.txt`;
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+  if (!native) {
+    const url = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return;
+  }
+  native.saveStart(name, 'text/plain');
+  native.saveChunk(toText(new Uint8Array(await blob.arrayBuffer())));
+  native.saveEnd();
+}
+
 export async function leaveGroup(chat: Chat, owner: boolean) {
   if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
   try {

@@ -64,7 +64,7 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     const c = shared && crypt.unseal(v, { from: v.from, chat: raw.chat }, shared);
     if (c?.kind === 'vote' && c.target === raw.cid && Number.isSafeInteger(c.choice) && (c.choice as number) >= 0) votes.push({ from: v.from, choice: c.choice as number });
   }
-  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, content: checked(content), reactions, votes };
+  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, expires: raw.expires ?? null, content: checked(content), reactions, votes };
 }
 
 /** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */
@@ -77,18 +77,27 @@ export function readProfile(sealed: Sealed | null | undefined, from: string, sha
   return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about) } : null;
 }
 
-/** Group ki maloomat sirf us ke malik ki maante hain, aur kabhi purani wapas nahi lete. */
+const names = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []);
+const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+/**
+ * Group ki maloomat sirf malik ya us ke chune hue admin ki maante hain, aur kabhi purani wapas nahi lete.
+ * Admin naam, photo aur members badal sakta hai; malik aur admins ki list sirf malik.
+ */
 export function readGroup(eyes: Eyes, raw: RawChat, known: GroupInfo | undefined): GroupInfo | undefined {
   const { info } = raw;
-  const shared = info && (!known || known.owner === info.from) ? sharedWith(eyes, info.from) : null;
+  const shared = info ? sharedWith(eyes, info.from) : null;
   const c = info && shared && crypt.unseal(info, { from: info.from, chat: raw.id }, shared);
   if (!c || c.kind !== 'group' || !Array.isArray(c.members)) return known;
+  const owner = known?.owner ?? (typeof c.owner === 'string' ? c.owner : info.from);
+  if (typeof c.owner === 'string' && c.owner !== owner) return known;
+  const admins = names(c.admins).filter((a) => a !== owner);
+  if (info.from !== owner) {
+    const trusted = known ? known.admins ?? [] : admins; // naye device par pehli dafa: server ki tasdeeq par
+    if (!trusted.includes(info.from) || (known && !same(admins, trusted))) return known;
+  }
   const version = number(c.version);
   if (known && version < known.version) return known;
-  return {
-    owner: info.from, version, name: String(c.name).slice(0, 40), photo: typeof c.photo === 'string' ? c.photo : null,
-    members: c.members.filter((m): m is string => typeof m === 'string'),
-  };
+  return { owner, version, name: String(c.name).slice(0, 40), photo: typeof c.photo === 'string' ? c.photo : null, members: names(c.members), admins };
 }
 
 // Message sirf un logon ke liye lock hota hai jo group ke malik ki seal shuda list mein hain.

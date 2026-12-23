@@ -4,7 +4,7 @@ import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
-import { acceptKey, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
+import { acceptKey, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
@@ -115,7 +115,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
         <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}`} />
-        <span className="row-main"><strong className="cut">{title}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
+        <span className="row-main"><strong className="cut">{title}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
     </header>

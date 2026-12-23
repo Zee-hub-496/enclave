@@ -67,14 +67,14 @@ function apply(data: MeResponse) {
   for (const raw of data.chats) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
-      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last),
+      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
       const before = groups.all(username)[raw.id];
       const info = readGroup(see, raw, before);
       if (info && JSON.stringify(info) !== JSON.stringify(before)) groups.set(username, raw.id, info);
-      Object.assign(chat, { owner: raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [] });
+      Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [] });
     }
     chats.set(raw.id, chat);
   }

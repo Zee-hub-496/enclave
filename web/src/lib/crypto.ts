@@ -57,6 +57,14 @@ export function createAccount(password: string) {
 
 export const loginKeys = derive;
 
+/** Naya password: wohi secret key, nayi namak (salt) aur naye password se lock. */
+export function rewrap(password: string, secretKey: string) {
+  const salt = b64(s.randombytes_buf(s.crypto_pwhash_SALTBYTES));
+  const { authKey, wrapKey } = derive(password, salt);
+  const nonce = s.randombytes_buf(s.crypto_secretbox_NONCEBYTES);
+  return { salt, authKey, wrappedKey: b64(concat(nonce, s.crypto_secretbox_easy(unb64(secretKey), nonce, wrapKey))) };
+}
+
 export function unwrapSecretKey(wrappedKey: string, wrapKey: Uint8Array) {
   const raw = unb64(wrappedKey);
   const n = s.crypto_secretbox_NONCEBYTES;

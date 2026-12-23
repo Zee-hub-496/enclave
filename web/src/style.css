@@ -253,6 +253,10 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .info-preview { margin: 0; padding: 4px 26px 0; font-size: 17px; }
 .info-hint { padding: 0 26px 10px; }
 .privacy-note { padding: 0 26px 8px; margin: 0; }
+.member-row { display: flex; align-items: center; gap: 8px; padding-right: 20px; } .member-row .person { flex: 1; min-width: 0; }
+.small-act { flex: none; padding: 6px 10px 4px; font-size: 14px; }
+.timer-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--soft); font-size: 13px; font-weight: 600; vertical-align: middle; } .timer-mark svg { width: 15px; height: 15px; }
+.rec-time.late { color: var(--stop); }
 .scroll { flex: 1; overflow: hidden auto; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll:focus-visible { outline-offset: -3px; }
 .older { display: block; margin: 0 0 14px; font-size: 15px; }

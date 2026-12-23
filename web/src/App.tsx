@@ -7,7 +7,7 @@ import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
 import { PollMaker } from './dialogs/Poll';
-import { DeleteAccount, Settings } from './dialogs/Settings';
+import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -55,6 +55,7 @@ function Main() {
       <Settings />
       <AddContact />
       <DeleteAccount />
+      <ChangePassword />
       {inputs}
     </>
   );

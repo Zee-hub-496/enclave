@@ -84,7 +84,7 @@ const V5 = `
   CREATE INDEX hidden_message ON hidden (message);
 `;
 
-// Raaz ki settings, aur poll ke vote (reaction ki tarah lock shuda: server ko pata nahi kis ko vote diya).
+// Raaz ki settings, poll ke vote, ghaib hone wale messages aur group admins. Poll ke vote (reaction ki tarah lock shuda: server ko pata nahi kis ko vote diya).
 const V6 = `
   ALTER TABLE users ADD COLUMN hide_presence INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE users ADD COLUMN no_receipts INTEGER NOT NULL DEFAULT 0;
@@ -93,6 +93,12 @@ const V6 = `
     username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
     cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL,
     PRIMARY KEY (message, username));
+  -- Ghaib hone wale messages: chat ka timer (seconds), aur har message ki apni muddat jo bhejte waqt lagti hai.
+  ALTER TABLE chats ADD COLUMN ttl INTEGER;
+  ALTER TABLE msgs ADD COLUMN expires INTEGER;
+  CREATE INDEX msgs_expires ON msgs (expires) WHERE expires IS NOT NULL;
+  -- Group ke admins (JSON list). Malik hamesha admin hai, is list mein nahi.
+  ALTER TABLE chats ADD COLUMN admins TEXT;
 `;
 
 export function openDb(path) {

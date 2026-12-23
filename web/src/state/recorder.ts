@@ -6,6 +6,7 @@ import { sendTyping } from './actions';
 import { get, set } from './store';
 
 export const useMeter = create(() => ({ seconds: 0, levels: [] as { n: number; level: number }[], paused: false, hearing: false }));
+export const LIMIT = 900; // 15 minute
 let recorder: Recorder | null = null;
 let starting = false;
 
@@ -17,10 +18,12 @@ export async function record() {
   let n = 0;
   try {
     stopPlayer();
+    let warned = false;
     recorder = await startRecording((seconds, level) => {
       useMeter.setState((m) => ({ seconds, levels: [...m.levels.slice(-89), { n: n++, level }] }));
       sendTyping('voice');
-      if (seconds > 900) void finishRecording(true);
+      if (seconds > LIMIT - 60 && !warned) { warned = true; toast('1 minute left. The voice note is sent automatically at 15 minutes.'); }
+      if (seconds > LIMIT) void finishRecording(true);
     });
     if (get().current === chat.id) set({ recording: chat.id, emoji: false }); else dropRecording();
   } catch {

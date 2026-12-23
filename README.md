@@ -11,6 +11,9 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - **Chats:** direct and group, with replies, reactions, edit, forward, delete for me or for everyone, select several messages at once, and clear chat
 - **Polls:** a question with up to ten answers in a group. Votes are encrypted, and everyone sees the results live
 - **Privacy:** hide your online and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
+- **Disappearing messages:** a timer per chat (1 hour, 1 day or 7 days) for new messages
+- **Group admins:** the owner can make members admins, who can rename the group, change its photo and add or remove members
+- **Export:** save a chat as a text file, put together on your own device
 - **Message info:** see who has read your message, and who it has reached
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
 - **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
@@ -22,7 +25,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - **On a phone:** an installable web app for iPhone and Android with notifications, and a separate Android app
 - **For whoever runs it:** an admin page, daily backups with restore, automatic message deletion, one command to update
 
-There are no voice or video calls, and a forgotten password cannot be reset.
+There are no voice or video calls. You can change your password, but a forgotten one cannot be reset.
 
 | A group chat | Dark mode |
 |---|---|

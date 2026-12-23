@@ -86,8 +86,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       rmSync(filePath(id), { force: true });
     }
   };
+  let tellGone = () => {}; // pushChat neeche banta hai; tab tak koi sun bhi nahi raha
   const sweep = () => {
     const now = Date.now();
+    // Jin messages ki apni muddat poori ho gayi: sab ke paas se foran ghaib.
+    const gone = q('SELECT id, chat, file FROM msgs WHERE expires IS NOT NULL AND expires < ?').all(now);
+    if (gone.length) {
+      q('DELETE FROM msgs WHERE expires IS NOT NULL AND expires < ?').run(now);
+      dropFiles(gone.filter((m) => m.file).map((m) => ({ id: m.file })));
+      for (const m of gone) tellGone(m);
+    }
     if (ttlDays) {
       q('DELETE FROM msgs WHERE ts < ?').run(now - ttlDays * DAY);
       dropFiles(q('SELECT id FROM files WHERE ts < ?').all(now - ttlDays * DAY));
@@ -219,8 +227,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return c && (c.kind === 'group' || areFriends(...c.id.split(':'))) ? c : null;
   };
   const requireChat = (me, id) => findChat(me.username, id) ?? fail(404, 'no_chat');
+  const adminsOf = (chat) => (chat.admins ? JSON.parse(chat.admins) : []);
+  const runsGroup = (chat, username) => chat.owner === username || adminsOf(chat).includes(username);
+  const TIMERS = [0, 3600, 86_400, 604_800]; // band, 1 ghanta, 1 din, 7 din
   const usersIn = (chat) => q('SELECT username FROM chat_members WHERE chat = ?').all(chat).map((r) => r.username);
   const pushChat = (chat, data) => { for (const u of usersIn(chat)) push(u, data); };
+  tellGone = (m) => pushChat(m.chat, { type: 'deleted', chat: m.chat, id: m.id });
   /** "Parh liya" sirf unhein jinhein dikhna chahiye; baqi ko sirf "pohanch gaya". */
   const pushReceipt = (chat, username, read, delivered) => {
     for (const u of usersIn(chat)) {
@@ -244,7 +256,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Har shakhs ko sirf us ki apni chaabi milti hai.
   const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: JSON.parse(v.keys)[username] ?? null });
   const messageFor = (username, m) => ({
-    id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited,
+    id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
     v1: m.keys === null, key: m.keys && (JSON.parse(m.keys)[username] ?? null),
     reactions: q('SELECT * FROM reactions WHERE message = ?').all(m.id)
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
@@ -360,7 +372,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (newest) markDelivered(c.id, me.username, newest.id);
         const info = c.info && JSON.parse(c.info);
         return {
-          id: c.id, kind: c.kind, owner: c.owner,
+          id: c.id, kind: c.kind, owner: c.owner, ttl: c.ttl ?? 0, admins: adminsOf(c),
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
             .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
@@ -416,9 +428,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         fail(400, 'no_file');
       }
       // Wohi cid dobara aaye (network retry) to message double nahi hota.
-      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts) VALUES (?, ?, ?, ?, ?, ?, ?)
+      const now = Date.now();
+      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                              ON CONFLICT DO NOTHING`)
-        .run(chat.id, me.username, cid, box, keys, file, Date.now());
+        .run(chat.id, me.username, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null);
       const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid);
       if (changes) {
         pushMessage('message', m);
@@ -517,6 +530,30 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
 
+    // Ghaib hone ka timer. Sirf naye messages par lagta hai. Group mein malik ya admin, do logon ki chat mein koi bhi.
+    'POST /api/timer'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      if (!TIMERS.includes(body.ttl)) fail(400, 'bad_request');
+      if (chat.kind === 'group' && !runsGroup(chat, me.username)) fail(403, 'not_owner');
+      q('UPDATE chats SET ttl = ? WHERE id = ?').run(body.ttl || null, chat.id);
+      pushChat(chat.id, { type: 'chats' });
+      return { ok: true };
+    },
+
+    // Naya password: wohi secret key naye password se lock. Baqi devices se log out.
+    'POST /api/password'({ me, req, body }) {
+      limit(`login|${me.username}`, 60);
+      if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
+      const { salt, newAuthKey, wrappedKey } = body;
+      if (!isB64(salt, 16) || !isB64(newAuthKey, 32) || !isB64Max(wrappedKey, 200)) fail(400, 'bad_request');
+      q('UPDATE users SET salt = ?, auth_hash = ?, wrapped_key = ? WHERE username = ?').run(salt, sha256(newAuthKey), wrappedKey, me.username);
+      const mine = sessionHash(req);
+      const others = q('SELECT hash FROM sessions WHERE username = ?').all(me.username).map((s) => Buffer.from(s.hash)).filter((h) => !h.equals(mine));
+      for (const h of others) q('DELETE FROM sessions WHERE hash = ?').run(h);
+      for (const ws of sockets.get(me.username) ?? []) if (!ws.sessionHash.equals(mine)) ws.close(4001);
+      return { ok: true, loggedOut: others.length };
+    },
+
     'POST /api/privacy'({ me, body }) {
       const { hidePresence, noReceipts } = body;
       if (typeof hidePresence !== 'boolean' || typeof noReceipts !== 'boolean') fail(400, 'bad_request');
@@ -557,12 +594,22 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!wanted.includes(me.username) || wanted.length > MAX_GROUP) fail(400, 'bad_request');
       const info = JSON.stringify({ from: me.username, ...sealed });
       const existing = q('SELECT * FROM chats WHERE id = ?').get(id);
-      if (existing && existing.owner !== me.username) fail(403, 'not_owner');
+      if (existing && (!usersIn(id).includes(me.username) || !runsGroup(existing, me.username))) fail(403, 'not_owner');
+      const owner = existing?.owner ?? me.username;
+      // Admin sab kuch badal sakta hai siwaye malik aur doosre admins ke. Admin sirf malik chunta hai.
+      const kept = existing ? adminsOf(existing) : [];
+      if (!wanted.includes(owner) || (owner !== me.username && kept.some((a) => !wanted.includes(a)))) fail(403, 'not_owner');
+      let admins = kept;
+      if (owner === me.username && Array.isArray(body.admins)) {
+        if (!body.admins.every(isUsername) || body.admins.length > MAX_GROUP) fail(400, 'bad_request');
+        admins = [...new Set(body.admins)].filter((a) => a !== owner);
+      }
+      admins = admins.filter((a) => wanted.includes(a));
       const before = usersIn(id);
       // Kisi ajnabi ko us ki marzi ke baghair group mein nahi dala ja sakta.
       for (const u of wanted) if (u !== me.username && !before.includes(u) && !areFriends(me.username, u)) fail(403, 'not_contact');
-      if (existing) q('UPDATE chats SET info = ? WHERE id = ?').run(info, id);
-      else q("INSERT INTO chats VALUES (?, 'group', ?, ?)").run(id, me.username, info);
+      if (existing) q('UPDATE chats SET info = ?, admins = ? WHERE id = ?').run(info, JSON.stringify(admins), id);
+      else q("INSERT INTO chats (id, kind, owner, info, admins) VALUES (?, 'group', ?, ?, ?)").run(id, me.username, info, JSON.stringify(admins));
 
       // Naya member sirf apne aane ke baad ke messages dekhta hai.
       const since = q('SELECT COALESCE(MAX(id), 0) id FROM msgs').get().id;
@@ -583,6 +630,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         q('DELETE FROM chats WHERE id = ?').run(chat.id);
       } else {
         q('DELETE FROM chat_members WHERE chat = ? AND username = ?').run(chat.id, me.username);
+        q('UPDATE chats SET admins = ? WHERE id = ?').run(JSON.stringify(adminsOf(chat).filter((a) => a !== me.username)), chat.id);
       }
       for (const u of users) push(u, { type: 'chats' });
       return { ok: true };

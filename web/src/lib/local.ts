@@ -24,7 +24,7 @@ function perUser<T>(name: string) {
     },
   };
 }
-export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[] }
+export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[] }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');

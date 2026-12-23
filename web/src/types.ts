@@ -31,6 +31,7 @@ export interface Item {
   from: string;
   ts: number;
   edited?: boolean;
+  expires?: number | null; // ghaib hone ka waqt
   content: Content | null; // null: khul nahi saka
   reactions: Reaction[];
   votes?: Vote[];
@@ -54,8 +55,10 @@ export interface Chat {
   firstUnread?: number | null;
   pinned: readonly Item[]; // upar tike hue messages, naya pehle
   called: readonly string[]; // jin messages mein mujhe bulaya gaya aur abhi dekhe nahi (khuli chat)
+  ttl: number; // ghaib hone ka timer, seconds; 0 = band
   // sirf group
   owner?: string;
+  admins: readonly string[];
   version: number;
   title: string;
   photo: string | null;
@@ -91,14 +94,14 @@ export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
 export interface RawMessage {
-  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean;
+  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean; expires?: number | null;
   box: string; key?: string; v1?: boolean;
   reactions: (Sealed & { from: string })[];
   votes?: (Sealed & { from: string })[];
 }
 export interface RawChat {
   id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;
-  owner?: string; info?: (Sealed & { from: string }) | null;
+  owner?: string; info?: (Sealed & { from: string }) | null; ttl?: number; admins?: string[];
   pinned?: RawMessage[]; // purane server ya purani saved list mein nahi hota
 }
 export interface Settings {

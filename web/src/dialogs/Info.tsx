@@ -6,7 +6,7 @@ import { fileBlob, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward } from '../state/outbox';
 import { readStar } from '../state/read';
@@ -75,8 +75,25 @@ function ChatInfo({ id }: { id: string }) {
       </div>
       {person?.about && <section className="lines"><h3>Status</h3><p className="about" dir="auto">{person.about}</p></section>}
       <Photos chat={chat} />
+      <Timer chat={chat} />
       {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
     </Page>
+  );
+}
+
+/** Ghaib hone wale messages. Group mein sirf malik ya admin badal sakta hai. */
+function Timer({ chat }: { chat: Chat }) {
+  const me = useMe();
+  const can = chat.kind === 'direct' || runsGroup(chat, me.username);
+  return (
+    <section className="lines">
+      <fieldset id="timer" className="segments" disabled={!can}><legend>Disappearing messages</legend>
+        {TIMERS.map(([ttl, label]) => (
+          <label key={ttl}><input type="radio" name="timer" value={ttl} checked={chat.ttl === ttl} onChange={() => void setTimer(chat, ttl)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+      <p className="hint privacy-note">{chat.ttl ? 'New messages disappear for everyone after this time. Messages sent before you turned it on stay.' : 'Messages follow the server setting.'}{!can && ' Only the group owner or an admin can change this.'}</p>
+    </section>
   );
 }
 
@@ -91,6 +108,7 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
       </details>
       <section className="lines">
+        <Line icon="save" onClick={() => void exportChat(directId(me.username, person.username))}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
@@ -105,6 +123,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
   const me = useMe();
   const people = useApp((s) => s.people);
   const owner = chat.owner === me.username;
+  const edits = runsGroup(chat, me.username);
   const open = (who: Person) => {
     if (!who.friend) return set({ info: { view: 'person', person: who } });
     close();
@@ -113,20 +132,27 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
   return (
     <>
       <section className="lines">{mute}
-        {owner && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
+        {edits && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
       </section>
       <section className="lines"><h3>Members</h3>
         {[...chat.members.keys()].map((u) => {
           const who = people.get(u);
           return (
-            <Button key={u} className="person" disabled={!who} onClick={() => who && open(who)}>
-              <Face username={u} />
-              <span className="grow cut">{personName({ me, people }, u)}</span>{chat.owner === u && <small>Owner</small>}
-            </Button>
+            <div key={u} className="member-row">
+              <Button className="person" disabled={!who} onClick={() => who && open(who)}>
+                <Face username={u} />
+                <span className="grow cut">{personName({ me, people }, u)}</span>
+                {chat.owner === u ? <small>Owner</small> : chat.admins.includes(u) && <small>Admin</small>}
+              </Button>
+              {owner && u !== me.username && (
+                <Button className="quiet small-act" onClick={() => void setAdmin(chat, u, !chat.admins.includes(u))}>{chat.admins.includes(u) ? 'Remove admin' : 'Make admin'}</Button>
+              )}
+            </div>
           );
         })}
       </section>
       <section className="lines">
+        <Line icon="save" onClick={() => void exportChat(chat.id)}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(chat.id)}>Clear chat</Line>
         <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
       </section>

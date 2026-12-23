@@ -367,6 +367,62 @@ test('raaz: online aur blue ticks chhupane wala doosron ke bhi nahi dekhta', asy
   live.ws.close();
 });
 
+test('ghaib hone wale messages: timer sirf naye messages par, muddat par sab ke paas se ghaib', async () => {
+  assert.equal((await sara.call('timer', { chat: 'ali:sara', ttl: 5 })).status, 400);
+  assert.equal((await omar.call('timer', { chat: 'ali:sara', ttl: 3600 })).status, 404);
+  assert.equal((await sara.call('timer', { chat: 'ali:sara', ttl: 3600 })).status, 200);
+  assert.equal((await chatOf(ali, 'ali:sara')).ttl, 3600);
+  const { id, ts, expires } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  assert.equal(expires, ts + 3_600_000);
+  const live = await sara.listen();
+  app.db.prepare('UPDATE msgs SET expires = 1 WHERE id = ?').run(id);
+  app.sweep();
+  await until(() => live.events.some((e) => e.type === 'deleted' && e.id === id));
+  assert.equal((await sara.call('messages?chat=ali:sara')).messages.some((m) => m.id === id), false);
+  await ali.call('timer', { chat: 'ali:sara', ttl: 0 });
+  assert.equal((await chatOf(sara, 'ali:sara')).ttl, 0);
+  assert.equal((await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message.expires, null);
+  live.ws.close();
+});
+
+test('naya password: purana kaam nahi karta, baqi devices log out, key wohi rehti hai', async () => {
+  const zed = new Client();
+  assert.equal((await zed.signup('zed_pw', (await ali.call('invite', {})).code)).status, 200);
+  const other = new Client();
+  assert.equal((await other.call('login', { username: 'zed_pw', authKey: zed.authKey })).status, 200);
+  const live = await other.listen();
+  const fresh = { salt: b(16), newAuthKey: b(32), wrappedKey: b(72) };
+  assert.equal((await zed.call('password', { authKey: b(32), ...fresh })).status, 403);
+  assert.equal((await zed.call('password', { authKey: zed.authKey, ...fresh, salt: 'x' })).status, 400);
+  const done = await zed.call('password', { authKey: zed.authKey, ...fresh });
+  assert.deepEqual([done.status, done.loggedOut], [200, 1]);
+  assert.equal((await zed.call('me')).status, 200); // yeh device chalta rehta hai
+  assert.equal((await other.call('me')).status, 401);
+  await until(() => live.ws.readyState === WebSocket.CLOSED);
+  assert.equal((await new Client().call('login', { username: 'zed_pw', authKey: zed.authKey })).status, 401);
+  const back = await new Client().call('login', { username: 'zed_pw', authKey: fresh.newAuthKey });
+  assert.deepEqual([back.status, back.wrappedKey], [200, fresh.wrappedKey]);
+  assert.equal((await new Client().call('salt', { username: 'zed_pw' })).salt, fresh.salt);
+});
+
+test('group admin: naam aur members badal sakta hai, malik ya doosre admin ko nahi nikal sakta', async () => {
+  const id = `g:${b(16)}`;
+  assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['sara', 'nobody_x'] })).status, 200);
+  assert.deepEqual((await chatOf(sara, id)).admins, ['sara']);
+  assert.equal((await sara.call('group', { id, ...sealed('ali', 'sara', 'omar') })).status, 200);
+  assert.equal((await sara.call('group', { id, ...sealed('sara', 'omar') })).status, 403); // malik ko nahi
+  await sara.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['omar'] }); // admin naye admin nahi bana sakta
+  assert.deepEqual((await chatOf(ali, id)).admins, ['sara']);
+  assert.equal((await omar.call('group', { id, ...sealed('ali', 'sara', 'omar') })).status, 403);
+  assert.equal((await sara.call('timer', { chat: id, ttl: 86_400 })).status, 200);
+  assert.equal((await omar.call('timer', { chat: id, ttl: 0 })).status, 403);
+  await ali.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['sara', 'omar'] });
+  assert.equal((await omar.call('group', { id, ...sealed('ali', 'omar') })).status, 403); // admin doosre admin ko nahi
+  assert.equal((await sara.call('leave', { chat: id })).status, 200);
+  assert.deepEqual((await chatOf(ali, id)).admins, ['omar']);
+  await ali.call('leave', { chat: id });
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
