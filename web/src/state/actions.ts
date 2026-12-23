@@ -1,6 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { groups, muted, native, pins } from '../lib/local';
+import { front, groups, muted, native, pins } from '../lib/local';
 import { fileBlob, toText } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
@@ -32,6 +32,12 @@ export function startEdit(item: Item) {
 }
 export function openMenu(item: Item, at: Spot | null) {
   if (!get().sheet) set({ sheet: { menu: 'message', chat: item.chat, cid: item.cid, at } });
+}
+/** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
+export function editLast(chat: Chat) {
+  const mine = [...chat.items.values()].filter((i) => i.id && i.from === myself().username && i.content?.kind === 'text').sort((a, b) => b.id! - a.id!)[0];
+  if (mine) startEdit(mine);
+  return !!mine;
 }
 export function jumpTo(cid: string) {
   const row = rows.get(cid);
@@ -119,6 +125,9 @@ export async function leaveGroup(chat: Chat, owner: boolean) {
     groups.set(myself().username, chat.id, undefined);
     set({ info: null });
   } catch (e) { toast(errorText(e)); }
+}
+export function toggleFront(id: string) {
+  set({ front: front.set(myself().username, id, get().front[id] ? undefined : Date.now()) });
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

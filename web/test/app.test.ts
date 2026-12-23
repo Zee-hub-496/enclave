@@ -114,7 +114,7 @@ describe('dikhana', () => {
     const g = chat('g:x', 5, { members: new Map([at('ali', 9, 9), at('sara', 3, 5), at('omar', 4, 4)]), title: 'Cricket' });
     expect([undefined, 3, 4, 5].map((id) => statusOf('ali', g, item(id, 1)))).toEqual(['clock', 'read', 'two', 'one']);
     const { me, people } = eyesOf('ali');
-    const s = { me, people, current: null, chats: new Map([chat('ali:sara', 1), g, chat('ali:omar', 9, { unread: 2 })].map((c) => [c.id, c])) };
+    const s = { me, people, current: null, front: {}, chats: new Map([chat('ali:sara', 1), g, chat('ali:omar', 9, { unread: 2 })].map((c) => [c.id, c])) };
     const ids = (...a: ['all' | 'unread' | 'groups', string]) => chatList(s, ...a).map((c) => c.id);
     expect(ids('all', '')).toEqual(['ali:omar', 'g:x', 'ali:sara']);
     expect(ids('unread', '')).toEqual(['ali:omar']);

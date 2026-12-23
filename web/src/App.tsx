@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { Confirm } from './dialogs/Confirm';
+import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
 import { Preview, Viewer } from './dialogs/Media';
 import { Menu } from './dialogs/Menu';
@@ -28,6 +29,7 @@ function Main() {
         {chat && <section className={`chat${shown ? '' : ' waiting'}`}><ChatView key={chat.id} chat={chat} /></section>}
       </div>
       {/* Tarteeb ahem hai: baad wala upar hota hai, aur phone ka back button aakhri ko pehle band karta hai. */}
+      <Go />
       <Menu picks={picks} />
       <Info />
       <Viewer />

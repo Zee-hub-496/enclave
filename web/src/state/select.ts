@@ -33,6 +33,9 @@ export function typingText(s: Known, chat: Chat) {
   const what = first[1].kind === 'voice' ? 'recording…' : 'typing…';
   return chat.kind === 'group' ? `${personName(s, first[0])}: ${what}` : what;
 }
+/** Kamre mein batti: dost online ho, ya group ka koi aur. */
+export const isLit = (s: Known, chat: Chat) => (chat.kind === 'direct' ? !!peer(s, chat)?.online
+  : [...chat.members.keys()].some((u) => u !== s.me?.username && s.people.get(u)?.online));
 export function stateText(s: Known, chat: Chat) {
   if (chat.kind === 'group') return [...chat.members.keys()].filter((u) => u !== s.me!.username).map((u) => personName(s, u)).concat('You').join(', ');
   const p = peer(s, chat);
@@ -47,10 +50,10 @@ export function relationOf(s: Pick<State, 'people' | 'server'>, username: string
 }
 
 export type Filter = 'all' | 'unread' | 'groups';
-export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current'>, filter: Filter, search: string) {
+export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'>, filter: Filter, search: string) {
   const word = search.trim().toLowerCase();
   return [...s.chats.values()]
     .filter((c) => filter === 'all' || (filter === 'groups' ? c.kind === 'group' : c.unread > 0 || c.id === s.current))
     .filter((c) => !word || titleOf(s, c).toLowerCase().includes(word) || (c.kind === 'direct' && peerOf(s, c).includes(word)))
-    .sort((a, b) => (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(s, a).localeCompare(titleOf(s, b)));
+    .sort((a, b) => Number(!!s.front[b.id]) - Number(!!s.front[a.id]) || (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(s, a).localeCompare(titleOf(s, b)));
 }

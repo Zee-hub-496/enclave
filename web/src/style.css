@@ -14,14 +14,14 @@
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
   color-scheme: dark;
   --ground: #080a10; --panel: #0c0f16; --ink: #eceef4; --soft: #98a1b7; --line: #262d3d; --hover: #171c28; --field: #1a202d;
-  --lapis: #3354c8; --lapis-deep: #2a47ad; --accent: #ffc961; --own: #5b4617; --niche: #131824;
+  --lapis: #3354c8; --lapis-deep: #2a47ad; --accent: #ffc961; --own: #5b4617; --niche: #1a2130;
   --firoza: #6fd6cd; --bad: #ff9a9f; --stop: #c93a45; --warn: #37290f; --shade: rgb(0 0 0 / .62); --sheet: #151a25;
   --lift: 0 18px 50px rgb(0 0 0 / .6); --night: 30%;
 } }
 :root[data-theme=dark] {
   color-scheme: dark;
   --ground: #080a10; --panel: #0c0f16; --ink: #eceef4; --soft: #98a1b7; --line: #262d3d; --hover: #171c28; --field: #1a202d;
-  --lapis: #3354c8; --lapis-deep: #2a47ad; --accent: #ffc961; --own: #5b4617; --niche: #131824;
+  --lapis: #3354c8; --lapis-deep: #2a47ad; --accent: #ffc961; --own: #5b4617; --niche: #1a2130;
   --firoza: #6fd6cd; --bad: #ff9a9f; --stop: #c93a45; --warn: #37290f; --shade: rgb(0 0 0 / .62); --sheet: #151a25;
   --lift: 0 18px 50px rgb(0 0 0 / .6); --night: 30%;
 }
@@ -120,6 +120,9 @@ label input { color: var(--ink); font-weight: 400; }
 .app.in-chat { grid-template-columns: clamp(330px, 31vw, 430px) minmax(0, 1fr); }
 .side { contain: layout paint; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex: none; min-height: 66px; padding: 6px 22px 0; margin-top: env(safe-area-inset-top); }
+.side-head .brand { flex: none; } .tally { flex: 1; min-width: 0; padding-top: 6px; color: var(--soft); font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-chat .tally { display: none; }
+.side-head { position: relative; z-index: 2; } .side-head::after { content: ""; position: absolute; left: 0; right: 14px; top: 100%; height: 14px; background: linear-gradient(var(--panel), transparent); pointer-events: none; }
 .filters { display: flex; gap: 16px; }
 .filters button { padding: 6px 0 2px; color: var(--soft); font-weight: 500; border-radius: 0; border-bottom: 2.5px solid transparent; }
 .filters button:hover { color: var(--ink); }
@@ -133,6 +136,8 @@ label input { color: var(--ink); font-weight: 400; }
 .row-chat .avatar::after, .row-chat .avatar img { transform-origin: 50% 100%; transition: transform .22s var(--glide); }
 .row-chat:hover .avatar::after, .row-chat:hover img, .row-chat[aria-current] .avatar::after, .row-chat[aria-current] img { transform: scale(1.05, 1.03); }
 .chats.still { overflow: hidden; }
+.busy .avatar::after { animation: lamp 1.5s ease-in-out infinite alternate; }
+@keyframes lamp { 0%, 30% { opacity: 1; } 45% { opacity: .72; } 60% { opacity: .95; } 100% { opacity: .8; } }
 .niche { position: relative; z-index: -1; background: var(--niche); -webkit-mask: var(--arch); mask: var(--arch); }
 .row-chat .row-main { gap: 0; padding: 0 2px; }
 .row-chat[aria-current] .row-main { box-shadow: 0 5px 0 var(--lamp); padding-bottom: 3px; }
@@ -144,11 +149,17 @@ label input { color: var(--ink); font-weight: 400; }
 .row-line svg { width: 17px; height: 17px; color: var(--soft); margin-bottom: 3px; }
 .unsent { color: var(--bad); font-size: 16px; }
 .live { color: var(--firoza) !important; }
+/* khirki se bahar parti roshni */
+.new::before { content: ""; position: absolute; z-index: -1; left: 25%; right: 0; top: calc(var(--high) * .3); height: calc(var(--high) * .7); background: linear-gradient(90deg, color-mix(in srgb, var(--wall) 30%, transparent) 30%, color-mix(in srgb, var(--wall) 5%, transparent)); transform-origin: 0 50%; animation: spill .5s .12s var(--glide) backwards; }
+@keyframes spill { from { opacity: 0; transform: scaleX(.3); } }
+.new .row-main { padding-top: calc(var(--high) * .3) !important; padding-right: 14px !important; }
+.row-line .pin { width: 15px; height: 15px; }
 /* naya message: khirki do hisson jitni jagah leti hai aur baat bahar parhi jati hai */
 .row-chat.new { grid-column: span 2; grid-template-columns: calc(50% - 9px) minmax(0, 1fr); grid-template-rows: var(--high); gap: 18px; }
 .new .row-main { align-content: center; gap: 3px !important; }
 .new .row-line:last-child { flex-wrap: wrap; align-items: flex-start; }
-.new .row-last { flex: 1 1 100%; order: 1; white-space: normal; color: var(--ink); font-size: 21px; font-weight: 500; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.new .row-last { flex: 1 1 100%; order: 1; white-space: normal; color: var(--ink); font-size: 21px; font-weight: 500; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.new time { color: var(--ink) !important; opacity: .85; } .new .live { color: var(--ink) !important; font-style: italic; }
 .new .row-line svg { display: none; }
 .badge { min-width: 24px; height: 28px; padding: 9px 6px 0; text-align: center; line-height: 18px; background: var(--lamp); color: #2b1c00; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; -webkit-mask: var(--arch); mask: var(--arch); }
 .badge.bump { position: absolute; left: calc(50% - 9px - 38px); top: calc(var(--high) - 41px); min-width: 34px; height: 41px; padding-top: 14px; font-size: 18px; background: #fff; color: #141a2e; animation: pop .3s var(--glide); }
@@ -160,6 +171,9 @@ label input { color: var(--ink); font-weight: 400; }
 .search svg { position: absolute; left: 0; top: 10px; width: 20px; height: 20px; pointer-events: none; }
 .search input, .seek input { border: 0 !important; box-shadow: none !important; font-size: 18px !important; }
 .search input { padding: 9px 6px 7px 30px !important; }
+.go-open { position: absolute; right: 10px; top: 8px; color: var(--soft); } .go-open:hover { color: var(--ink); }
+kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inherit; font-size: 14px; line-height: 1.3; text-align: center; box-shadow: inset 0 0 0 1.5px var(--line); }
+.search:focus-within .go-open { display: none; }
 .search:focus-within { box-shadow: 0 3px 0 var(--accent); }
 
 /* kamra */
@@ -179,7 +193,8 @@ label input { color: var(--ink); font-weight: 400; }
 .chat-head strong { font-size: 21px; font-weight: 600; }
 .chat-head .state { color: var(--soft); font-size: 15px; }
 .warning { position: relative; z-index: 2; display: grid; justify-items: start; gap: 10px; padding: 14px 22px; background: var(--deep); }
-.scroll { flex: 1; overflow: hidden auto; background: var(--room); padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.scroll { flex: 1; overflow: hidden auto; background: var(--room) url(/room.svg) 50% 100% / min(960px, 100% - 28px) calc(100% - 10px) no-repeat; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.lit .scroll { background-image: linear-gradient(var(--lamp), var(--lamp)), url(/room.svg); background-size: min(960px, 100% - 28px) 2.5px, min(960px, 100% - 28px) calc(100% - 10px); background-position: 50% 100%; } /* saamne wala maujood: dehleez par roshni */
 .scroll:focus-visible { outline-offset: -3px; }
 .older { display: block; margin: 0 0 14px; font-size: 15px; }
 .messages { list-style: none; margin: 0 auto; padding: 0; max-width: 820px; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -333,6 +348,26 @@ label.person, button.person { cursor: pointer; } label.person:hover, button.pers
 .actions { display: grid; margin-top: 10px; }
 .actions button { display: flex; align-items: center; gap: 15px; padding: 12px 10px 10px; font-size: 18px; border-radius: 0; } .actions button:hover { background: var(--hover); }
 
+/* Ctrl K: naam likho, khirki kholo */
+.go { width: min(660px, calc(100vw - 32px)); margin-top: 13vh; padding: 20px 28px 16px; }
+.go #go-text { font-size: 30px; font-weight: 500; padding: 4px 0 6px; }
+.go-rooms { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+.go-rooms button { display: grid; gap: 7px; padding-bottom: 5px; text-align: center; font-size: 15.5px; font-weight: 500; }
+.go-rooms .avatar { --rim: 5px; width: 100%; height: 104px; font-size: 30px; font-weight: 300; transition: transform .16s var(--glide); }
+.go-rooms [aria-selected=true] { box-shadow: 0 4px 0 var(--lamp); } .go-rooms [aria-selected=true] .avatar { transform: translateY(-5px); }
+.go-actions { display: grid; margin-top: 16px; padding-top: 8px; border-top: 2px solid var(--line); }
+.go-actions button { display: flex; align-items: center; gap: 14px; padding: 9px 10px 7px; font-size: 17.5px; } .go-actions svg { width: 21px; height: 21px; }
+.go-actions [aria-selected=true] { background: var(--hover); box-shadow: inset 4px 0 0 var(--lamp); }
+.go .empty { margin: 18px 0 6px; color: var(--ink); }
+.go .go-keys { margin: 12px 0 0; padding-top: 12px; border-top: 2px solid var(--line); font-size: 14.5px; } .go-keys { display: flex; flex-wrap: wrap; gap: 6px 22px; } #go-text::-webkit-search-cancel-button { display: none; }
+@media (max-width: 760px), (hover: none) { .go-keys { display: none; } .go-rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* file khench kar lana: darwaza */
+.drop { position: absolute; inset: 66px 0 0; z-index: 4; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
+.drop::before { content: ""; position: absolute; left: 50%; bottom: 0; width: min(620px, 86%); height: 94%; margin-left: calc(min(620px, 86%) / -2); background: var(--lamp); -webkit-mask: var(--arch); mask: var(--arch); transform-origin: 50% 100%; animation: door .3s var(--glide); }
+@keyframes door { from { opacity: 0; transform: scale(.86); } }
+.drop p { position: relative; display: grid; justify-items: center; gap: 12px; max-width: min(400px, 70%); color: #1c1300; font-size: 27px; font-weight: 600; line-height: 1.2; text-align: center; animation: rise .3s var(--glide); } .drop svg { width: 38px; height: 38px; }
+
 /* poore safhe: settings baayein se, chat ki maloomat daayein se */
 .page { width: 420px; max-width: 100vw; height: 100dvh; max-height: none; margin: 0; padding: 0 0 24px; }
 .page.left, .page.left[open] { margin-right: auto; } .page.right { margin-left: auto; }
@@ -404,16 +439,23 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .reason { min-height: 100px; resize: vertical; }
 [data-install] { display: grid; gap: 8px; justify-items: start; }
 
+/* deewar par din ka waqt */
+@media (min-width: 761px) {
+  [data-sky=dawn] .side { --panel: #e9e6f4; --niche: #dad6ea; --hover: #dedaed; --line: #cac5de; } [data-sky=dusk] .side { --panel: #f1e1e7; --niche: #e4ced7; --hover: #e7d3db; --line: #d8bfc9; } [data-sky=night] .side { --panel: #dfe3f0; --niche: #cfd5e6; --hover: #d2d8e8; --line: #bfc7da; }
+  [data-dark][data-sky=dawn] .side { --panel: #110f1c; --niche: #1f1c33; --hover: #1d1a2e; --line: #312c4c; } [data-dark][data-sky=dusk] .side { --panel: #180e16; --niche: #2b1a27; --hover: #281824; --line: #43293c; } [data-dark][data-sky=night] .side { --panel: #0b0f1c; --niche: #182038; --hover: #161d31; --line: #27314d; }
+  .page::backdrop { background: rgb(8 10 18 / .3); }
+}
+
 /* computer par koi chat na khuli ho to imarat poori screen par */
 @media (min-width: 761px) {
   .app:not(.in-chat) .side-head { padding-top: 22px; padding-inline: 40px; } .app:not(.in-chat) .wordmark { font-size: 38px; } .app:not(.in-chat) .ground { margin-inline: 40px; }
-  .app:not(.in-chat) .chats { --high: 196px; padding: 26px 40px; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 26px 26px; }
+  .app:not(.in-chat) .chats { --high: 196px; padding: 20px 40px 26px; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 26px 26px; }
   .app:not(.in-chat) .avatar:not(.tiny) { font-size: 60px; } .app:not(.in-chat) .new { gap: 24px; grid-template-columns: calc(50% - 13px) minmax(0, 1fr); }
-  .app:not(.in-chat) .new .row-last { font-size: 25px; } .app:not(.in-chat) .badge.bump { left: calc(50% - 13px - 38px); }
+  .app:not(.in-chat) .new .row-last { font-size: 25px; -webkit-line-clamp: 3; } .app:not(.in-chat) .new .row-name { font-size: 20px; } .app:not(.in-chat) .badge.bump { left: calc(50% - 13px - 38px); }
 }
 
 @media (max-width: 760px) {
-  .chat.waiting { left: 0; }
+  .chat.waiting { left: 0; } .tally:has(+ .filters:not([hidden])) { visibility: hidden; }
   .app.in-chat { grid-template-columns: minmax(0, 1fr); }
   .in-chat .side { display: none; }
   .side-head { padding: 4px 18px 0; min-height: 60px; } .chats { padding: 12px 18px 26px; gap: 22px 16px; } .ground { margin: 0 18px; }

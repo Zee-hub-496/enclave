@@ -56,7 +56,7 @@ export function Seek({ id, onClose }: { id: string; onClose(): void }) {
       <IconButton id="seek-close" icon="back" label="Close search" onClick={onClose} />
       <input id="seek-text" ref={input} type="search" placeholder="Search in this chat" aria-label="Search in this chat" autoComplete="off" value={text}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') step(e.shiftKey ? 1 : -1); if (e.key === 'Escape') onClose(); }} />
+        onKeyDown={(e) => { if (e.key === 'Enter') step(e.shiftKey ? 1 : -1); if (e.key === 'Escape') { e.preventDefault(); onClose(); } }} />
       <span id="seek-count" className="seek-count" role="status">
         {at >= 0 ? `${hits.length - at} of ${hits.length}` : searching ? 'Searching…' : text.trim() ? 'No results' : ''}</span>
       <button type="button" id="seek-up" className="icon" aria-label="Previous result" disabled={at <= 0} onClick={() => step(-1)}><Icon name="down" className="up" /></button>

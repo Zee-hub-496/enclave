@@ -7,7 +7,7 @@ import type { Chat, Item } from '../types';
 import { acceptKey } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles } from '../state/outbox';
-import { blockedBy, peer, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, peer, photoOf, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
@@ -18,14 +18,20 @@ import { Seek } from './Seek';
 /** key={chat.id} ke sath banta hai: har chat ki talash, emoji aur scroll apna hota hai. */
 export function ChatView({ chat }: { chat: Chat }) {
   const [seeking, setSeeking] = useState(false);
+  const [dropping, setDropping] = useState(false);
   const changed = useApp((s) => blockedBy(s, chat));
+  const lit = useApp((s) => isLit(s, chat));
   const room = useRef<HTMLDivElement>(null);
   const theme = useApp((s) => s.theme);
   const shown = useApp((s) => s.current === chat.id);
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
   return (
-    <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}`}>
+    <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
+      onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
+      onDrop={(e) => { e.preventDefault(); setDropping(false); if (!changed && e.dataTransfer.files.length) offerFiles(e.dataTransfer.files); }}>
       <Head chat={chat} onSeek={() => setSeeking(true)} />
+      {dropping && <DropHere chat={chat} />}
       {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
       {changed && (
         <div id="warning" className="warning" role="alert">
@@ -37,6 +43,12 @@ export function ChatView({ chat }: { chat: Chat }) {
       <Composer chat={chat} blocked={!!changed} />
     </div>
   );
+}
+
+/** File khench kar laye hain: kamre ka darwaza khul jata hai. */
+function DropHere({ chat }: { chat: Chat }) {
+  const title = useApp((s) => titleOf(s, chat));
+  return <div id="drop" className="drop"><p><Icon name="clip" />Drop to send to {title}</p></div>;
 }
 
 function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
@@ -167,8 +179,7 @@ class Scroller extends Component<ScrollerProps, { far: boolean }> {
   override render() {
     return (
       <>
-        <div id="scroll" ref={this.box} className="scroll" tabIndex={0} aria-label="Messages" onScroll={this.look}
-          onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); offerFiles(e.dataTransfer.files); }}>{this.props.children}</div>
+        <div id="scroll" ref={this.box} className="scroll" tabIndex={0} aria-label="Messages" onScroll={this.look}>{this.props.children}</div>
         <Button id="to-end" className="to-end" aria-label="Go to latest message" hidden={!this.state.far} onClick={this.end}><Icon name="down" /></Button>
       </>
     );

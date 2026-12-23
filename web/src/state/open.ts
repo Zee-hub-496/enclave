@@ -1,6 +1,6 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
 import { hue } from '../lib/format';
-import { onPhone, passage, settlePassage } from '../lib/motion';
+import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, signedOut } from './sync';
@@ -76,7 +76,11 @@ export function closeChat() {
   going = null;
   const { current } = get();
   if (!current) { settlePassage(); set({ next: null }); return; }
-  void passage('back', `k${hue(current)}`, room(), door(current), () => { if (!going) set({ current: null, emoji: false }); });
+  void passage('back', `k${hue(current)}`, room(), door(current), () => {
+    if (going) return;
+    set({ current: null, emoji: false });
+    if (hasMouse()) (door(current)()?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }); // teer ke button wahin se chalein
+  });
 }
 export const goBack = () => ((history.state as { chat?: string } | null)?.chat ? history.back() : closeChat());
 export const forgetPlace = () => { going = null; set({ next: null }); };

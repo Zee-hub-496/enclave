@@ -1,8 +1,9 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { copyText, replyTo, saveFile, startEdit } from '../state/actions';
+import { copyText, replyTo, saveFile, startEdit, toggleFront, toggleMute } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
+import { openChat } from '../state/open';
 import { blockedBy } from '../state/select';
 import { set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Icon, type IconName } from '../ui/basics';
@@ -24,8 +25,9 @@ export function Menu({ picks }: { picks: Picks }) {
     if (pop && sheet.at) place(el, sheet.at);
   }, [sheet, pop]);
   return (
-    <Dialog id="sheet" className="sheet bottom" label="Message options" open={!!sheet} onClose={close}>
+    <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : 'Message options'} open={!!sheet} onClose={close}>
       {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} />}
+      {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
@@ -50,6 +52,21 @@ const Act = ({ icon, danger, onClick, children }: { icon: IconName; danger?: boo
     onClick();
   }}><Icon name={icon} />{children}</Button>
 );
+
+function ChatMenu({ id }: { id: string }) {
+  const chat = useApp((s) => s.chats.get(id));
+  const first = useApp((s) => !!s.front[id]);
+  const quiet = useApp((s) => !!s.muted[id]);
+  if (!chat) return null;
+  return (
+    <div className="actions">
+      <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>
+      <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
+      <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
+      <Act icon="eye" onClick={() => set({ info: { view: 'chat', chat: id } })}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>
+    </div>
+  );
+}
 
 function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
   const me = useMe();

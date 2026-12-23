@@ -8,6 +8,7 @@ import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
 import { acceptInvite } from './state/actions';
 import { watchChats, watchWorker } from './state/notify';
+import { watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
@@ -38,8 +39,14 @@ watchInstall();
 watchChats();
 watchConnection();
 watchWorker();
+watchKeys();
+// Drop ki jagah se bahar chhori hui file app ko band karke khud na khul jaye.
+for (const kind of ['dragover', 'drop'] as const) addEventListener(kind, (e) => e.preventDefault());
 addEventListener('popstate', () => { if (get().me && !(history.state as { chat?: string } | null)?.chat) closeChat(); });
-setInterval(() => { const today = new Date().setHours(0, 0, 0, 0); if (today !== get().today) set({ today }); }, 30_000);
+// Deewar par din ka waqt: subah, din, shaam, raat.
+const sky = () => { const h = new Date().getHours(); document.documentElement.dataset.sky = h < 5 || h >= 20 ? 'night' : h < 8 ? 'dawn' : h < 17 ? 'day' : 'dusk'; };
+sky();
+setInterval(() => { sky(); const today = new Date().setHours(0, 0, 0, 0); if (today !== get().today) set({ today }); }, 30_000);
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Boundary><App /></Boundary></StrictMode>);
 

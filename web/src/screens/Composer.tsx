@@ -3,7 +3,7 @@ import { minutes, previewOf } from '../lib/format';
 import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
-import { sendTyping, stoppedTyping } from '../state/actions';
+import { editLast, sendTyping, stoppedTyping } from '../state/actions';
 import { offerFiles, sendText } from '../state/outbox';
 import { finishRecording, record, useMeter } from '../state/recorder';
 import { personName, titleOf } from '../state/select';
@@ -43,6 +43,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     t.value = '';
     stoppedTyping();
     void sendText(written);
+    if (hasMouse()) t.focus(); // button ghaib ho jata hai, focus us ke sath na jaye
   };
   const insert = (e: string) => {
     const t = box.current!;
@@ -70,6 +71,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
             }}
             onKeyDown={(e) => {
               // Computer par Enter bhejta hai; phone par Enter nayi line banata hai.
+              if (e.key === 'ArrowUp' && !e.currentTarget.value && !e.altKey && !edit && !blocked && editLast(chat)) return e.preventDefault();
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && hasMouse()) { e.preventDefault(); submit(); }
             }}
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); offerFiles(e.clipboardData.files); } }} />
