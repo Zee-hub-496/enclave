@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { clearChat, copyText, exportChat, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { clearChat, copyText, exportChat, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named } from '../state/select';
@@ -35,6 +35,7 @@ export function Menu({ picks }: { picks: Picks }) {
           {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Camera</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
+          <Act icon="clock" onClick={() => set({ schedule: get().current })}>Schedule a message</Act>
         </div>
       )}
       {!pop && <div className="actions"><Act icon="close" onClick={() => {}}>Close</Act></div>}
@@ -59,11 +60,13 @@ function ChatMenu({ id }: { id: string }) {
   const chat = useApp((s) => s.chats.get(id));
   const first = useApp((s) => !!s.front[id]);
   const quiet = useApp((s) => !!s.muted[id]);
+  const stored = useApp((s) => !!s.archived[id]);
   if (!chat) return null;
   return (
     <div className="actions">
       <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>
       <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
+      <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
       <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
       <Act icon="eye" onClick={() => set({ info: { view: 'chat', chat: id } })}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>
       <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>

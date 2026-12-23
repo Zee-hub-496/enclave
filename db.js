@@ -99,6 +99,14 @@ const V6 = `
   CREATE INDEX msgs_expires ON msgs (expires) WHERE expires IS NOT NULL;
   -- Group ke admins (JSON list). Malik hamesha admin hai, is list mein nahi.
   ALTER TABLE chats ADD COLUMN admins TEXT;
+  -- Baad mein jane wale messages: bhejne wale ke device par lock ho chuke, server waqt aane tak rakhta hai.
+  CREATE TABLE scheduled (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+    sender TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, due INTEGER NOT NULL,
+    UNIQUE (sender, cid));
+  CREATE INDEX scheduled_due ON scheduled (due);
 `;
 
 export function openDb(path) {

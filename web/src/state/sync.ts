@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
+import { archived, front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
@@ -74,7 +74,7 @@ function apply(data: MeResponse) {
       const before = groups.all(username)[raw.id];
       const info = readGroup(see, raw, before);
       if (info && JSON.stringify(info) !== JSON.stringify(before)) groups.set(username, raw.id, info);
-      Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [] });
+      Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [], about: info?.about ?? '' });
     }
     chats.set(raw.id, chat);
   }
@@ -89,7 +89,7 @@ function apply(data: MeResponse) {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username), archived: archived.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });

@@ -13,6 +13,11 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - **Privacy:** hide your online and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
 - **Disappearing messages:** a timer per chat (1 hour, 1 day or 7 days) for new messages
 - **Group admins:** the owner can make members admins, who can rename the group, change its photo and add or remove members
+- **Search everywhere:** search the messages of every chat at once, on your own device
+- **Archive:** move a chat out of the list without deleting it
+- **Scheduled messages:** write now, send at a chosen time
+- **Unread jump:** a button that goes to the first new message in a long chat
+- **Group description:** a short text about the group in its info
 - **Export:** save a chat as a text file, put together on your own device
 - **Message info:** see who has read your message, and who it has reached
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you

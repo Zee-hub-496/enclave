@@ -1,15 +1,16 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved, stars } from '../lib/local';
+import { archived, front, groups, muted, native, pins, saved, stars } from '../lib/local';
 import { fileBlob, toText } from '../lib/media';
+import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import type { Chat, FileInfo, Item, Stub } from '../types';
+import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
 import { openChat } from './open';
-import { lockFor } from './read';
-import { directId, editable, named, personName, sorted, titleOf } from './select';
+import { checked, lockFor, recipients } from './read';
+import { directId, editable, membersOf, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
-import { eyes, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
+import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
 
@@ -189,7 +190,7 @@ export async function acceptInvite(code: string, check = true) {
 }
 
 // ---------- groups ----------
-export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[], admins = chat?.admins ?? []) {
+export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[], admins = chat?.admins ?? [], about = chat?.about ?? '') {
   if (!name) throw failure('local', 'Enter a group name.');
   if (!members.length) throw failure('local', 'Choose at least one member.');
   const id = chat?.id ?? `g:${crypt.randomId()}`;
@@ -198,7 +199,7 @@ export async function saveGroup(chat: Chat | null, name: string, photo: string |
   const all = [username, ...members.filter((u) => u !== username)];
   if (!all.includes(owner)) throw failure('local', 'The group owner cannot be removed.');
   const kept = admins.filter((a) => all.includes(a) && a !== owner);
-  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept };
+  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept, about: about.slice(0, 300) };
   await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)), ...(owner === username && { admins: kept }) });
   set({ group: null });
   await resync();
@@ -225,7 +226,7 @@ export async function setTimer(chat: Chat, ttl: number) {
 export async function exportChat(chatId: string) {
   if (!await ask('This saves the whole chat as a plain text file that is not encrypted. Anyone who gets the file can read it.', 'Export', false)) return;
   try {
-    if (!get().chats.get(chatId)?.loaded) await loadChat(chatId);
+    if (!get().chats.get(chatId)?.loaded) await holdingEvents(() => loadChat(chatId));
     for (let n = 0; n < 500 && get().chats.get(chatId)?.more; n++) await loadOlder(chatId);
   } catch (e) { return void toast(errorText(e)); }
   const s = get();
@@ -258,6 +259,35 @@ export async function exportChat(chatId: string) {
   native.saveEnd();
 }
 
+// ---------- baad mein bhejna ----------
+/** Abhi lock, waqt par server bhejta hai. Sirf text. */
+export async function scheduleMessage(chatId: string, text: string, due: number) {
+  const chat = get().chats.get(chatId);
+  if (!chat) return;
+  const { username } = myself();
+  const content = { kind: 'text', text: toUsernamesIn(chat, text) };
+  await api('schedule', { chat: chat.id, due, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
+}
+const toUsernamesIn = (chat: Chat, text: string) => (chat.kind === 'group' ? toUsernames(text, membersOf(get(), chat)) : text);
+export async function loadScheduled(chatId: string): Promise<Scheduled[]> {
+  const { me } = get();
+  const { scheduled } = await api<{ scheduled: (Sealed & { id: number; chat: string; due: number })[] }>(`scheduled?chat=${encodeURIComponent(chatId)}`);
+  return scheduled.map((s) => ({ id: s.id, chat: s.chat, cid: s.cid, due: s.due, content: me ? checked(crypt.unseal(s, { from: me.username, chat: s.chat }, me.self)) : null }));
+}
+export const cancelScheduled = (id: number) => api('unschedule', { id });
+
+// ---------- har chat mein talash ----------
+/** Sab chats ke saare messages is device par le aao, taake talash poori ho. */
+export async function loadEverything() {
+  for (const id of [...get().chats.keys()]) {
+    if (!get().me) return;
+    try {
+      if (!get().chats.get(id)?.loaded) await holdingEvents(() => loadChat(id));
+      for (let n = 0; n < 30 && get().chats.get(id)?.more; n++) await loadOlder(id);
+    } catch (e) { toast(errorText(e)); return; }
+  }
+}
+
 export async function leaveGroup(chat: Chat, owner: boolean) {
   if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
   try {
@@ -268,6 +298,11 @@ export async function leaveGroup(chat: Chat, owner: boolean) {
 }
 export function toggleFront(id: string) {
   set({ front: front.set(myself().username, id, get().front[id] ? undefined : Date.now()) });
+}
+export function toggleArchive(id: string) {
+  const was = !!get().archived[id];
+  set({ archived: archived.set(myself().username, id, was ? undefined : Date.now()) });
+  toast(was ? 'Chat moved back to your list' : 'Chat archived. Find it under Archived.');
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

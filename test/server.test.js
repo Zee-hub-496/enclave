@@ -423,6 +423,35 @@ test('group admin: naam aur members badal sakta hai, malik ya doosre admin ko na
   await ali.call('leave', { chat: id });
 });
 
+test('baad mein bhejna: waqt par jata hai, sirf bhejne wala dekhta aur rok sakta hai', async () => {
+  const soon = Date.now() + 60_000;
+  const body = { chat: 'ali:sara', ...sealed('ali', 'sara') };
+  assert.equal((await ali.call('schedule', { ...body, due: Date.now() + 1000 })).error, 'bad_time');
+  assert.equal((await ali.call('schedule', { ...body, due: soon })).status, 200);
+  assert.equal((await omar.call('schedule', { ...sealed('omar'), chat: 'ali:sara', due: soon })).status, 404);
+  const list = (await ali.call('scheduled?chat=ali:sara')).scheduled;
+  assert.deepEqual([list.length, list[0].due, list[0].key], [1, soon, body.keys.ali]);
+  assert.equal((await sara.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  const has = async () => (await sara.call('messages?chat=ali:sara')).messages.some((m) => m.cid === body.cid);
+  app.releaseDue();
+  assert.equal(await has(), false); // abhi waqt nahi
+  const live = await sara.listen();
+  app.db.prepare('UPDATE scheduled SET due = 1').run();
+  app.releaseDue();
+  await until(() => live.events.some((e) => e.type === 'message' && e.message.cid === body.cid));
+  assert.equal(await has(), true);
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  // Rokna
+  const later = { chat: 'ali:sara', ...sealed('ali', 'sara'), due: soon };
+  await ali.call('schedule', later);
+  const [{ id }] = (await ali.call('scheduled?chat=ali:sara')).scheduled;
+  await sara.call('unschedule', { id }); // doosre ka nahi rok sakti
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 1);
+  await ali.call('unschedule', { id });
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  live.ws.close();
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);

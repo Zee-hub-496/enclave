@@ -27,6 +27,7 @@ export interface Ui {
   emoji: boolean;
   poll: string | null; // naya poll kis chat ke liye
   password: boolean;
+  schedule: string | null; // kis chat ke liye baad mein bhejna
 }
 
 export interface State extends Ui {
@@ -45,6 +46,7 @@ export interface State extends Ui {
   muted: Readonly<Record<string, boolean>>;
   saved: Readonly<Record<string, number>>;
   stars: Readonly<Record<string, Star>>;
+  archived: Readonly<Record<string, number>>;
   picked: { chat: string; cids: ReadonlySet<string> } | null; // chune hue messages, ek hi chat mein
   front: Readonly<Record<string, number>>;
   offline: boolean;
@@ -54,12 +56,12 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null };
 const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, picked: null, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),
@@ -112,5 +114,5 @@ export function answered(yes: boolean) {
 
 export const newChat = (id: string, kind: Chat['kind']): Chat => ({
   id, kind, members: new Map(), unread: 0, last: null, items: new Map(), more: false, loaded: false, typing: new Map(),
-  version: 0, title: 'Group', photo: null, sealedMembers: [], called: [], pinned: [], ttl: 0, admins: [],
+  version: 0, title: 'Group', photo: null, sealedMembers: [], called: [], pinned: [], ttl: 0, admins: [], about: '',
 });

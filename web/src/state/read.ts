@@ -97,7 +97,7 @@ export function readGroup(eyes: Eyes, raw: RawChat, known: GroupInfo | undefined
   }
   const version = number(c.version);
   if (known && version < known.version) return known;
-  return { owner, version, name: String(c.name).slice(0, 40), photo: typeof c.photo === 'string' ? c.photo : null, members: names(c.members), admins };
+  return { owner, version, name: String(c.name).slice(0, 40), photo: typeof c.photo === 'string' ? c.photo : null, members: names(c.members), admins, about: text(c.about).slice(0, 300) };
 }
 
 // Message sirf un logon ke liye lock hota hai jo group ke malik ki seal shuda list mein hain.

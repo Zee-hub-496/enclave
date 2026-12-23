@@ -8,7 +8,8 @@ import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
 import { block, clearChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
-import { forward } from '../state/outbox';
+import { forward, sendTextTo } from '../state/outbox';
+import { ScheduledList } from './Schedule';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
@@ -74,8 +75,10 @@ function ChatInfo({ id }: { id: string }) {
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>Status</h3><p className="about" dir="auto">{person.about}</p></section>}
+      {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
       <Photos chat={chat} />
       <Timer chat={chat} />
+      <ScheduledList chat={id} />
       {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
     </Page>
   );
@@ -254,11 +257,13 @@ function Report({ person }: { person: Stub }) {
 
 function Forward({ item }: { item: Item }) {
   const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  const [note, setNote] = useState('');
   return (
     <Sheet title="Forward to">
+      <label className="forward-note">Add a message (optional) <input id="forward-note" maxLength={2000} dir="auto" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="people">
         {list.map((c) => (
-          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id); void openChat(c.id); }}>
+          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id).then(() => sendTextTo(c.id, note)); void openChat(c.id); }}>
             <Avatar photo={c.photo} seed={c.id} className="small" />{c.title}
           </Button>
         ))}

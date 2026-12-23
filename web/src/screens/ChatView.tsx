@@ -4,12 +4,12 @@ import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
-import { acceptKey, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
+import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
-import { loadOlder } from '../state/sync';
+import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
@@ -52,6 +52,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
+      <UnreadJump chat={chat} />
       {picking ? <PickBar chat={chat} /> : <Composer chat={chat} blocked={!!changed} />}
     </div>
   );
@@ -77,6 +78,29 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       </Button>
       {!blocked && <IconButton id="pin-remove" icon="close" label="Unpin message" title="Unpin" onClick={() => void pinMessage(item, false)} />}
     </div>
+  );
+}
+
+/** Lambi chat mein pehle na parhe message tak le jane wala button. Woh nazar aate hi ghaib. */
+function UnreadJump({ chat }: { chat: Chat }) {
+  const me = useMe();
+  const shown = useApp((s) => s.current === chat.id);
+  const [seen, setSeen] = useState<number | null>(null);
+  const first = chat.firstUnread ?? null;
+  const item = first ? [...chat.items.values()].find((i) => i.id === first) : undefined;
+  useEffect(() => {
+    const row = item && shown && chat.loaded ? rows.get(item.cid) : undefined;
+    if (!row || !first) return;
+    const watch = new IntersectionObserver(([e]) => { if (e?.isIntersecting) setSeen(first); }, { root: document.getElementById('scroll'), threshold: 0.1 });
+    const soon = setTimeout(() => watch.observe(row), 400); // khulte waqt chat neeche ja rahi hoti hai
+    return () => { clearTimeout(soon); watch.disconnect(); };
+  }, [item?.cid, shown, chat.loaded, first]);
+  if (!item || !first || seen === first || !shown || !chat.loaded) return null;
+  const count = [...chat.items.values()].filter((i) => i.id && i.id >= first && i.from !== me.username).length;
+  return (
+    <Button id="to-unread" className="to-unread" onClick={() => { jumpTo(item.cid); setSeen(first); }}>
+      <Icon name="down" className="up" />{count} unread
+    </Button>
   );
 }
 

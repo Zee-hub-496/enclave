@@ -135,6 +135,12 @@ export async function sendFile(chat: string, f: File, text = '') {
   if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
   queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
 }
+/** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
+export function sendTextTo(chat: string, text: string) {
+  const to = get().chats.get(chat);
+  if (!text.trim() || !to || blockedBy(get(), to)) return;
+  queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
+}
 export function sendPoll(chat: string, question: string, options: string[]) {
   queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat) });
 }

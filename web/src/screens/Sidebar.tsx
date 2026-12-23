@@ -1,14 +1,16 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
-import type { Chat, Kind } from '../types';
+import type { Chat, Item, Kind } from '../types';
+import { goToMessage, loadEverything } from '../state/actions';
 import { openChat, warmUp } from '../state/open';
-import { chatList, contacts, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, contacts, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file' };
-const FILTERS: [Filter, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups']];
+type View = Filter | 'archived';
+const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
 
 const MAC = /Mac|iP/.test(navigator.platform);
 
@@ -36,20 +38,22 @@ function rowsOf(spans: number[], columns: number) {
 
 export function Sidebar() {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<View>('all');
   const offline = useApp((s) => s.offline);
   const many = useApp((s) => s.chats.size >= 4);
+  const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
   return (
     <aside className="side">
       <header className="side-head">
         <h1 className="brand"><Wordmark /></h1>
         <Tally />
-        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && filter === 'all'}>
-          {FILTERS.map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
+        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && !stored && filter === 'all'}>
+          {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
         </div>
       </header>
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
       <ChatList search={search} filter={filter} />
+      {search.trim().length >= 2 && <Hits search={search} />}
       <Ground>
         <div className="search"><Icon name="search" />
           <input id="search" type="search" placeholder="Search" aria-label="Search chats" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -81,9 +85,11 @@ function Ground({ children }: { children: ReactNode }) {
   );
 }
 
-function ChatList({ search, filter }: { search: string; filter: Filter }) {
-  const { me, people, chats, current, front } = useApp();
-  const list = useMemo(() => chatList({ me, people, chats, current, front }, filter, search), [me, people, chats, current, front, filter, search]);
+function ChatList({ search, filter }: { search: string; filter: View }) {
+  const { me, people, chats, current, front, archived } = useApp();
+  // Archive ki chats list mein nahi, sirf apne khane mein. Talash mein sab.
+  const list = useMemo(() => chatList({ me, people, chats, current, front }, filter === 'archived' ? 'all' : filter, search)
+    .filter((c) => search.trim() || (filter === 'archived' ? !!archived[c.id] : !archived[c.id])), [me, people, chats, current, front, archived, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
@@ -109,10 +115,51 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
   return (
     <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
-      {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.' }[filter]} />}
+      {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter]} />}
     </nav>
   );
 }
+/** Har chat ke messages mein talash. Sirf is device par: server messages parh hi nahi sakta. */
+function Hits({ search }: { search: string }) {
+  const chats = useApp((s) => s.chats);
+  const [state, setState] = useState<'part' | 'busy' | 'all'>('part');
+  const word = search.trim().toLowerCase();
+  const hits = useMemo(() => {
+    const s = get();
+    const found: { chat: Chat; item: Item }[] = [];
+    for (const chat of chats.values()) {
+      for (const item of chat.items.values()) {
+        const c = item.content;
+        if (!item.id || !c) continue;
+        const words = `${named(s, chat, c.text)} ${c.file?.name ?? ''} ${(c.options ?? []).join(' ')}`.toLowerCase();
+        if (words.includes(word)) found.push({ chat, item });
+      }
+    }
+    return found.sort((a, b) => b.item.ts - a.item.ts).slice(0, 50);
+  }, [chats, word]);
+  const everything = async () => { setState('busy'); await loadEverything(); setState('all'); };
+  return (
+    <section id="hits" className="hits" aria-label="Messages found">
+      <h3>Messages</h3>
+      {hits.map(({ chat, item }) => <Hit key={item.cid} chat={chat} item={item} />)}
+      {!hits.length && <p className="hint">{state === 'all' ? 'No messages found.' : 'No messages found in the messages loaded so far.'}</p>}
+      {state !== 'all' && <Button id="hits-all" className="quiet" disabled={state === 'busy'} onClick={() => void everything()}>{state === 'busy' ? 'Searching all messages…' : 'Search all messages'}</Button>}
+    </section>
+  );
+}
+function Hit({ chat, item }: { chat: Chat; item: Item }) {
+  const title = useApp((s) => titleOf(s, chat));
+  const who = useApp((s) => personName(s, item.from));
+  const said = useApp((s) => previewIn(s, chat, item.content));
+  const day = dayName(item.ts);
+  return (
+    <Button className="hit" onClick={() => void goToMessage(chat.id, item.cid)}>
+      <span className="row-main"><strong className="cut" dir="auto">{title}</strong><span className="cut" dir="auto">{who}: {said}</span></span>
+      <time>{day === 'Today' ? clock(item.ts) : day}</time>
+    </Button>
+  );
+}
+
 const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text}</p> : (
   <Button className="row-chat new k4 opening" onClick={() => set({ add: true })}>
     <span className="avatar blank k4" aria-hidden="true"><Icon name="add" /></span>

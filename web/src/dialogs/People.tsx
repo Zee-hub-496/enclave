@@ -87,8 +87,9 @@ function Edit({ chat }: { chat: Chat | null }) {
   const people = useApp((s) => s.people);
   const [name, setName] = useState(chat?.title ?? '');
   const [photo, setPhoto] = useState(chat?.photo ?? null);
+  const [about, setAbout] = useState(chat?.about ?? '');
   const [members, setMembers] = useState<ReadonlySet<string>>(() => new Set([...chat?.members.keys() ?? []].filter((u) => u !== me.username)));
-  const { busy, error, onSubmit } = useForm(() => saveGroup(chat, name.trim(), photo, [...members].filter((u) => people.has(u))));
+  const { busy, error, onSubmit } = useForm(() => saveGroup(chat, name.trim(), photo, [...members].filter((u) => people.has(u)), undefined, about.trim()));
   const toggle = (u: string) => setMembers((was) => { const now = new Set(was); if (!now.delete(u)) now.add(u); return now; });
   const choices = [...people.values()].filter((p) => !p.keyChanged && (p.friend || chat?.members.has(p.username)));
   return (
@@ -98,6 +99,7 @@ function Edit({ chat }: { chat: Chat | null }) {
         <Button id="group-photo" className="photo-pick" aria-label="Choose a group photo" onClick={() => choosePhoto(setPhoto)}><Avatar photo={photo} seed={chat?.id ?? 'group'} group /></Button>
         <label>Group name <input name="name" maxLength={40} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} /></label>
       </div>
+      <label>Description <textarea name="about" rows={2} maxLength={300} dir="auto" placeholder="What is this group about? (optional)" value={about} onChange={(e) => setAbout(e.target.value)} /></label>
       <fieldset><legend>{members.size ? `Members, ${members.size} chosen` : 'Choose members'}</legend>
         <div id="group-people" className="people picks">
           {choices.map((p) => (

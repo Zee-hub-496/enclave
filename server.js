@@ -135,6 +135,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   backupIfDue();
   const sweeper = setInterval(() => { sweep(); backupIfDue(); }, 10 * 60_000);
   sweeper.unref();
+  const releaser = setInterval(() => releaseDue(), 15_000); // scheduled messages zyada se zyada 15 second der se
+  releaser.unref();
 
   // ---------- live connections ----------
   const sockets = new Map(); // username -> Set<WebSocket>
@@ -278,6 +280,31 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const { changes } = q('UPDATE chat_members SET delivered_id = ?1 WHERE chat = ?2 AND username = ?3 AND delivered_id < ?1')
       .run(id, chat, username);
     if (changes) pushChat(chat, { type: 'receipt', chat, username, delivered: id });
+  };
+  // Message chat mein daalna aur sab ko batana. Abhi bheja ho ya waqt par (scheduled).
+  const post = (sender, chat, { cid, box, keys }, file = null) => {
+    // Wohi cid dobara aaye (network retry) to message double nahi hota.
+    const now = Date.now();
+    const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT DO NOTHING`)
+      .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null);
+    const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(sender, cid);
+    if (changes) {
+      pushMessage('message', m);
+      for (const u of usersIn(chat.id)) {
+        if (sockets.has(u)) markDelivered(chat.id, u, m.id);
+        if (u !== sender) wake(u, chat.id);
+      }
+    }
+    return m;
+  };
+  /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
+  const releaseDue = () => {
+    for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) {
+      q('DELETE FROM scheduled WHERE id = ?').run(s.id);
+      const chat = findChat(s.sender, s.chat);
+      if (chat) post(s.sender, chat, s);
+    }
   };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
@@ -427,20 +454,30 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (file !== null && !q('SELECT 1 FROM files WHERE id = ? AND chat = ? AND owner = ?').get(String(file), chat.id, me.username)) {
         fail(400, 'no_file');
       }
-      // Wohi cid dobara aaye (network retry) to message double nahi hota.
+      return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, file)) };
+    },
+
+    'POST /api/schedule'({ me, body }) {
+      limit(`send|${me.username}`, 120, 60_000);
+      const chat = chatFor(me, body.chat);
+      const { cid, box, keys } = checkSealed(body);
       const now = Date.now();
-      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                             ON CONFLICT DO NOTHING`)
-        .run(chat.id, me.username, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null);
-      const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid);
-      if (changes) {
-        pushMessage('message', m);
-        for (const u of usersIn(chat.id)) {
-          if (sockets.has(u)) markDelivered(chat.id, u, m.id);
-          if (u !== me.username) wake(u, chat.id);
-        }
-      }
-      return { message: messageFor(me.username, m) };
+      if (!Number.isSafeInteger(body.due) || body.due < now + 30_000 || body.due > now + 30 * DAY) fail(400, 'bad_time');
+      if (q('SELECT COUNT(*) n FROM scheduled WHERE sender = ?').get(me.username).n >= 100) fail(400, 'too_many_scheduled');
+      q('INSERT OR IGNORE INTO scheduled (chat, sender, cid, box, keys, due) VALUES (?, ?, ?, ?, ?, ?)').run(chat.id, me.username, cid, box, keys, body.due);
+      return { ok: true };
+    },
+    'GET /api/scheduled'({ me, url }) {
+      const chat = requireChat(me, url.searchParams.get('chat'));
+      return {
+        scheduled: q('SELECT * FROM scheduled WHERE chat = ? AND sender = ? ORDER BY due').all(chat.id, me.username)
+          .map((s) => ({ id: s.id, chat: s.chat, due: s.due, ...sealedFor(me.username, s) })),
+      };
+    },
+    'POST /api/unschedule'({ me, body }) {
+      if (!Number.isSafeInteger(body.id)) fail(400, 'bad_request');
+      q('DELETE FROM scheduled WHERE id = ? AND sender = ?').run(body.id, me.username);
+      return { ok: true };
     },
 
     'POST /api/edit'({ me, body }) {
@@ -975,13 +1012,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     closing = true;
     const stopped = backup?.stop();
     clearInterval(sweeper);
+    clearInterval(releaser);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();
     server.close(() => setTimeout(async () => { await stopped; db.close(); resolve(); }, 50));
     server.closeAllConnections();
   });
 
-  return { server, db, sockets, sweep, backupIfDue, firstInvite, close };
+  return { server, db, sockets, sweep, releaseDue, backupIfDue, firstInvite, close };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

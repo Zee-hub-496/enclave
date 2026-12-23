@@ -59,6 +59,7 @@ export interface Chat {
   // sirf group
   owner?: string;
   admins: readonly string[];
+  about: string; // group ka taaruf
   version: number;
   title: string;
   photo: string | null;
@@ -90,6 +91,7 @@ export interface Me {
   hidePresence: boolean;
   noReceipts: boolean;
 }
+export interface Scheduled { id: number; chat: string; cid: string; due: number; content: Content | null }
 export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
