@@ -5,7 +5,7 @@ import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openViewer, replyTo, saveFile } from '../state/actions';
+import { jumpTo, openMenu, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { cancelSend, react, resend } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
@@ -38,6 +38,9 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   const sender = useApp((s) => (named ? personName(s, item.from) : ''));
   const photo = useApp((s) => (named ? s.people.get(item.from)?.photo : null));
   const quoted = useApp((s) => (item.content?.reply ? personName(s, item.content.reply.from) : ''));
+  const starred = useApp((s) => !!s.stars[item.cid]);
+  const picking = useApp((s) => s.picked?.chat === item.chat);
+  const picked = useApp((s) => !!s.picked?.cids.has(item.cid));
   const was = usePrevious(status);
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
@@ -52,8 +55,10 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
     const off = new AbortController();
     const now = () => get().chats.get(item.chat)?.items.get(cid);
     rows.set(cid, el);
-    onLongPress(el, (e) => { const i = now(); if (i) openMenu(i, e ? spot(e, el) : null); }, off.signal);
+    const choosing = () => get().picked?.chat === item.chat;
+    onLongPress(el, (e) => { const i = now(); if (i && !choosing()) openMenu(i, e ? spot(e, el) : null); }, off.signal);
     onSwipe(el, swipeSign, () => {
+      if (choosing()) return;
       const i = now();
       const chat = get().chats.get(item.chat);
       if (i?.id && i.content && chat && !blockedBy(get(), chat)) replyTo(i);
@@ -70,8 +75,11 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
     if (wasLoud && !loud) move(bubble.current, [{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 340 });
   }, [loud]);
 
+  // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}`}>
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+      aria-selected={picking ? picked : undefined}
+      onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
@@ -80,7 +88,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
-        <span className={`meta${last || item.edited || status === 'clock' ? '' : ' aside'}`}>{item.edited && 'edited '}{clock(item.ts)}
+        <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}

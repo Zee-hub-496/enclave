@@ -1,15 +1,16 @@
 // Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { hue } from '../lib/format';
 import { fileBlob, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute } from '../state/actions';
+import { block, clearChat, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward } from '../state/outbox';
-import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, relationOf, titleOf } from '../state/select';
+import { readStar } from '../state/read';
+import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -42,6 +43,7 @@ function View({ info }: { info: InfoView }) {
     case 'requests': return <Requests />;
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
+    case 'starred': return <Starred />;
   }
 }
 const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -88,6 +90,7 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
       </details>
       <section className="lines">
+        <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
@@ -123,6 +126,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
         })}
       </section>
       <section className="lines">
+        <Line icon="bin" danger onClick={() => void clearChat(chat.id)}>Clear chat</Line>
         <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
       </section>
     </>
@@ -233,6 +237,44 @@ function Forward({ item }: { item: Item }) {
         ))}
       </div>
     </Sheet>
+  );
+}
+
+// ---------- sitara lage messages ----------
+function Starred() {
+  const me = useMe();
+  const all = useApp((s) => s.stars);
+  const chats = useApp((s) => s.chats);
+  // Har nakal yahin khulti hai, aur sirf jab list badle.
+  const list = useMemo(() => Object.entries(all).sort((a, b) => b[1].at - a[1].at).map(([cid, star]) => ({ cid, star, content: readStar(me, cid, star) })), [all, me]);
+  return (
+    <Sheet title="Starred messages">
+      {!list.length && <p className="hint starred-empty">Star a message from its menu to keep it here. Stars stay on this device only.</p>}
+      <ol className="starred">
+        {list.map(({ cid, star, content }) => {
+          const chat = chats.get(star.chat);
+          return (
+            <li key={cid}>
+              <Button className="star-open" disabled={!chat} onClick={() => { close(); void goToMessage(star.chat, cid); }}>
+                <StarLine chat={chat} from={star.from} text={previewIn(get(), chat, content)} ts={star.ts} />
+              </Button>
+              <IconButton icon="close" label="Unstar" title="Unstar" onClick={() => unstar(cid)} />
+            </li>
+          );
+        })}
+      </ol>
+    </Sheet>
+  );
+}
+function StarLine({ chat, from, text, ts }: { chat: Chat | undefined; from: string; text: string; ts: number }) {
+  const who = useApp((s) => personName(s, from));
+  const where = useApp((s) => (chat ? titleOf(s, chat) : 'Chat no longer available'));
+  return (
+    <span className="row-main">
+      <strong className="cut" dir="auto">{chat?.kind === 'group' ? `${who} in ${where}` : who === 'You' ? `You to ${where}` : who}</strong>
+      <span className="cut" dir="auto">{text}</span>
+      <small>{whenText(ts)}</small>
+    </span>
   );
 }
 

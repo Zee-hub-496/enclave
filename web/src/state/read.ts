@@ -1,6 +1,6 @@
 // Server se aaya hua band data kholna. Dost ka app badla hua bhi ho sakta hai: har cheez ki shakal jaanchte hain.
 import * as crypt from '../lib/crypto';
-import type { GroupInfo } from '../lib/local';
+import type { GroupInfo, Star } from '../lib/local';
 import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
@@ -53,6 +53,11 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     if (c?.kind === 'react' && c.target === raw.cid && typeof c.emoji === 'string') reactions.push({ from: r.from, emoji: c.emoji.slice(0, 16) });
   }
   return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, content: checked(content), reactions };
+}
+
+/** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */
+export function readStar(me: Me, cid: string, star: Star): Content | null {
+  return checked(crypt.unseal({ cid, box: star.box, key: star.key }, { from: me.username, chat: 'starred' }, me.self));
 }
 
 export function readProfile(sealed: Sealed | null | undefined, from: string, shared: Uint8Array | null) {

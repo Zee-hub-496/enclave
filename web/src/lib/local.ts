@@ -30,6 +30,9 @@ export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi malo
 export const muted = perUser<boolean>('muted');
 export const front = perUser<number>('front');      // list ke shuru mein lagayi hui chats, aur kab lagayin
 export const saved = perUser<number>('saved');      // jo files is device par utaar li hain, aur kab
+/** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */
+export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
+export const stars = perUser<Star>('stars');        // cid ke hisaab se
 
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),

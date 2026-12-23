@@ -235,11 +235,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
   });
   const messageById = (id) => (Number.isSafeInteger(id) && q('SELECT * FROM msgs WHERE id = ?').get(id)) || fail(404, 'no_message');
+  // Jo message user ne sirf apne liye mitaya woh use kahin nahi dikhta.
+  const NOT_HIDDEN = 'NOT EXISTS (SELECT 1 FROM hidden h WHERE h.username = ? AND h.message = msgs.id)';
   // Chat mein tike hue messages, naya pehle. Jo member ke judne se pehle ke hain woh use nahi dikhte.
   const MAX_PINS = 3;
-  const pinsOf = (username, chat, since) => q(`SELECT m.* FROM pins p JOIN msgs m ON m.id = p.message
-                                               WHERE p.chat = ? AND m.id > ? ORDER BY p.ts DESC, p.message DESC`)
-    .all(chat, since).map((m) => messageFor(username, m));
+  const pinsOf = (username, chat, since) => q(`SELECT msgs.* FROM pins p JOIN msgs ON msgs.id = p.message
+                                               WHERE p.chat = ? AND msgs.id > ? AND ${NOT_HIDDEN} ORDER BY p.ts DESC, p.message DESC`)
+    .all(chat, since, username).map((m) => messageFor(username, m));
   const pushMessage = (type, m) => {
     for (const u of usersIn(m.chat)) push(u, { type, message: messageFor(u, m) });
   };
@@ -337,15 +339,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const brief = url.searchParams.has('brief');
       const chats = q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
-        const newest = q('SELECT * FROM msgs WHERE chat = ? AND id > ? ORDER BY id DESC LIMIT 1').get(c.id, c.since);
+        const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
         if (newest) markDelivered(c.id, me.username, newest.id);
         const info = c.info && JSON.parse(c.info);
         return {
           id: c.id, kind: c.kind, owner: c.owner,
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id),
-          unread: q('SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ?')
-            .get(c.id, me.username, c.read_id, c.since).n,
+          unread: q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}`)
+            .get(c.id, me.username, c.read_id, c.since, me.username).n,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
           last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
         };
@@ -381,8 +383,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { messages: [], more: false };
       const chat = requireChat(me, id);
       const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-      const rows = q('SELECT * FROM msgs WHERE chat = ? AND id > ? AND id < ? ORDER BY id DESC LIMIT ?')
-        .all(chat.id, chat.since, before, PAGE + 1);
+      const rows = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND id < ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT ?`)
+        .all(chat.id, chat.since, before, me.username, PAGE + 1);
       return { messages: rows.slice(0, PAGE).reverse().map((m) => messageFor(me.username, m)), more: rows.length > PAGE };
     },
 
@@ -448,6 +450,37 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         const since = q('SELECT since FROM chat_members WHERE chat = ? AND username = ?').get(chat.id, u).since;
         push(u, { type: 'pins', chat: chat.id, pinned: pinsOf(u, chat.id, since) });
       }
+      return { ok: true };
+    },
+
+    // Sirf apne liye mitana: ek ya kayi messages. Mere doosre devices ko bhi khabar.
+    'POST /api/hide'({ me, body }) {
+      limit(`hide|${me.username}`, 60, 60_000);
+      const { ids } = body;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 100 || !ids.every(Number.isSafeInteger)) fail(400, 'bad_request');
+      const byChat = new Map();
+      for (const id of new Set(ids)) {
+        const m = q('SELECT id, chat FROM msgs WHERE id = ?').get(id);
+        const chat = m && findChat(me.username, m.chat);
+        if (!chat || chat.since >= m.id) continue; // pehle hi mit chuka, ya kabhi dikha hi nahi
+        q('INSERT OR IGNORE INTO hidden (username, message) VALUES (?, ?)').run(me.username, m.id);
+        byChat.set(m.chat, [...(byChat.get(m.chat) ?? []), m.id]);
+      }
+      for (const [chat, list] of byChat) push(me.username, { type: 'hidden', chat, ids: list });
+      return { ok: true };
+    },
+
+    // Chat sirf apne liye khali: ab tak ke saare messages mere liye "pehle ke" ho jate hain.
+    'POST /api/clear'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      const top = q('SELECT MAX(id) id FROM msgs WHERE chat = ?').get(chat.id).id ?? 0;
+      if (top > chat.since) {
+        q(`UPDATE chat_members SET since = ?1, read_id = MAX(read_id, ?1), delivered_id = MAX(delivered_id, ?1)
+           WHERE chat = ?2 AND username = ?3`).run(top, chat.id, me.username);
+        q('DELETE FROM hidden WHERE username = ? AND message IN (SELECT id FROM msgs WHERE chat = ? AND id <= ?)').run(me.username, chat.id, top);
+        if (top > chat.read_id) pushChat(chat.id, { type: 'receipt', chat: chat.id, username: me.username, read: top, delivered: top });
+      }
+      push(me.username, { type: 'chats' });
       return { ok: true };
     },
 

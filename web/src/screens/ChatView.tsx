@@ -4,11 +4,11 @@ import { calm, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
-import { acceptKey, pinMessage, showPinned } from '../state/actions';
+import { acceptKey, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
 import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
-import { set, useApp, useMe } from '../state/store';
+import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
 import { Composer } from './Composer';
@@ -25,7 +25,16 @@ export function ChatView({ chat }: { chat: Chat }) {
   const room = useRef<HTMLDivElement>(null);
   const theme = useApp((s) => s.theme);
   const shown = useApp((s) => s.current === chat.id);
+  const picking = useApp((s) => s.picked?.chat === chat.id);
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
+  // Chat band ho to chunna bhi khatam.
+  useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
+  useEffect(() => {
+    if (!picking) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) stopPicking(); };
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [picking]);
   return (
     <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
@@ -43,7 +52,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
-      <Composer chat={chat} blocked={!!changed} />
+      {picking ? <PickBar chat={chat} /> : <Composer chat={chat} blocked={!!changed} />}
     </div>
   );
 }
@@ -59,7 +68,7 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   return (
     <div id="pinbar" className="pinbar">
       <Button id="pin-open" className="pin-main" aria-label={`Go to pinned message${count > 1 ? ` ${index + 1} of ${count}` : ''}`}
-        onClick={() => { void showPinned(chat, item); setAt((index + 1) % count); }}>
+        onClick={() => { void goToMessage(chat.id, item.cid); setAt((index + 1) % count); }}>
         <Icon name="pin" />
         <span className="row-main">
           <strong className="cut">{count > 1 ? `Pinned message ${index + 1} of ${count}` : 'Pinned message'}</strong>
@@ -67,6 +76,23 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         </span>
       </Button>
       {!blocked && <IconButton id="pin-remove" icon="close" label="Unpin message" title="Unpin" onClick={() => void pinMessage(item, false)} />}
+    </div>
+  );
+}
+
+/** Chune hue messages ke saath kya karna hai. Likhne ke khane ki jagah aata hai. */
+function PickBar({ chat }: { chat: Chat }) {
+  const me = useMe();
+  const cids = useApp((s) => s.picked?.cids);
+  const items = [...(cids ?? [])].flatMap((cid) => chat.items.get(cid) ?? []);
+  const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username);
+  const done = (ok: boolean) => { if (ok) stopPicking(); };
+  return (
+    <div id="pickbar" className="pickbar" role="toolbar" aria-label="Selected messages">
+      <IconButton id="pick-cancel" icon="close" label="Cancel selection" title="Cancel" onClick={stopPicking} />
+      <strong className="grow" aria-live="polite">{items.length} selected</strong>
+      <Button id="pick-hide" className="quiet danger" disabled={!items.length} onClick={() => void hideMessages(chat.id, items).then(done)}>Delete for me</Button>
+      {allMine && <Button id="pick-delete" className="quiet danger" onClick={() => void deleteForEveryone(items).then(done)}>Delete for everyone</Button>}
     </div>
   );
 }

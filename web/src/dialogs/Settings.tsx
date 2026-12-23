@@ -71,6 +71,7 @@ function Appearance() {
 function Rest() {
   const me = useMe();
   const server = useApp((s) => s.server);
+  const starred = useApp((s) => Object.keys(s.stars).length);
   const [canAsk, setCanAsk] = useState(!native && !!window.Notification && Notification.permission === 'default');
   const notify = async () => {
     await Notification.requestPermission();
@@ -90,6 +91,7 @@ function Rest() {
     <>
       <div className="lines">
         {canAsk && <Line id="web-notify" icon="bell" onClick={() => void notify()}>Turn on notifications</Line>}
+        <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: false, info: { view: 'starred' } })}>Starred messages</Line>
         {server.blocked.length > 0 && <Line id="blocked" icon="block" note={server.blocked.length} onClick={() => set({ settings: false, info: { view: 'blocked' } })}>Blocked people</Line>}
         {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
           onClick={() => set({ settings: false, info: { view: 'admin' } })}>Admin</Line>}
