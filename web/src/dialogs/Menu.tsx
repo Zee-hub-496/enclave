@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { copyText, pinMessage, replyTo, saveFile, startEdit, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { clearChat, copyText, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named } from '../state/select';
@@ -64,6 +64,7 @@ function ChatMenu({ id }: { id: string }) {
       <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
       <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
       <Act icon="eye" onClick={() => set({ info: { view: 'chat', chat: id } })}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>
+      <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>
     </div>
   );
 }
@@ -90,6 +91,8 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
         {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
         {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
+        {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
+        {item.id && <Act icon="bin" danger onClick={() => void hideMessages(chatId, [item])}>Delete for me</Act>}
         {mine && (item.id || item.failed) && <Act icon="bin" danger onClick={() => void removeMessage(item)}>Delete for everyone</Act>}
       </div>
     </>

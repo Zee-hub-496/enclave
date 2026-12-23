@@ -120,6 +120,7 @@ export type ServerEvent =
   | { type: 'read'; chat: string; id: number }
   | { type: 'typing'; chat: string; username: string; kind: 'text' | 'voice' }
   | { type: 'pins'; chat: string; pinned: RawMessage[] }
+  | { type: 'hidden'; chat: string; ids: number[] }
   | { type: 'deleted'; chat: string; id: number };
 
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';

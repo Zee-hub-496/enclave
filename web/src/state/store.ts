@@ -43,6 +43,7 @@ export interface State extends Ui {
   muted: Readonly<Record<string, boolean>>;
   saved: Readonly<Record<string, number>>;
   stars: Readonly<Record<string, Star>>;
+  picked: { chat: string; cids: ReadonlySet<string> } | null; // chune hue messages, ek hi chat mein
   front: Readonly<Record<string, number>>;
   offline: boolean;
   recording: string | null; // jis chat ke liye awaz record ho rahi hai
@@ -56,7 +57,7 @@ const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),
@@ -76,6 +77,14 @@ export function patchChat(id: string, change: (chat: Chat) => Partial<Chat>) {
   });
 }
 export const putItem = (item: Item) => patchChat(item.chat, (c) => ({ items: new Map(c.items).set(item.cid, item) }));
+/** Server ne bataya ke yeh messages mere liye nahi rahe: list, tike hue aur chuni hui sab se nikaal do. */
+export function dropIds(chat: string, ids: readonly number[]) {
+  const gone = new Set(ids);
+  patchChat(chat, (c) => ({
+    items: new Map([...c.items].filter(([, i]) => !i.id || !gone.has(i.id))),
+    pinned: c.pinned.filter((p) => !gone.has(p.id!)),
+  }));
+}
 export const dropItem = (chat: string, cid: string) => patchChat(chat, (c) => {
   const items = new Map(c.items);
   items.delete(cid);

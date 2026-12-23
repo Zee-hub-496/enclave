@@ -290,6 +290,43 @@ test('pin: chat ka koi bhi member message tikata hai, teen se zyada nahi, aur aj
   live.ws.close();
 });
 
+test('apne liye mitana aur chat khali karna: sirf mere liye, doosre ke paas sab rehta hai', async () => {
+  const send = async () => (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message.id;
+  const ids = [await send(), await send(), await send()];
+  const seen = async (c) => (await c.call('messages?chat=ali:sara')).messages.map((m) => m.id).filter((id) => ids.includes(id));
+  const live = await sara.listen();
+
+  assert.equal((await sara.call('hide', { ids: [] })).status, 400);
+  assert.equal((await sara.call('hide', { ids: ['x'] })).status, 400);
+  assert.equal((await sara.call('hide', { ids: [ids[0], ids[1]] })).status, 200);
+  assert.deepEqual(await seen(sara), [ids[2]]);
+  assert.deepEqual(await seen(ali), ids); // bhejne wale ke paas waise hi
+  await until(() => live.events.some((e) => e.type === 'hidden'));
+  assert.deepEqual(live.events.find((e) => e.type === 'hidden').ids, [ids[0], ids[1]]);
+  // Ajnabi kisi aur ki chat ka message nahi chhupa sakta (chup chaap kuch nahi hota)
+  await omar.call('hide', { ids: [ids[2]] });
+  assert.deepEqual(await seen(sara), [ids[2]]);
+  assert.deepEqual(await seen(ali), ids);
+
+  // Aakhri message chhupa to list mein us se pehle wala dikhta hai
+  await sara.call('hide', { ids: [ids[2]] });
+  assert.notEqual((await chatOf(sara, 'ali:sara')).last?.id, ids[2]);
+
+  const fresh = await send();
+  assert.equal((await chatOf(sara, 'ali:sara')).unread > 0, true);
+  assert.equal((await sara.call('clear', { chat: 'ali:sara' })).status, 200);
+  assert.equal((await sara.call('messages?chat=ali:sara')).messages.length, 0);
+  const mine = await chatOf(sara, 'ali:sara');
+  assert.deepEqual([mine.last, mine.unread], [null, 0]);
+  assert.equal((await ali.call('messages?chat=ali:sara')).messages.some((m) => m.id === fresh), true);
+  assert.equal((await chatOf(ali, 'ali:sara')).members.find((m) => m.username === 'sara').read, fresh);
+  assert.equal((await omar.call('clear', { chat: 'ali:sara' })).status, 404);
+  // Saaf karne ke baad naya message aata hai
+  const after = await send();
+  assert.deepEqual((await sara.call('messages?chat=ali:sara')).messages.map((m) => m.id), [after]);
+  live.ws.close();
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
@@ -498,7 +535,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 4);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 5);
   await b2.close();
 });
 
