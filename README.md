@@ -8,7 +8,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 ## Features
 
-- **Chats:** direct and group, with replies, reactions, edit, forward and delete for everyone
+- **Chats:** direct and group, with replies, reactions, edit, forward, delete for me or for everyone, select several messages at once, and clear chat
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
 - **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
 - **Starred messages:** keep messages in a list under Settings. Stars stay on your device, locked with your own key

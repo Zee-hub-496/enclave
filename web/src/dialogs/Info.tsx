@@ -6,7 +6,7 @@ import { fileBlob, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward } from '../state/outbox';
 import { readStar } from '../state/read';
@@ -90,6 +90,7 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
       </details>
       <section className="lines">
+        <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
@@ -125,6 +126,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
         })}
       </section>
       <section className="lines">
+        <Line icon="bin" danger onClick={() => void clearChat(chat.id)}>Clear chat</Line>
         <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
       </section>
     </>

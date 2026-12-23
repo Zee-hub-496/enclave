@@ -12,7 +12,7 @@ import { emptyOutbox, flush } from './outbox';
 import { dropRecording } from './recorder';
 import { readGroup, readMessage, readProfile, lockFor, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
-import { dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
+import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
 let retry = 0;
@@ -319,6 +319,11 @@ function onEvent(e: ServerEvent) {
         last: c.last?.id === item.id ? item : c.last,
         pinned: c.pinned.map((p) => (p.id === item.id ? item : p)),
       }));
+    }
+    case 'hidden': {
+      dropIds(chat.id, e.ids);
+      if (chat.last?.id && e.ids.includes(chat.last.id)) resyncSoon(); // list mein us se pichhla message aaye
+      return;
     }
     case 'pins': return patchChat(chat.id, () => ({ pinned: e.pinned.map((m) => readMessage(eyes(), m)) }));
     case 'receipt': {

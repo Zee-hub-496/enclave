@@ -86,7 +86,7 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
   const list = useMemo(() => chatList({ me, people, chats, current, front }, filter, search), [me, people, chats, current, front, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
-  // Khali khirkiyan farsh tak jati hain; aakhri qataar farsh ke peeche chhup sakti hai.
+  // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
   const beside = !!current;
   useLayoutEffect(() => {
     const el = nav.current!;
@@ -102,7 +102,6 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
     watch.observe(el);
     return () => watch.disconnect();
   }, [beside]);
-  const used = list.reduce((n, c) => n + (c.unread ? 2 : 1), 0) || 2;
   const alone = !list.length && !search.trim() && filter === 'all';
   const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread ? Math.min(2, wall.columns) : 1)), wall.columns);
   const fits = rows <= Math.floor(wall.rows);
@@ -111,7 +110,6 @@ function ChatList({ search, filter }: { search: string; filter: Filter }) {
     <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.' }[filter]} />}
-      {!search && (list.length > 0 || alone) && Array.from({ length: Math.max(0, (fits ? Math.ceil(wall.rows) : rows) * wall.columns - used) }, (_, i) => <span key={i} className="niche" aria-hidden="true" />)}
     </nav>
   );
 }

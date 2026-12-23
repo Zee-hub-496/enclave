@@ -75,13 +75,22 @@ const V4 = `
   CREATE INDEX pins_chat ON pins (chat, ts);
 `;
 
+// hidden: jo messages kisi ne sirf apne liye mitaye. Baqi logon ke paas rehte hain.
+const V5 = `
+  CREATE TABLE hidden (
+    username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+    PRIMARY KEY (username, message));
+  CREATE INDEX hidden_message ON hidden (message);
+`;
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 4) return db;
+  if (version >= 5) return db;
 
   db.exec('BEGIN');
   try {
@@ -90,8 +99,9 @@ export function openDb(path) {
       if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
     }
     if (version < 3) db.exec(V3);
-    db.exec(V4);
-    db.exec('PRAGMA user_version = 4; COMMIT');
+    if (version < 4) db.exec(V4);
+    db.exec(V5);
+    db.exec('PRAGMA user_version = 5; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

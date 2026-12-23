@@ -233,6 +233,11 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .star-open .row-main > span { color: var(--soft); }
 .star-open small { color: var(--soft); font-size: 13px; }
 .starred-empty { padding: 4px 26px 18px; }
+.pickbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px clamp(14px, 5%, 60px) calc(14px + env(safe-area-inset-bottom)); background: var(--deep); border-top: 1px solid var(--line); }
+.pickbar .grow { flex: 1; font-size: 17px; }
+.message.picking { cursor: pointer; }
+.message.picking .tools { display: none; }
+.message.picked .bubble { outline: 3px solid var(--accent); outline-offset: 2px; }
 .scroll { flex: 1; overflow: hidden auto; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll:focus-visible { outline-offset: -3px; }
 .older { display: block; margin: 0 0 14px; font-size: 15px; }

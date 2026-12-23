@@ -8,7 +8,7 @@ import type { Chat, FileInfo, Item, Stub } from '../types';
 import { openChat } from './open';
 import { lockFor } from './read';
 import { directId, editable } from './select';
-import { ask, get, myself, patchDraft, set, type Spot } from './store';
+import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
@@ -77,6 +77,49 @@ export function toggleStar(item: Item) {
   set({ stars: all });
   toast('Starred');
 }
+// ---------- mitana aur chunna ----------
+/** Sirf apne liye: doosre logon ke paas message rehta hai. */
+export async function hideMessages(chatId: string, items: Item[]) {
+  const ids = items.flatMap((i) => (i.id ? [i.id] : []));
+  if (!ids.length) return false;
+  const what = ids.length === 1 ? 'this message' : `${ids.length} messages`;
+  if (!await ask(`Delete ${what} for you? Others in the chat will still see ${ids.length === 1 ? 'it' : 'them'}.`, 'Delete for me')) return false;
+  try {
+    await api('hide', { ids });
+    dropIds(chatId, ids);
+    return true;
+  } catch (e) { toast(errorText(e)); return false; }
+}
+/** Apne bheje hue, sab ke liye. Server har ek ki tasdeeq alag karta hai. */
+export async function deleteForEveryone(items: Item[]) {
+  const sent = items.filter((i) => i.id && i.from === myself().username);
+  if (!sent.length || !await ask(`Delete ${sent.length === 1 ? 'this message' : `${sent.length} messages`} for everyone?`, 'Delete')) return false;
+  for (const i of sent) {
+    try { await api('delete', { id: i.id }); } catch (e) { if (codeOf(e) !== 'no_message') { toast(errorText(e)); return false; } }
+  }
+  return true;
+}
+/** Chat sirf mere liye khali: mere har device par. Doosre ke paas sab waise hi. */
+export async function clearChat(chatId: string) {
+  if (!await ask('Clear all messages in this chat for you? Others in the chat will still see them.', 'Clear chat')) return;
+  try {
+    await api('clear', { chat: chatId });
+    patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
+    if (get().picked?.chat === chatId) set({ picked: null });
+  } catch (e) { toast(errorText(e)); }
+}
+export function startPicking(item: Item) {
+  set({ picked: { chat: item.chat, cids: new Set([item.cid]) } });
+}
+export function togglePick(cid: string) {
+  const { picked } = get();
+  if (!picked) return;
+  const cids = new Set(picked.cids);
+  if (!cids.delete(cid)) cids.add(cid);
+  set({ picked: cids.size ? { ...picked, cids } : null });
+}
+export const stopPicking = () => set({ picked: null });
+
 export async function copyText(text: string) {
   if (native) { native.copy(text); return toast('Copied'); }
   try { await navigator.clipboard.writeText(text); toast('Copied'); } catch { toast('This browser did not allow copying.'); }
