@@ -39,7 +39,7 @@ export interface Ui {
   filing: string | null; // kis chat ke folders
   schedule: string | null; // kis chat ke liye baad mein bhejna
   watching: { who: string; cid: string; order: readonly string[] } | null; // khuli hui story, aur jin logon ki aage aani hain
-  storyMaker: boolean;
+  storyMaker: false | { ask?: string; photo?: File }; // ask: aaj ka sawal; photo: pehle se chuni hui
 }
 
 export interface State extends Ui {

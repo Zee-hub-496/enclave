@@ -11,7 +11,7 @@ import { answerStory } from '../state/outbox';
 import { MAX_STORY } from '../state/read';
 import { contacts, directId, personName, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
-import { deleteStory, hiddenFrom, hideFrom, markSeen, shareStory, step, VIDEO } from '../state/stories';
+import { deleteStory, hiddenFrom, hideFrom, markSeen, shareStory, step, STORY_FILES, VIDEO } from '../state/stories';
 import type { Story } from '../types';
 import { Button, Face, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -206,7 +206,7 @@ const TINTS = ['Red', 'Orange', 'Green', 'Teal', 'Blue', 'Purple', 'Pink', 'Sky'
 const closeMaker = () => set({ storyMaker: false });
 
 export function StoryMaker() {
-  const open = useApp((s) => s.storyMaker);
+  const open = useApp((s) => !!s.storyMaker);
   return <Dialog id="story-maker" className="bottom" labelledby="story-title" open={open} onClose={closeMaker}>{open && <Maker />}</Dialog>;
 }
 
@@ -214,9 +214,10 @@ function Maker() {
   const me = useMe().username;
   const people = useApp((s) => s.people);
   const friends = contacts({ people, me: null }).sort((a, b) => a.name.localeCompare(b.name));
+  const [start] = useState(() => get().storyMaker || {});
   const [text, setText] = useState('');
   const [tint, setTint] = useState(() => tintOf(get(), me));
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<File | null>(start.photo ?? null);
   const [url, setUrl] = useState<string | null>(null);
   const [hidden, setHidden] = useState(hiddenFrom);
   const [choosing, setChoosing] = useState(false);
@@ -253,7 +254,7 @@ function Maker() {
     } finally { if (alive.current) setBusy(false); }
   };
   const words = <textarea id="story-text" value={text} maxLength={MAX_STORY} dir="auto" rows={photo ? 1 : 3} autoFocus disabled={busy} aria-label={photo ? 'Caption' : 'Story text'}
-    placeholder={photo ? 'Add a caption' : 'What is happening?'} onChange={(e) => setText(e.target.value)} />;
+    placeholder={photo ? 'Add a caption' : start.ask ?? 'What is happening?'} onChange={(e) => setText(e.target.value)} />;
   return (
     <div className="maker">
       <header className="dialog-head"><h2 id="story-title">New story</h2><IconButton icon="close" label="Cancel" onClick={closeMaker} /></header>
@@ -263,7 +264,7 @@ function Maker() {
           : <>{words}<Face username={me} className="speaker" /></>}
       </div>
       {photo ? words : <div className="tints" role="group" aria-label="Colour">{TINTS.map((name, i) => <Button key={name} className={`k${i}`} aria-label={name} title={name} aria-pressed={i === tint} onClick={() => setTint(i)} />)}</div>}
-      <input ref={picker} id="story-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/3gpp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
+      <input ref={picker} id="story-file" type="file" accept={STORY_FILES} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
       <Button className="line" disabled={busy} onClick={() => picker.current!.click()}><Icon name="photo" /><span>{photo ? 'Choose another photo or video' : 'Use a photo or video'}</span></Button>
       <Button id="story-audience" className="line" aria-expanded={choosing} disabled={busy || !friends.length} onClick={() => setChoosing(!choosing)}><Icon name="eye" /><span>Who can see it</span>
         <small>{readers === friends.length ? 'All contacts' : `${readers} of ${friends.length} contacts`}</small></Button>

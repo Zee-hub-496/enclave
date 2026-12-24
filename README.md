@@ -67,6 +67,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - Text on a colour, a photo or a video, in a tab of their own, for 24 hours
 - One lit segment on a person's window for each story you have not seen
+- A new question every day to help you start, and one button that plays every new story
+- Contacts without a story sit in their own windows, asleep when they are offline; tap one to open the chat
 - Choose who can see them, see who watched, and reply or react in the chat
 
 ### Groups
