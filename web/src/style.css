@@ -387,6 +387,19 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 
 .picture { position: relative; display: block; margin: 3px 0 7px; border-radius: 20px; overflow: hidden; background: var(--deep); }
 .picture img, .picture video { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter .35s; }
+.clip .cover small { left: 8px; bottom: 8px; }
+/* album: ek sath bheji hui photos ek grid mein */
+.album { display: grid; gap: 3px; width: min(380px, 78vw); max-width: 100%; margin: 3px 0 7px; border-radius: 20px; overflow: hidden; }
+.album.n1 { width: fit-content; } .album.n1 .picture { margin: 0; }
+.album.n2, .album.n3, .album.n4, .album.n5 { grid-template-columns: 1fr 1fr; grid-auto-rows: min(188px, 38.5vw); } .album.n2 { grid-auto-rows: min(236px, 48vw); } .album.n3 .tile:first-child { grid-row: span 2; }
+.album-row.picking .album.n5 { grid-template-columns: repeat(3, 1fr); grid-auto-rows: min(124px, 25.5vw); }
+.tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; } .album:not(.n1) .tile :is(.parcel, .picture) { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+.album:not(.n1) .cover .ring { width: 62px; height: 59px; font-size: 14px; }
+.tile.flash::after { content: ""; position: absolute; inset: 0; pointer-events: none; animation: tile-flash 1.2s; } @keyframes tile-flash { 15%, 60% { box-shadow: inset 0 0 0 6px var(--lamp); } }
+.tile.picked .picture { opacity: .6; } .tile-mark, .tile-star { position: absolute; display: grid; place-items: center; pointer-events: none; } .tile-mark { right: 8px; top: 8px; width: 30px; height: 29px; background: var(--lapis); color: #fff; -webkit-mask: var(--pent); mask: var(--pent); } .tile-mark svg { width: 18px; height: 18px; stroke-width: 3.2; }
+/* reaction usi photo ke kone par */ .tile .reactions { position: absolute; right: 6px; bottom: 6px; z-index: 1; max-width: calc(100% - 12px); margin: 0; justify-content: flex-end; } .tile .reactions button { background: var(--sheet); font-size: 15px; padding: 3px 7px 1px; }
+.tile-star { left: 7px; top: 7px; width: 24px; height: 24px; border-radius: 9px; background: rgb(8 9 13 / .6); color: var(--lamp); } .tile-star svg { width: 14px; height: 14px; fill: currentColor; }
+.tile-more { position: absolute; inset: 0; border-radius: 0; text-align: center; font-size: 34px; font-weight: 700; color: #fff; background: rgb(8 9 13 / .58); } .tile-more:hover { background: rgb(8 9 13 / .46); }
 .picture img.blur { filter: blur(12px); transform: scale(1.1); }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; }
 .cover.soon { animation: fade .2s .3s both; } /* jaldi aa jane wali photo par ghera chamke nahi */
@@ -461,6 +474,10 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .paused .rec-dot { animation: none; opacity: .45; }
 .paused .rec-wave { opacity: .55; }
 .rec-toggle { color: var(--stop); }
+#mic { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.holding { position: relative; -webkit-user-select: none; user-select: none; } .slide-off { flex: none; display: flex; align-items: center; gap: 4px; color: var(--soft); font-weight: 600; white-space: nowrap; transform: translateX(var(--left)); opacity: calc(.25 + var(--stay) * .75); } .slide-off svg { width: 17px; height: 17px; margin-top: -3px; }
+.holding.holding .box { padding-left: 14px; } .holding .rec-wave { min-width: 0; opacity: calc(var(--stay) * 3 - 2); } .hold-mic { transform: scale(1.22); background: var(--stop) !important; color: #fff; }
+.hold-lock { position: absolute; right: 9px; bottom: calc(100% + 14px); display: grid; justify-items: center; gap: 2px; width: 40px; padding: 10px 0 7px; border-radius: 20px; background: var(--sheet); color: var(--soft); box-shadow: 0 6px 22px rgb(24 32 70 / .16); animation: rise .2s var(--glide); } .hold-lock svg { width: 20px; height: 20px; } .hold-lock .up { width: 16px; height: 16px; animation: blink .8s infinite alternate; }
 .rec-time { min-width: 48px; font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .rec-wave { flex: 1; height: 42px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
 .rec-wave i { border-radius: 2px; flex: none; width: 4px; min-height: 4px; background: currentColor; }
@@ -623,12 +640,15 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .chosen-foot #caption { flex: 1; min-width: 0; padding: 12px 0 8px; font-size: 23px; font-weight: 600; color: var(--say); caret-color: var(--say); background: none; box-shadow: none; } .chosen-foot #caption::placeholder { color: var(--soft); font-weight: 500; }
 .once-switch { flex: none; display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 4px 14px 2px 11px; border-radius: 15px; background: var(--field); font-weight: 600; white-space: nowrap; } .once-switch[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
 .stage.once { cursor: default; } .stage.once img { user-select: none; -webkit-touch-callout: none; } .viewer .once-note { padding-top: 6px; font-size: 16px; color: rgb(255 255 255 / .76); text-align: center; }
-.viewer { border-radius: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; background: #08090d; color: #fff; overflow: hidden; }
+.viewer { border-radius: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; background: rgb(8 9 13 / var(--dim, 1)); color: #fff; overflow: hidden; }
 .viewer, .viewer[open] { transform: none; } .viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.viewer .bar { position: relative; z-index: 1; } .viewer .icon { color: #fff; } .viewer .icon:hover, .viewer .quiet:hover { background: rgb(255 255 255 / .14); }
+.viewer .bar { position: relative; z-index: 1; } #viewer > :is(.bar, footer) { opacity: var(--dim, 1); } .viewer .icon { color: #fff; } .viewer .icon:hover, .viewer .quiet:hover { background: rgb(255 255 255 / .14); }
 .photo-count { padding: 0 12px; color: rgb(255 255 255 / .76); font-variant-numeric: tabular-nums; }
-.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: zoom-in; } .stage.near { cursor: zoom-out; touch-action: none; }
-.stage img { width: 100%; height: 100%; object-fit: contain; display: block; transition: transform .26s var(--glide); } .stage.near img { transform: scale(2.5); }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: zoom-in; } .stage.near { cursor: zoom-out; } .stage.film { cursor: auto; }
+.stage img, .slide video { width: 100%; height: 100%; object-fit: contain; display: block; } .stage img, .track { transition: transform .26s var(--glide); } .held img, .held .track { transition: none; }
+.track { position: absolute; inset: 0; } .slide { position: absolute; top: 0; width: 100%; height: 100%; } .stage:has(.track) { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .slide .haze { filter: blur(14px); }
+.slide-play { position: absolute; left: calc(50% - 44px); top: calc(50% - 42px); width: 88px; height: 84px; padding-top: 6px; display: grid; place-items: center; border-radius: 0; background: rgb(8 9 13 / .78); color: #fff; -webkit-mask: var(--pent); mask: var(--pent); } .slide-play svg { width: 34px; height: 34px; } .slide-play:is(:hover, :focus-visible) { background: var(--lamp); color: var(--on-lamp); }
+@media (hover: none) { .stage .turn-left, .stage .turn-right { display: none; } }
 .stage .icon { position: absolute; top: 50%; width: 64px; height: 61px; margin-top: -30px; padding-top: 5px; border-radius: 0; background: rgb(8 9 13 / .72); -webkit-mask: var(--pent); mask: var(--pent); transition: background-color .12s, opacity .12s; } .stage .icon:hover, .stage .icon:focus-visible { background: var(--lamp); color: var(--on-lamp); }
 .turn-left { left: 18px; } .turn-right { right: 18px; } .turn-right svg { transform: scaleX(-1); } .near .icon { opacity: 0; pointer-events: none; }
 .viewer footer { min-width: 0; padding: 0 22px; } .viewer p { padding: 14px 0; font-size: 23px; line-height: 1.25; color: #fff; margin: 0; } .viewer .strip { width: fit-content; max-width: 100%; margin: 8px auto 10px; }

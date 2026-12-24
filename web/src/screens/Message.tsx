@@ -21,8 +21,8 @@ function usePrevious<T>(value: T) {
 }
 
 /** Computer par menu wahin khulta hai jahan click hua. Keyboard se khule to click ki jagah nahi hoti. */
-const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
-const swipeSign = () => {
+export const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
+export const swipeSign = () => {
   const el = Object.assign(document.createElement('span'), { className: 'swipe' });
   el.append(document.querySelector('#seek-open svg')!.cloneNode(true));
   el.querySelector('use')!.setAttribute('href', '#i-reply');
@@ -105,7 +105,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   );
 });
 
-const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
+export const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
   ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
 /** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
 function LinkCard({ text }: { text: string }) {
@@ -210,7 +210,7 @@ function Poll({ item }: { item: Item }) {
   );
 }
 
-function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
+export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
   const counts = new Map<string, string[]>();
@@ -230,7 +230,8 @@ function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
 }
 
 // ---------- photo, video, awaz, file ----------
-interface FileProps { item: Item; file: FileInfo; status: Status | null }
+/** fill: album ka khana, jo apni jagah poori bharta hai. */
+interface FileProps { item: Item; file: FileInfo; status: Status | null; fill?: boolean }
 function Attachment(p: FileProps) {
   if (p.item.content!.once) return <Once {...p} />;
   switch (p.item.content!.kind) {
@@ -264,8 +265,13 @@ const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
   <IconButton icon="close" className="halt" label={sending ? 'Cancel sending' : 'Cancel download'} onClick={stop} />
 );
 
-function Picture(p: FileProps) {
-  const { item, file } = p;
+const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
+function shapeOf(file: FileInfo): React.CSSProperties {
+  const [w, h] = [limit(file.w), limit(file.h)];
+  return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+}
+export function Picture(p: FileProps) {
+  const { item, file, fill } = p;
   const now = useProgress(p);
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
@@ -286,13 +292,11 @@ function Picture(p: FileProps) {
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
   }, [file.id, tries, waiting]);
-  const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
-  const [w, h] = [limit(file.w), limit(file.h)];
   const sending = isSending(item);
   return (
     <div className="parcel">
       <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
-        style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
+        style={fill ? undefined : shapeOf(file)}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
         {waiting && <span className="cover"><Ring part={0}><Icon name="save" /></Ring><small className="cut">{now.size}</small></span>}
         {!waiting && (now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
@@ -316,7 +320,30 @@ function Once(p: FileProps) {
     onClick={() => { if (!now.busy && !mine && !seen) void openOnce(item); }} />;
 }
 
-function Video(p: FileProps) {
+export function Video(p: FileProps) {
+  return p.file.thumb && p.file.w ? <Clip {...p} /> : <PlainVideo {...p} />;
+}
+/** Video ki tasveer, lambai aur play. File dabane par hi utarti hai, phir bari screen par chalti hai. */
+function Clip(p: FileProps) {
+  const { item, file, fill } = p;
+  const now = useProgress(p);
+  const sending = isSending(item);
+  const long = file.seconds ? minutes(Math.max(1, file.seconds)) : '';
+  const note = now.text ?? [long, hasFile(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
+  return (
+    <div className="parcel">
+      <Button className="picture clip" aria-label={now.busy ? `Video, ${now.text ?? now.percent}` : now.bad ? 'Load video again' : `Play video${long && `, ${long}`}`} style={fill ? undefined : shapeOf(file)}
+        onClick={(e) => { if (!now.busy) void openViewer(item, e.currentTarget); }}>
+        <img alt="" src={photoUrl(file.thumb!)} />
+        <span className="cover"><Ring part={now.busy ? now.part : 0}>{now.busy ? now.percent : <Icon name={now.bad ? 'save' : 'play'} />}</Ring>
+          {note && <small className="cut">{note}</small>}</span>
+      </Button>
+      {now.stop && <Stop stop={now.stop} sending={sending} />}
+    </div>
+  );
+}
+/** Purani app se aayi, ya jis ki tasveer nahi ban saki. */
+function PlainVideo(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
   const [url, setUrl] = useState<string>();

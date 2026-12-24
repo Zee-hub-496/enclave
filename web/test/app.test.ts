@@ -8,9 +8,10 @@ import { safeType, squeeze } from '../src/lib/media';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, statusOf, tellers } from '../src/state/select';
+import { chatList, sameAlbum, statusOf, tellers } from '../src/state/select';
 import { newChat } from '../src/state/store';
-import type { Chat, FreshList, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
+import { REST, within, zoomAt } from '../src/lib/zoom';
+import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
 
 // Teen log, asli keys ke sath
 const keys = Object.fromEntries(['ali', 'sara', 'omar'].map((u) => [u, crypt.createAccount('lamba password 1')]));
@@ -142,6 +143,18 @@ describe('badla hua app jo bhi bheje', () => {
     expect(checked({ kind: 'file', file, once: true })).not.toHaveProperty('once');
     expect(previewOf(checked({ kind: 'image', text: 'raaz', file, once: true }))).toBe('View-once photo');
     expect(previewOf(checked({ kind: 'sticker', sticker: 'chai' }))).toBe('Chai sticker');
+  });
+  it('album: sirf photo aur tasveer wali video, aur sirf ek hi shakhs ki', () => {
+    const file = { id: 'x', key: 'y' };
+    expect(checked({ kind: 'image', file, album: 'a1' })?.album).toBe('a1');
+    expect(checked({ kind: 'video', file: { ...file, thumb: 'abc' }, album: 'a1' })?.album).toBe('a1');
+    for (const c of [{ kind: 'video', file, album: 'a1' }, { kind: 'file', file, album: 'a1' }, { kind: 'image', file, once: true, album: 'a1' }, { kind: 'image', file, album: { a: 1 } }, { kind: 'text', text: 'x', album: 'a1' }]) expect(checked(c)).not.toHaveProperty('album');
+    expect(checked({ kind: 'image', file, album: 'x'.repeat(999) })?.album).toHaveLength(40);
+    const item = (from: string, album?: string) => ({ from, content: checked({ kind: 'image', file, album }) }) as Item;
+    expect(sameAlbum(item('sana', 'a'), item('sana', 'a'))).toBe(true);
+    expect(sameAlbum(item('sana', 'a'), item('ali', 'a'))).toBe(false);
+    expect(sameAlbum(item('sana', 'a'), item('sana', 'b'))).toBe(false);
+    expect(sameAlbum(item('sana'), item('sana'))).toBe(false);
   });
   it('ghalat shakal rad hoti hai', () => {
     for (const c of [null, 5, 'x', {}, { kind: 'naya' }, { kind: 'text', text: { a: 1 } }, { kind: 'image' }, { kind: 'file', file: { id: 'x' } }]) expect(checked(c)).toBeNull();
@@ -306,6 +319,21 @@ describe('emoji ki talash', () => {
     expect(new Set(all.map((e) => e.e)).size).toBe(all.length);
     expect(all.filter((e) => e.e.length > 16 || !e.words || !isBigEmoji(e.e)).map((e) => e.e)).toEqual([]); // read.ts 16 par kaat deta hai
     for (const text of ['1', '123', '#', 'a😀', '😀😀😀😀', '🇵']) expect(isBigEmoji(text)).toBe(false);
+  });
+});
+
+describe('photo ka zoom', () => {
+  const [box, photo] = [{ w: 400, h: 800 }, { w: 1600, h: 1200 }]; // screen par 400 x 300
+  it('ungliyon ke neeche wali jagah wahin rehti hai', () => {
+    const p = { x: 100, y: -40 };
+    const v = zoomAt(zoomAt(REST, p, 2), p, 3);
+    expect(v).toEqual({ s: 3, x: -200, y: 80 });
+    expect(zoomAt(v, p, 1).x).toBeCloseTo(0);
+  });
+  it('kinara andar nahi aata, aur chhoti photo apni jagah wapas', () => {
+    expect(within({ s: 2, x: 999, y: 50 }, box, photo)).toEqual({ s: 2, x: 200, y: 0 }); // 600 px oonchi: upar neeche khiskane ki zaroorat nahi
+    expect(within({ s: 4, x: -999, y: -999 }, box, photo)).toEqual({ s: 4, x: -600, y: -200 });
+    expect(within({ s: 0.8, x: 30, y: 30 }, box, photo)).toBe(REST);
   });
 });
 

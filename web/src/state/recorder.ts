@@ -5,7 +5,9 @@ import { canWrite, sendVoice } from './outbox';
 import { sendTyping } from './actions';
 import { get, set } from './store';
 
-export const useMeter = create(() => ({ seconds: 0, levels: [] as { n: number; level: number }[], paused: false, hearing: false }));
+/** Ungli mic par dabi hui: kitna baayein khiski. */
+export interface Hold { left: number }
+export const useMeter = create(() => ({ seconds: 0, levels: [] as { n: number; level: number }[], paused: false, hearing: false, hold: null as Hold | null }));
 export const LIMIT = 900; // 15 minute
 let recorder: Recorder | null = null;
 let starting = false;
@@ -78,6 +80,7 @@ export async function togglePreview() {
 }
 
 export function dropRecording() {
+  useMeter.setState({ hold: null });
   stopPreview();
   void recorder?.cancel();
   recorder = null;
@@ -89,7 +92,45 @@ export async function finishRecording(send: boolean) {
   if (!send) return dropRecording();
   stopPreview();
   recorder = null;
+  useMeter.setState({ hold: null });
   set({ recording: null });
   const { blob, seconds, peaks } = await r.finish();
   if (seconds >= 0.7 && get().chats.has(chat)) sendVoice(chat, blob, seconds, peaks);
+}
+
+// ---------- daba kar bolna ----------
+const TAP = 350; // is se kam: sirf dabaya tha, recording khuli rehti hai
+export const [CANCEL_AT, LOCK_AT] = [110, 80];
+let letGo: (() => void) | null = null;
+/** Mic dabate hi recording. Chhorne par jati hai, baayein khenchne par radd, upar khenchne par ungli uthane par bhi chalti rehti hai. */
+export function holdToRecord(id: number, x: number, y: number, touch: boolean) {
+  letGo?.();
+  const since = Date.now();
+  const off = new AbortController();
+  const lock = letGo = () => { off.abort(); letGo = null; useMeter.setState({ hold: null }); };
+  // Mic ki jagah ab Send hai: ungli uthne ka apna "click" us par na lage.
+  const swallow = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+  if (touch) addEventListener('touchend', swallow, { once: true, passive: false });
+  useMeter.setState({ hold: { left: 0 } });
+  void record();
+  addEventListener('pointermove', (e) => {
+    if (e.pointerId !== id || !get().recording) return;
+    const left = Math.max(0, x - e.clientX);
+    if (left > CANCEL_AT) {
+      navigator.vibrate?.(25);
+      lock();
+      return void finishRecording(false);
+    }
+    if (y - e.clientY > LOCK_AT && left < CANCEL_AT / 2) { navigator.vibrate?.(12); return lock(); }
+    useMeter.setState({ hold: { left } });
+  }, { signal: off.signal });
+  addEventListener('pointerup', (e) => {
+    if (e.pointerId !== id) return;
+    lock();
+    // Mic ki ijazat poochi ja rahi ho, ya sirf dabaya ho: recording khuli rahe, kuch khud na jaye.
+    if (Date.now() - since < TAP || !get().recording) return;
+    if (useMeter.getState().seconds < 0.7) { void finishRecording(false); return toast('Hold the button while you speak, then let go to send.'); }
+    void finishRecording(true);
+  }, { signal: off.signal });
+  addEventListener('pointercancel', (e) => { if (e.pointerId === id) { removeEventListener('touchend', swallow); lock(); } }, { signal: off.signal }); // call aa gayi waghera: na bhejo, na mitao
 }

@@ -44,7 +44,8 @@ export function checked(c: unknown): Content | null {
   const reply = isObject(c.reply) ? { cid: text(c.reply.cid), from: text(c.reply.from), text: text(c.reply.text) } : null;
   return { kind, text: kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }),
     ...(kind === 'poll' && c.multi === true && { multi: true }), ...(kind === 'poll' && number(c.closes) > 0 && { closes: number(c.closes) }),
-    ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }), ...(c.silent === true && { silent: true }) };
+    ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }), ...(c.silent === true && { silent: true }),
+    ...((kind === 'image' ? c.once !== true : kind === 'video' && !!file?.thumb) && text(c.album) && { album: text(c.album).slice(0, 40) }) };
 }
 
 export function readMessage(eyes: Eyes, raw: RawMessage): Item {

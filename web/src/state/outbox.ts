@@ -1,7 +1,7 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
 import type { StickerId } from '../lib/stickers';
-import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
+import { fileBlob, preparePhoto, prepareVideo, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { stopTransfer, track } from '../lib/transfers';
@@ -148,7 +148,13 @@ export async function sendText(text: string) {
   } catch (e) { toast(errorText(e)); }
 }
 
-export async function sendFile(chat: string, f: File, text = '', once = false) {
+const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
+/** Chuni hui files. Ek se zyada photos aur videos ho to sab par ek hi album ka nishan, taake ek grid mein dikhein. */
+export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean) {
+  const album = !once && files.filter((f) => f.type.startsWith('image/') || VIDEO.test(f.type)).length > 1 ? crypt.randomId() : undefined;
+  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, album);
+}
+async function sendFile(chat: string, f: File, text: string, once: boolean, album?: string) {
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
@@ -157,14 +163,16 @@ export async function sendFile(chat: string, f: File, text = '', once = false) {
     try {
       const { blob, ...shape } = await preparePhoto(f);
       // Ek dafa wali ki dhundli jhalak bhi nahi jati.
-      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }) }, blob);
+      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
     } catch {
       if (once) return toast('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
       /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */
     }
   }
   if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
-  queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
+  if (!VIDEO.test(f.type)) return queue(chat, { kind: 'file', text, reply, file: base }, f);
+  const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
+  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f);
 }
 /** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
 export function sendTextTo(chat: string, text: string) {

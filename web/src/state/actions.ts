@@ -181,9 +181,9 @@ export async function openViewer(item: Item, from: Element | null) {
   if (!file?.id) return;
   try {
     const { url } = await fileBlob(file);
-    await Object.assign(new Image(), { src: url }).decode().catch(() => {});
+    if (item.content!.kind === 'image') await Object.assign(new Image(), { src: url }).decode().catch(() => {});
     if (get().me) set({ viewer: { item, url, from } });
-  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
+  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? `This ${item.content!.kind === 'video' ? 'video' : 'photo'} is no longer on the server.` : errorText(e)); }
 }
 
 /**

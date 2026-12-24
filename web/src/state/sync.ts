@@ -511,7 +511,10 @@ function onEvent(e: ServerEvent) {
         if (star) set({ stars: stars.set(myself().username, star[0], undefined) });
         if (now && (now.last?.id === e.id || now.unread)) resyncSoon();
       };
-      if (item && chat.id === s.current) void messageOut(rows.get(item.cid)).then(drop); else drop();
+      if (item && chat.id === s.current) {
+        const el = rows.get(item.cid);
+        void messageOut(el?.dataset.shared === undefined ? el : null).then(drop); // album ki chhupi hui photo: poora album na hile
+      } else drop();
     }
   }
 }
