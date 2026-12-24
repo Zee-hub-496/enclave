@@ -35,6 +35,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 | ![A group chat with a poll and its votes](docs/images/chat.webp) | ![The same chat in dark mode](docs/images/dark.webp) |
 | **Stickers** | **Login** |
 | ![The sticker tray](docs/images/stickers.webp) | ![The login page](docs/images/login.webp) |
+| **Tic-tac-toe in a chat** | **Ludo for 2 to 4 players** |
+| ![Tic-tac-toe with each player's character as their piece](docs/images/tictactoe.webp) | ![A finished Ludo game on the full screen](docs/images/ludo.webp) |
 
 <div align="center">
 
@@ -114,7 +116,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Characters react: they look up while typing, talk with a voice note and laugh at a joke. They wear a party hat on a birthday, and a moon and star appear on Eid
 - Play Tic-tac-toe or Ludo inside a chat. Ludo is for 2 to 4 players, and every device checks each move and dice roll
 - Snow and a snowman on the home screen in winter, and stars in dark mode. Both can be turned off
-- An About page with the installed version, whether a newer one is out, and what is new
+- An About page with the installed version and whether a newer one is out
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - See how much space saved chats take on the device, and clear them
 - A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
