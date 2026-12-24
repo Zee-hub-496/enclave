@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar, copyMessageLink } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named, peer } from '../state/select';
@@ -145,6 +145,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
       {(starred || (c && !gone && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
       {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
+      {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
       {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
       {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
       {item.id && !gone && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>

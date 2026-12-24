@@ -2,7 +2,7 @@
 import * as crypt from '../lib/crypto';
 import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
-import { previewOf } from '../lib/format';
+import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { openStory } from './stories';
@@ -78,6 +78,16 @@ export async function goToMessage(chatId: string, cid: string) {
   // Chat khulte hi neeche jati hai: us ke baad message tak.
   if (has()) requestAnimationFrame(() => requestAnimationFrame(() => jumpTo(cid)));
   else toast('This message is no longer in the chat.');
+}
+
+/** Message ka link copy karna: sirf chat aur message ki pehchan jati hai. */
+export function copyMessageLink(chat: string, cid: string) {
+  return copyText(messageLinkOf(location.origin, chat, cid));
+}
+/** Chat mein tap kiye hue message link ke liye: chat khuli ho to wahin le jata hai. */
+export function openMessageLink(chat: string, cid: string) {
+  if (!get().chats.has(chat)) return void toast('You do not have access to that chat.');
+  void goToMessage(chat, cid);
 }
 
 export const unstar = (cid: string) => set({ stars: stars.set(myself().username, cid, undefined) });

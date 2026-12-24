@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as crypt from './lib/crypto';
+import { readMessageLink } from './lib/format';
 import { comeAlive } from './lib/life';
 import { session } from './lib/local';
 import { toast } from './lib/motion';
@@ -71,10 +72,12 @@ function linkWhileSignedIn(code: string) {
 const groupAtStart = fromLink('group');
 if (groupAtStart) sessionStorage.setItem('baithak.group', groupAtStart);
 const invite = fromLink('invite');
-setWanted(fromLink('open') || null);
+setWanted(fromLink('open') || null, readMessageLink(location.href, location.origin)?.cid ?? null);
 addEventListener('hashchange', () => {
+  const there = get().me ? readMessageLink(location.href, location.origin) : null; // app khuli ho aur link address mein aaye
   const code = fromLink('invite');
   const group = fromLink('group');
+  if (there) openFromOutside(there.chat, there.cid);
   if (group && !get().me) sessionStorage.setItem('baithak.group', group);
   if (get().me) linkWhileSignedIn(code);
   else if (code) set({ inviteCode: code, auth: 'signup' });

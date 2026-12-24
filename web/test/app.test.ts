@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, deviceName, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, deviceName, messageLinkOf, readMessageLink, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -429,5 +429,25 @@ describe('login ki fehrist', () => {
     expect(deviceName('Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0')).toBe('Firefox on Linux');
     expect(deviceName(null)).toBe('Unknown device');
     expect(deviceName('curl/8')).toBe('Unknown device');
+  });
+});
+
+describe('message ka link', () => {
+  const origin = 'https://enclave.example';
+  const cid = 'AbCdEfGhIjKlMnOpQrStUv';
+  it('banta hai aur wapas wahi chat aur message deta hai', () => {
+    for (const chat of ['ali:sara', 'g:Zm9vYmFyYmF6cXV4']) {
+      const link = messageLinkOf(origin, chat, cid);
+      expect(link.startsWith(`${origin}/#`)).toBe(true);
+      expect(readMessageLink(link, origin)).toEqual({ chat, cid });
+    }
+  });
+  it('doosre server, adhoore ya ajeeb link ko nahi maanta', () => {
+    expect(readMessageLink(messageLinkOf('https://other.example', 'ali:sara', cid), origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=ali%3Asara`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#message=${cid}`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=ali%3Asara&message=short`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=${encodeURIComponent('<script>')}&message=${cid}`, origin)).toBeNull();
+    expect(readMessageLink('not a link', origin)).toBeNull();
   });
 });
