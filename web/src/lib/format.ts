@@ -61,6 +61,7 @@ export const plain = (text: string): string => {
 };
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
+  if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';

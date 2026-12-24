@@ -288,7 +288,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keys[username] ?? null }));
     return (username) => ({
       id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
-      v1: m.keys === null, key: keys && (keys[username] ?? null),
+      v1: m.keys === null && !m.gone, key: keys && (keys[username] ?? null), ...(m.gone ? { gone: true } : {}),
       reactions: mine(username, reactions), votes: mine(username, votes),
       ...(m.once ? { opened: openedFor(username, m) } : {}),
     });
@@ -542,6 +542,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     'POST /api/edit'({ me, body }) {
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       requireChat(me, m.chat);
       const { cid, box, keys } = checkSealed(body);
       if (m.sender !== me.username || m.cid !== cid) fail(404, 'no_message');
@@ -566,6 +567,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/react'({ me, body }) {
       limit(`react|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       const sealed = body.box ? checkSealed(body) : null;
       together(() => {
@@ -579,6 +581,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/pin'({ me, body }) {
       limit(`pin|${me.username}`, 60, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       const chat = requireChat(me, m.chat);
       if (chat.since >= m.id) fail(404, 'no_message');
       if (typeof body.pinned !== 'boolean') fail(400, 'bad_request');
@@ -630,6 +633,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/vote'({ me, body }) {
       limit(`vote|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       if (m.closes !== null && m.closes <= Date.now()) fail(403, 'poll_closed');
       const sealed = body.box ? checkSealed(body) : null;
@@ -704,9 +708,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/delete'({ me, body }) {
       const m = messageById(body.id);
       if (m.sender !== me.username) fail(404, 'no_message');
-      q('DELETE FROM msgs WHERE id = ?').run(m.id);
+      if (m.gone) return { ok: true };
+      // WhatsApp ki tarah jagah rehti hai: mawad, chaabiyan, file, reactions, vote, pin aur purani likhai sab mit jate hain.
+      together(() => {
+        q("UPDATE msgs SET box = '', keys = '{}', file = NULL, once = 0, closes = NULL, edited = 0, gone = 1 WHERE id = ?").run(m.id);
+        for (const t of ['reactions', 'votes', 'pins', 'edits', 'opened']) q(`DELETE FROM ${t} WHERE message = ?`).run(m.id);
+      });
       if (m.file) dropFiles([{ id: m.file }]);
-      pushChat(m.chat, { type: 'deleted', chat: m.chat, id: m.id });
+      pushMessage('update', messageById(m.id));
       return { ok: true };
     },
 

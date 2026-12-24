@@ -380,12 +380,13 @@ function onEvent(e: ServerEvent) {
   switch (e.type) {
     case 'message': return addMessage(chat.id, e.message);
     case 'update': {
+      if (e.message.gone && get().stars[e.message.cid]) set({ stars: stars.set(myself().username, e.message.cid, undefined) });
       const item = readMessage(eyes(), e.message);
       if (chat.last?.id === item.id) keepNews(chat, e.message);
       return patchChat(chat.id, (c) => ({
         items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
         last: c.last?.id === item.id ? item : c.last,
-        pinned: c.pinned.map((p) => (p.id === item.id ? item : p)),
+        pinned: item.content?.deleted ? c.pinned.filter((p) => p.id !== item.id) : c.pinned.map((p) => (p.id === item.id ? item : p)),
       }));
     }
     case 'hidden': {

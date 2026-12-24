@@ -177,6 +177,12 @@ describe('dikhana', () => {
     expect([0.2, 34.1, 61, 4000].map(leftText)).toEqual(['1 s left', '35 s left', '2 min left', '2 h left']);
   });
 
+  it('sab ke liye mitaya hua message sirf jagah dikhata hai', () => {
+    const raw = { id: 5, chat: 'ali:sara', cid: crypt.randomId(), from: 'ali', ts: 1, box: '', key: null, reactions: [], gone: true } as unknown as RawMessage;
+    const seen = readMessage(eyesOf('sara'), raw);
+    expect(seen.content?.deleted).toBe(true);
+    expect(previewOf(seen.content)).toBe('This message was deleted');
+  });
   it('||chhupi baat|| list aur notification mein bhi nahi dikhti', () => {
     expect(styled('ab ||raaz|| hai')).toEqual(['ab ', { style: '|', inside: ['raaz'] }, ' hai']);
     expect(styled('a || b')).toEqual(['a || b']);

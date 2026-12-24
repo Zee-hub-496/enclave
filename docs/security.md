@@ -25,6 +25,7 @@
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
+| Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted" |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |

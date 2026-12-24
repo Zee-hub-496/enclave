@@ -247,7 +247,20 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .pickbar .grow { flex: 1; font-size: 17px; }
 .message.picking { cursor: pointer; }
 .message.picking .tools { display: none; }
-.message.picked .bubble { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* chunna: WhatsApp ki tarah poori qataar, baayein taraf gol dabba aur tick */
+.selecting { -webkit-user-select: none; user-select: none; }
+.message.picking { width: 100%; max-width: none; margin-left: 0; padding: 3px 0 3px 48px; display: flex; flex-direction: column; align-items: flex-start; border-radius: 14px; transition: background-color .15s; }
+.message.picking.mine { align-items: flex-end; padding-right: 8px; }
+.message.picking > .bubble { max-width: 86%; } .message.picking.mine > .bubble { max-width: 76%; }
+.message.picking.grouped { padding-left: 96px; } .message.picking .avatar.face { left: 48px; top: 3px; }
+.message.picking .meta.aside { display: none; }
+.message.picking:hover { background: color-mix(in oklab, var(--say) 6%, transparent); }
+.message.picked { background: color-mix(in oklab, var(--say) 14%, transparent); }
+.pick-box { position: absolute; left: 10px; top: 50%; width: 26px; height: 26px; margin-top: -13px; display: grid; place-items: center; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--soft); background: var(--sheet); color: #fff; transition: background-color .15s, box-shadow .15s; }
+.pick-box.on { background: var(--say); box-shadow: none; animation: pop .22s var(--hop); }
+.pick-box svg { width: 17px; height: 17px; stroke-width: 3; }
+.body.gone { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); font-style: italic; font-weight: 500; }
+.body.gone svg { width: 17px; height: 17px; flex: none; }
 .poll { display: grid; gap: 12px; width: min(380px, 82vw); max-width: 100%; margin: 3px 0 7px; padding: 0 0 12px; border-radius: 22px; overflow: hidden; background: var(--sheet); color: var(--ink); box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--say) 22%, transparent), 0 6px 20px color-mix(in oklab, var(--say) 14%, transparent); }
 /* sar: "POLL" ka nishan aur sawal, chat ke rang ki patti par */
 .poll-head { display: grid; gap: 6px; padding: 12px 16px 12px; background: color-mix(in oklab, var(--say) 12%, var(--sheet)); border-bottom: 1.5px solid color-mix(in oklab, var(--say) 18%, transparent); }

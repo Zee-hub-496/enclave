@@ -62,7 +62,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
       if (choosing()) return;
       const i = now();
       const chat = get().chats.get(item.chat);
-      if (i?.id && i.content && chat && !blockedBy(get(), chat)) replyTo(i);
+      if (i?.id && i.content && !i.content.deleted && chat && !blockedBy(get(), chat)) replyTo(i);
     }, off.signal);
     if (fresh.delete(cid)) {
       messageIn(el, item.from === myself().username);
@@ -81,6 +81,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
     <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
+      {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
       {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
@@ -88,6 +89,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
+          : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
           : c.kind === 'poll' ? <Poll item={item} />
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
@@ -97,7 +99,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
       <span className="tools">
-        {c && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
+        {c && !c.deleted && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
         <Button className="more" aria-label="Message options" title="More" onClick={(e) => openMenu(item, spot(e, e.currentTarget))}><Icon name="down" /></Button>
       </span>
     </li>
