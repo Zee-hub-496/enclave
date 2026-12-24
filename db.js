@@ -122,6 +122,7 @@ function fillGaps(db) {
   // Version 8. once: photo jo har shakhs sirf ek dafa khol sakta hai, aur opened: kis ne khol li. closes: poll band hone ka waqt.
   add('msgs', 'once', 'INTEGER NOT NULL DEFAULT 0');
   add('msgs', 'closes', 'INTEGER');
+  // Version 9. sender bhi index mein hai: na parhe hue ginne aur group ke log dhoondne ke liye poore messages disk se nahi parhne parte.
   db.exec(`
     CREATE TABLE IF NOT EXISTS votes (
       message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
@@ -136,6 +137,8 @@ function fillGaps(db) {
       cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, due INTEGER NOT NULL,
       UNIQUE (sender, cid));
     CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled (due);
+    CREATE INDEX IF NOT EXISTS msgs_chat_sender ON msgs (chat, id, sender);
+    DROP INDEX IF EXISTS msgs_chat;
     CREATE INDEX IF NOT EXISTS msgs_once ON msgs (file) WHERE once = 1;
     CREATE TABLE IF NOT EXISTS opened (
       message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
@@ -150,7 +153,7 @@ export function openDb(path) {
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 8) return db;
+  if (version >= 9) return db;
 
   db.exec('BEGIN');
   try {
@@ -163,7 +166,7 @@ export function openDb(path) {
     if (version < 5) db.exec(V5);
     if (version < 6) db.exec(V6);
     fillGaps(db);
-    db.exec('PRAGMA user_version = 8; COMMIT');
+    db.exec('PRAGMA user_version = 9; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

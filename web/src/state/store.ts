@@ -1,6 +1,6 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
-import type { Folder, Star } from '../lib/local';
+import { lessData, type Folder, type Star } from '../lib/local';
 import type { Chat, Item, Me, Person, Settings, Stub, Theme } from '../types';
 
 export interface Draft { text: string; reply: Item | null; edit: Item | null }
@@ -57,6 +57,7 @@ export interface State extends Ui {
   recording: string | null; // jis chat ke liye awaz record ho rahi hai
   toEnd: number; // barhe to khuli chat neeche tak chali jati hai
   theme: Theme;
+  lessData: boolean; // photos khud nahi utartin, dabane par aati hain
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
@@ -68,7 +69,7 @@ const nobody = {
   people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', lessData: lessData.get(), today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

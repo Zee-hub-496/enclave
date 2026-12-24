@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { amountText, clock, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
-import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
+import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
@@ -218,6 +218,9 @@ function Picture(p: FileProps) {
   const [broken, setBroken] = useState(false);
   const [tries, setTries] = useState(0);
   const { blob } = item;
+  const less = useApp((s) => s.lessData);
+  const [asked, setAsked] = useState(false);
+  const waiting = less && !asked && !url && !!file.id && !hasFile(file.id);
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -225,19 +228,21 @@ function Picture(p: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
+    if (waiting) return;
     setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id, tries]);
+  }, [file.id, tries, waiting]);
   const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
   const [w, h] = [limit(file.w), limit(file.h)];
   const sending = isSending(item);
   return (
     <div className="parcel">
-      <Button className="picture" aria-label={now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
+      <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
         style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
-        {(now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
+        {waiting && <span className="cover"><Ring part={0}><Icon name="save" /></Ring><small className="cut">{now.size}</small></span>}
+        {!waiting && (now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
       </Button>
       {sending && now.stop && <Stop stop={now.stop} sending />}
     </div>

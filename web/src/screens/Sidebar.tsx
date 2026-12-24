@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
@@ -97,7 +98,7 @@ function Ground({ children }: { children: ReactNode }) {
 }
 
 function ChatList({ search, filter }: { search: string; filter: View }) {
-  const { me, people, chats, current, front, archived, folders } = useApp();
+  const { me, people, chats, current, front, archived, folders } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders })));
   const folder = folders[folderIn(filter) ?? ''];
   // Archive ki chats list mein nahi, sirf apne khane mein. Talash mein sab.
   const list = useMemo(() => chatList({ me, people, chats, current, front }, folder || filter === 'archived' ? 'all' : filter as Filter, search)

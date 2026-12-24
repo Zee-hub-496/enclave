@@ -124,7 +124,7 @@ function Photo({ item, url, from }: NonNullable<Ui['viewer']>) {
     // Dialog is effect ke baad khulta hai: agle lamhe photo ki asli jagah maloom hoti hai.
     if (!by) void el.decode().catch(() => {}).then(() => zoom(el, place()));
     else move(el, [{ opacity: 0, transform: `translateX(${by * 60}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 });
-    for (const next of [all[at + 1], all[at - 1]]) if (next) fileBlob(next.content!.file!).catch(() => {});
+    if (!get().lessData) for (const next of [all[at + 1], all[at - 1]]) if (next) fileBlob(next.content!.file!).catch(() => {});
   }, [item.cid]);
   const go = (i: number) => {
     const next = all[i];

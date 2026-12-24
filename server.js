@@ -54,6 +54,20 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return cache.get(sql);
   };
 
+  // Kayi tabdeeliyan ek sath: disk par ek hi dafa likhna parta hai, har line par alag nahi.
+  // Andar await ya push na ho: khabar tab jaye jab baat disk par mehfooz ho chuki.
+  const together = (work) => {
+    db.exec('BEGIN');
+    try {
+      const out = work();
+      db.exec('COMMIT');
+      return out;
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  };
+
   // Ghalat username par bhi salt wapas jata hai, taake bahar wala members ka pata na laga sake.
   q('INSERT OR IGNORE INTO meta VALUES (?, ?)').run('salt_secret', token(32));
   const saltSecret = q('SELECT value FROM meta WHERE key = ?').get('salt_secret').value;
@@ -140,9 +154,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   // ---------- live connections ----------
   const sockets = new Map(); // username -> Set<WebSocket>
-  const push = (username, data) => {
-    for (const ws of sockets.get(username) ?? []) if (ws.readyState === 1) ws.send(JSON.stringify(data));
+  const sendText = (username, text) => {
+    for (const ws of sockets.get(username) ?? []) if (ws.readyState === 1) ws.send(text);
   };
+  const push = (username, data) => { if (sockets.has(username)) sendText(username, JSON.stringify(data)); };
   // Android app band ho to us ka background connection sirf notification ke liye hota hai, "online" nahi ginte.
   const isOnline = (username) => [...(sockets.get(username) ?? [])].some((ws) => !ws.background);
 
@@ -161,7 +176,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     ...q(`SELECT DISTINCT s.sender FROM chat_members m JOIN chats c ON c.id = m.chat AND c.kind = 'group'
           JOIN msgs s ON s.chat = c.id AND s.id > m.since WHERE m.username = ?1 AND s.sender != ?1`).all(u).map((r) => r.sender),
   ]);
-  const pushAll = (usernames, data) => { for (const u of usernames) push(u, data); };
+  const pushAll = (usernames, data) => {
+    const text = JSON.stringify(data); // sab ko wohi baat: ek hi dafa likhi jati hai
+    for (const u of usernames) sendText(u, text);
+  };
   // Raaz: jo apna online/last seen ya "parh liya" chhupata hai, woh doosron ka bhi nahi dekhta.
   const settingsOf = (u) => q('SELECT hide_presence, no_receipts FROM users WHERE username = ?').get(u) ?? { hide_presence: 0, no_receipts: 0 };
   const hidesPresence = (u) => !!settingsOf(u).hide_presence;
@@ -233,7 +251,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const runsGroup = (chat, username) => chat.owner === username || adminsOf(chat).includes(username);
   const TIMERS = [0, 3600, 86_400, 604_800]; // band, 1 ghanta, 1 din, 7 din
   const usersIn = (chat) => q('SELECT username FROM chat_members WHERE chat = ?').all(chat).map((r) => r.username);
-  const pushChat = (chat, data) => { for (const u of usersIn(chat)) push(u, data); };
+  const pushChat = (chat, data) => pushAll(usersIn(chat), data);
   tellGone = (m) => pushChat(m.chat, { type: 'deleted', chat: m.chat, id: m.id });
   /** "Parh liya" sirf unhein jinhein dikhna chahiye; baqi ko sirf "pohanch gaya". */
   const pushReceipt = (chat, username, read, delivered) => {
@@ -257,15 +275,21 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   // Har shakhs ko sirf us ki apni chaabi milti hai.
   const sealedFor = (username, v) => v && ({ cid: v.cid, box: v.box, key: JSON.parse(v.keys)[username] ?? null });
-  const messageFor = (username, m) => ({
-    id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
-    v1: m.keys === null, key: m.keys && (JSON.parse(m.keys)[username] ?? null),
-    reactions: q('SELECT * FROM reactions WHERE message = ?').all(m.id)
-      .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
-    votes: q('SELECT * FROM votes WHERE message = ?').all(m.id)
-      .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
-    ...(m.once ? { opened: openedFor(username, m) } : {}),
-  });
+  // Message, reactions aur votes ek dafa parh kar har shakhs ki nakal usi se banti hai: bare group mein yehi sab se bhaari kaam tha.
+  const readyMessage = (m) => {
+    const open = (rows) => rows.map((r) => ({ from: r.username, cid: r.cid, box: r.box, keys: JSON.parse(r.keys) }));
+    const keys = m.keys && JSON.parse(m.keys);
+    const reactions = open(q('SELECT * FROM reactions WHERE message = ?').all(m.id));
+    const votes = open(q('SELECT * FROM votes WHERE message = ?').all(m.id));
+    const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keys[username] ?? null }));
+    return (username) => ({
+      id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
+      v1: m.keys === null, key: keys && (keys[username] ?? null),
+      reactions: mine(username, reactions), votes: mine(username, votes),
+      ...(m.once ? { opened: openedFor(username, m) } : {}),
+    });
+  };
+  const messageFor = (username, m) => readyMessage(m)(username);
   // Ek dafa wali photo kis ne khol li: bhejne wale ko sab (raaz ki setting ke mutabiq), baqi ko sirf apna.
   const openedFor = (username, m) => q('SELECT username FROM opened WHERE message = ?').all(m.id).map((r) => r.username)
     .filter((u) => u === username || (m.sender === username && readSeenBy(username, u)));
@@ -278,28 +302,28 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
                                                WHERE p.chat = ? AND msgs.id > ? AND ${NOT_HIDDEN} ORDER BY p.ts DESC, p.message DESC`)
     .all(chat, since, username).map((m) => messageFor(username, m));
   const pushMessage = (type, m) => {
-    for (const u of usersIn(m.chat)) push(u, { type, message: messageFor(u, m) });
+    const copyFor = readyMessage(m);
+    for (const u of usersIn(m.chat)) if (sockets.has(u)) push(u, { type, message: copyFor(u) });
   };
-  const markDelivered = (chat, username, id) => {
-    const { changes } = q('UPDATE chat_members SET delivered_id = ?1 WHERE chat = ?2 AND username = ?3 AND delivered_id < ?1')
-      .run(id, chat, username);
-    if (changes) pushChat(chat, { type: 'receipt', chat, username, delivered: id });
-  };
+  /** Sirf likhna. Naya ho to true: tab tellDelivered se sab ko batayein. */
+  const setDelivered = (chat, username, id) => q('UPDATE chat_members SET delivered_id = ?1 WHERE chat = ?2 AND username = ?3 AND delivered_id < ?1')
+    .run(id, chat, username).changes > 0;
+  const tellDelivered = (chat, username, id) => pushChat(chat, { type: 'receipt', chat, username, delivered: id });
   // Message chat mein daalna aur sab ko batana. Abhi bheja ho ya waqt par (scheduled).
   const post = (sender, chat, { cid, box, keys }, { file = null, once = false, closes = null } = {}) => {
     // Wohi cid dobara aaye (network retry) to message double nahi hota.
     const now = Date.now();
-    const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires, once, closes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                           ON CONFLICT DO NOTHING`)
-      .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null, Number(once), closes);
-    const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(sender, cid);
-    if (changes) {
-      pushMessage('message', m);
-      for (const u of usersIn(chat.id)) {
-        if (sockets.has(u)) markDelivered(chat.id, u, m.id);
-        if (u !== sender) wake(u, chat.id);
-      }
-    }
+    const { m, users, arrived } = together(() => {
+      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires, once, closes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             ON CONFLICT DO NOTHING`)
+        .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null, Number(once), closes);
+      const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(sender, cid);
+      const users = changes ? usersIn(chat.id) : [];
+      return { m, users, arrived: users.filter((u) => sockets.has(u) && setDelivered(chat.id, u, m.id)) };
+    });
+    if (users.length) pushMessage('message', m);
+    for (const u of arrived) tellDelivered(chat.id, u, m.id);
+    for (const u of users) if (u !== sender) wake(u, chat.id);
     return m;
   };
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
@@ -397,10 +421,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       extendSession(req, res);
       // brief: sirf notification banane ke liye, photos aur messages ke baghair.
       const brief = url.searchParams.has('brief');
-      const chats = q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
+      const arrived = [];
+      const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
         const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
-        if (newest) markDelivered(c.id, me.username, newest.id);
+        if (newest && setDelivered(c.id, me.username, newest.id)) arrived.push([c.id, newest.id]);
         const info = c.info && JSON.parse(c.info);
         return {
           id: c.id, kind: c.kind, owner: c.owner, ttl: c.ttl ?? 0, admins: adminsOf(c),
@@ -412,7 +437,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
           last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
         };
-      });
+      }));
+      for (const [chat, id] of arrived) tellDelivered(chat, me.username, id);
       const profile = me.profile && JSON.parse(me.profile);
       const links = linksOf(me.username);
       const friends = new Set(links.filter((l) => l.state === 'friends').map((l) => l.peer));
@@ -500,11 +526,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`react|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
-      q('DELETE FROM reactions WHERE message = ? AND username = ?').run(m.id, me.username);
-      if (body.box) {
-        const { cid, box, keys } = checkSealed(body);
-        q('INSERT INTO reactions VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, cid, box, keys);
-      }
+      const sealed = body.box ? checkSealed(body) : null;
+      together(() => {
+        q('DELETE FROM reactions WHERE message = ? AND username = ?').run(m.id, me.username);
+        if (sealed) q('INSERT INTO reactions VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, sealed.cid, sealed.box, sealed.keys);
+      });
       pushMessage('update', m);
       return { ok: true };
     },
@@ -565,11 +591,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const m = messageById(body.id);
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       if (m.closes !== null && m.closes <= Date.now()) fail(403, 'poll_closed');
-      q('DELETE FROM votes WHERE message = ? AND username = ?').run(m.id, me.username);
-      if (body.box) {
-        const { cid, box, keys } = checkSealed(body);
-        q('INSERT INTO votes VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, cid, box, keys);
-      }
+      const sealed = body.box ? checkSealed(body) : null;
+      together(() => {
+        q('DELETE FROM votes WHERE message = ? AND username = ?').run(m.id, me.username);
+        if (sealed) q('INSERT INTO votes VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, sealed.cid, sealed.box, sealed.keys);
+      });
       pushMessage('update', m);
       return { ok: true };
     },

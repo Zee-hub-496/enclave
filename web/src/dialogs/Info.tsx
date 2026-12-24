@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { hue } from '../lib/format';
-import { fileBlob, photoUrl } from '../lib/media';
+import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
@@ -171,6 +171,7 @@ function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;
   const [url, setUrl] = useState(() => photoUrl(file.thumb!));
   useEffect(() => {
+    if (get().lessData && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
     let gone = false;
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
     return () => { gone = true; };
