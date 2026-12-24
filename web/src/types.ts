@@ -196,3 +196,6 @@ declare global {
     baithak: { open(id: string): void; nudge(moved: boolean): void; back(): boolean };
   }
 }
+
+/** Login ki fehrist ka aik khana. current: yehi device. */
+export interface Device { id: string; created: number | null; device: string | null; current: boolean }

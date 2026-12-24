@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, hasFile, photoUrl } from '../lib/media';
+import { deviceName } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
-import type { Chat, Item, Person, Relation, Stub } from '../types';
+import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
 import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
@@ -12,7 +13,7 @@ import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
-import { get, set, useApp, useMe, type InfoView } from '../state/store';
+import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -48,6 +49,7 @@ function View({ info }: { info: InfoView }) {
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
+    case 'devices': return <Devices />;
     case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
@@ -363,6 +365,45 @@ function Contacts() {
       </div>
       {!all.length && <p className="hint info-hint">No contacts yet. Add someone with the add contact button.</p>}
       {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
+    </Sheet>
+  );
+}
+
+/** Kahan kahan login hai. Kisi aik se, ya apne ke ilawa sab se log out. */
+function Devices() {
+  const [list, setList] = useState<Device[] | null>(null);
+  const [error, setError] = useState('');
+  const load = () => {
+    setError('');
+    api<{ devices: Device[] }>('devices').then((r) => setList(r.devices), (e: unknown) => setError(errorText(e)));
+  };
+  useEffect(load, []);
+  const end = async (d: Device) => {
+    if (!await ask(`Log out ${deviceName(d.device)}? It will need the password to come back.`, 'Log out')) return;
+    try { await api('device-end', { id: d.id }); toast('Logged out'); load(); } catch (e) { toast(errorText(e)); }
+  };
+  const endOthers = async () => {
+    if (!await ask('Log out every device except this one?', 'Log out all')) return;
+    try { const { loggedOut } = await api<{ loggedOut: number }>('device-end', { others: true }); toast(`${loggedOut} ${loggedOut === 1 ? 'device' : 'devices'} logged out`); load(); } catch (e) { toast(errorText(e)); }
+  };
+  const others = list?.filter((d) => !d.current).length ?? 0;
+  return (
+    <Sheet title="Logged-in devices">
+      <p className="hint devices-note">If you see a device you do not know, log it out and change your password.</p>
+      {error && <div className="devices-note" role="status"><p className="hint">{error}</p><Button className="quiet" onClick={load}>Try again</Button></div>}
+      {!list && !error && <p className="hint devices-note">Loading…</p>}
+      {list && (
+        <div id="devices" className="lines">
+          {list.map((d) => (
+            <div key={d.id} className="line device">
+              <Icon name="grid" />
+              <span className="row-main"><span className="cut">{deviceName(d.device)}{d.current && <small className="device-tag">This device</small>}</span><small className="cut">{d.created ? `Logged in ${whenText(d.created)}` : 'Logged in earlier'}</small></span>
+              {!d.current && <Button className="quiet" onClick={() => void end(d)}>Log out</Button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {others > 0 && <div className="lines"><Line id="devices-others" icon="exit" danger onClick={() => void endOthers()}>Log out all other devices</Line></div>}
     </Sheet>
   );
 }

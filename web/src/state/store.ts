@@ -10,7 +10,7 @@ export type InfoView =
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
-  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
+  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'devices' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
 export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' | 'about';
