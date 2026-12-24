@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
+import { archived, front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
@@ -51,7 +51,7 @@ function apply(data: MeResponse) {
   const self = crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = readProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '' };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts };
 
   let known = pins.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
@@ -67,14 +67,14 @@ function apply(data: MeResponse) {
   for (const raw of data.chats) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
-      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last),
+      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
       const before = groups.all(username)[raw.id];
       const info = readGroup(see, raw, before);
       if (info && JSON.stringify(info) !== JSON.stringify(before)) groups.set(username, raw.id, info);
-      Object.assign(chat, { owner: raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [] });
+      Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [], about: info?.about ?? '' });
     }
     chats.set(raw.id, chat);
   }
@@ -89,7 +89,7 @@ function apply(data: MeResponse) {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username), archived: archived.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });

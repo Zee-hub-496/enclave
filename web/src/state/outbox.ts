@@ -135,6 +135,28 @@ export async function sendFile(chat: string, f: File, text = '') {
   if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
   queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
 }
+/** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
+export function sendTextTo(chat: string, text: string) {
+  const to = get().chats.get(chat);
+  if (!text.trim() || !to || blockedBy(get(), to)) return;
+  queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
+}
+export function sendPoll(chat: string, question: string, options: string[]) {
+  queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat) });
+}
+/** Poll par vote. Wohi jawab dobara dabane se vote wapas. */
+export async function vote(item: Item, choice: number) {
+  const chat = get().chats.get(item.chat);
+  const now = chat?.items.get(item.cid);
+  if (!chat || !now?.id || blockedBy(get(), chat)) return;
+  const me = myself().username;
+  const same = now.votes?.find((v) => v.from === me)?.choice === choice;
+  try {
+    await api('vote', same ? { id: now.id } : {
+      id: now.id, ...crypt.seal({ kind: 'vote', target: item.cid, choice }, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)),
+    });
+  } catch (e) { toast(errorText(e)); }
+}
 export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
   queue(chat, { kind: 'voice', text: '', reply: takeReply(chat), file: { name: 'voice', type: blob.type, size: blob.size, seconds, peaks } }, blob);
 }
@@ -153,7 +175,7 @@ export async function forward(item: Item, chat: string) {
   if (!item.content) return;
   const { file, kind } = item.content;
   const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
-  if (!file) return queue(chat, { kind, text, forwarded: true });
+  if (!file) return queue(chat, { kind, text, forwarded: true, ...(item.content.options && { options: item.content.options }) });
   try {
     const { blob } = await fileBlob(file);
     const { id: _id, key: _key, ...shape } = file;

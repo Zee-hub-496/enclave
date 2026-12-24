@@ -1,10 +1,10 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { clearChat, copyText, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { block, clearChat, copyText, exportChat, leaveGroup, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, named } from '../state/select';
+import { blockedBy, named, peer } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -17,6 +17,7 @@ const close = () => set({ sheet: null });
 export function Menu({ picks }: { picks: Picks }) {
   const sheet = useApp((s) => s.sheet);
   const pop = !!sheet?.at && !onPhone() && hasMouse();
+  const groupOpen = useApp((s) => s.chats.get(s.current ?? '')?.kind === 'group');
   useLayoutEffect(() => {
     if (!sheet) return;
     const el = document.getElementById('sheet')!;
@@ -27,12 +28,14 @@ export function Menu({ picks }: { picks: Picks }) {
   return (
     <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : 'Message options'} open={!!sheet} onClose={close}>
       {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} />}
-      {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} />}
+      {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
           {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Camera</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
+          {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
+          <Act icon="clock" onClick={() => set({ schedule: get().current })}>Schedule a message</Act>
         </div>
       )}
       {!pop && <div className="actions"><Act icon="close" onClick={() => {}}>Close</Act></div>}
@@ -53,18 +56,34 @@ const Act = ({ icon, danger, onClick, children }: { icon: IconName; danger?: boo
   }}><Icon name={icon} />{children}</Button>
 );
 
-function ChatMenu({ id }: { id: string }) {
+/** Chat ke kaam. Chat ke andar ⋮ se khule to us chat ke apne kaam bhi (talash, chunna, baad mein bhejna). */
+function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
+  const me = useMe();
   const chat = useApp((s) => s.chats.get(id));
   const first = useApp((s) => !!s.front[id]);
   const quiet = useApp((s) => !!s.muted[id]);
+  const stored = useApp((s) => !!s.archived[id]);
+  const person = useApp((s) => (chat ? peer(s, chat) : undefined));
+  const locked = useApp((s) => !chat || !!blockedBy(s, chat));
   if (!chat) return null;
+  const info = () => set({ info: { view: 'chat', chat: id } });
+  const owner = chat.owner === me.username;
   return (
     <div className="actions">
-      <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>
+      {!inside && <Act icon="forward" onClick={() => void openChat(id)}>Open</Act>}
+      {inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
+      {inside && <Act icon="search" onClick={() => document.getElementById('seek-open')?.click()}>Search</Act>}
+      {inside && <Act icon="one" onClick={() => set({ picked: { chat: id, cids: new Set() } })}>Select messages</Act>}
+      {inside && !locked && <Act icon="clock" onClick={() => set({ schedule: id })}>Schedule a message</Act>}
+      {inside && <Act icon="clock" onClick={info}>Disappearing messages</Act>}
       <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
+      <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
       <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
-      <Act icon="eye" onClick={() => set({ info: { view: 'chat', chat: id } })}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>
+      {!inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
+      <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
       <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>
+      {inside && chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
+      {inside && person && <Act icon="block" danger onClick={() => void block(person)}>Block</Act>}
     </div>
   );
 }
@@ -89,6 +108,7 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
         {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
         {(starred || (c && item.id)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
         {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
+        {mine && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
         {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
         {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}

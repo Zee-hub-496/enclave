@@ -6,7 +6,9 @@ import { Preview, Viewer } from './dialogs/Media';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
-import { DeleteAccount, Settings } from './dialogs/Settings';
+import { PollMaker } from './dialogs/Poll';
+import { ScheduleMaker } from './dialogs/Schedule';
+import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -50,9 +52,12 @@ function Main() {
       <Viewer />
       <Preview />
       <GroupEditor />
+      <PollMaker />
+      <ScheduleMaker />
       <Settings />
       <AddContact />
       <DeleteAccount />
+      <ChangePassword />
       {inputs}
     </>
   );

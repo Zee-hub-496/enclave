@@ -68,6 +68,18 @@ describe('encryption', () => {
 });
 
 describe('badla hua app jo bhi bheje', () => {
+  it('poll: kam se kam do jawab, aur vote sirf usi poll ka maana jata hai', () => {
+    expect(checked({ kind: 'poll', text: 'Kahan?', options: ['a'] })).toBeNull();
+    expect(checked({ kind: 'poll', text: 'Kahan?', options: ['a', 'b'] })?.options).toEqual(['a', 'b']);
+    const raw = message('ali', 'g:x', { kind: 'poll', text: 'Kahan?', options: ['a', 'b'] }, 'sara');
+    const ballot = (target: string, choice: number) => {
+      const s = crypt.seal({ kind: 'vote', target, choice }, { from: 'omar', chat: 'g:x', cid: crypt.randomId() }, lock('omar', ['sara']));
+      return { from: 'omar', cid: s.cid, box: s.box, key: s.keys.sara };
+    };
+    const seen = readMessage(eyesOf('sara'), { ...raw, votes: [ballot(raw.cid, 1), ballot(crypt.randomId(), 0)] });
+    expect(seen.content?.options).toEqual(['a', 'b']);
+    expect(seen.votes).toEqual([{ from: 'omar', choice: 1 }]);
+  });
   it('ghalat shakal rad hoti hai', () => {
     for (const c of [null, 5, 'x', {}, { kind: 'naya' }, { kind: 'text', text: { a: 1 } }, { kind: 'image' }, { kind: 'file', file: { id: 'x' } }]) expect(checked(c)).toBeNull();
   });
@@ -83,17 +95,28 @@ describe('badla hua app jo bhi bheje', () => {
 });
 
 describe('groups', () => {
-  const raw = (from: string, version: number, members: unknown[], name = 'Chai') => {
+  const raw = (from: string, version: number, members: unknown[], name = 'Chai', extra: object = {}) => {
     const cid = crypt.randomId();
-    const s = crypt.seal({ kind: 'group', version, name, photo: 4, members }, { from, chat: 'g:x', cid }, lock(from, ['sara']));
+    const s = crypt.seal({ kind: 'group', version, name, photo: 4, members, ...extra }, { from, chat: 'g:x', cid }, lock(from, ['sara']));
     return { id: 'g:x', kind: 'group', members: [], unread: 0, last: null, owner: from, info: { cid, box: s.box, key: s.keys.sara, from } } as RawChat;
   };
   it('server purani maloomat ya naya malik nahi de sakta', () => {
     const v2 = readGroup(eyesOf('sara'), raw('ali', 2, ['ali', 'sara', null, {}]), undefined)!;
-    expect(v2).toEqual({ owner: 'ali', version: 2, name: 'Chai', photo: null, members: ['ali', 'sara'] });
+    expect(v2).toEqual({ owner: 'ali', version: 2, name: 'Chai', photo: null, members: ['ali', 'sara'], admins: [], about: '' });
     expect(readGroup(eyesOf('sara'), raw('ali', 1, ['ali', 'sara', 'omar']), v2)).toBe(v2);
     expect(readGroup(eyesOf('sara'), raw('omar', 9, ['omar', 'sara']), v2)).toBe(v2);
     expect(readGroup(eyesOf('sara'), raw('ali', 3, ['ali', 'sara'], 'Naya'), v2)?.name).toBe('Naya');
+  });
+  it('admin naam aur members badal sakta hai, malik ya admins ki list nahi', () => {
+    const all = ['ali', 'sara', 'omar'];
+    const v1 = readGroup(eyesOf('sara'), raw('ali', 1, all, 'Chai', { owner: 'ali', admins: ['omar'] }), undefined)!;
+    expect([v1.owner, v1.admins]).toEqual(['ali', ['omar']]);
+    expect(readGroup(eyesOf('sara'), raw('omar', 2, all, 'Naya', { owner: 'ali', admins: ['omar'] }), v1)?.name).toBe('Naya');
+    expect(readGroup(eyesOf('sara'), raw('omar', 2, all, 'Naya', { owner: 'ali', admins: ['omar', 'sara'] }), v1)).toBe(v1);
+    expect(readGroup(eyesOf('sara'), raw('omar', 2, all, 'Naya', { owner: 'omar', admins: [] }), v1)).toBe(v1);
+    expect(readGroup(eyesOf('sara'), raw('sara', 2, all, 'Naya', { owner: 'ali', admins: ['omar'] }), v1)).toBe(v1);
+    // Pehli dafa dekhne wala device bhi malik woh hi maanta hai jo andar likha hai
+    expect(readGroup(eyesOf('sara'), raw('omar', 5, all, 'Chai', { owner: 'ali', admins: ['omar'] }), undefined)?.owner).toBe('ali');
   });
   it('message sirf malik ki list walon ke liye lock hota hai', () => {
     const member = (username: string) => [username, { username, read: 0, delivered: 0 }] as const;

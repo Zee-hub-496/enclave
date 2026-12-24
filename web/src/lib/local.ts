@@ -24,7 +24,7 @@ function perUser<T>(name: string) {
     },
   };
 }
-export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[] }
+export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[]; about?: string }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');
@@ -32,7 +32,8 @@ export const front = perUser<number>('front');      // list ke shuru mein lagayi
 export const saved = perUser<number>('saved');      // jo files is device par utaar li hain, aur kab
 /** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */
 export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
-export const stars = perUser<Star>('stars');        // cid ke hisaab se
+export const stars = perUser<Star>('stars');
+export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab        // cid ke hisaab se
 
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
