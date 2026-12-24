@@ -8,7 +8,7 @@
 
 Messages, photos, voice notes and stories are locked on the sender's device.<br>Only the people they are meant for can open them. The server cannot.
 
-![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
+![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
 
 [Features](#features) · [Quick start](#quick-start) · [Put it online](#put-it-online) · [How it works](#how-it-works) · [Documentation](#documentation)
 
@@ -134,7 +134,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22.13 or later.
+You need [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
 git clone https://github.com/sananmalik/enclave.git
