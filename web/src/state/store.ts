@@ -1,6 +1,6 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
-import type { Star } from '../lib/local';
+import type { Folder, Star } from '../lib/local';
 import type { Chat, Item, Me, Person, Settings, Stub, Theme } from '../types';
 
 export interface Draft { text: string; reply: Item | null; edit: Item | null }
@@ -17,6 +17,7 @@ export interface Ui {
   info: InfoView | null;
   sheet: ({ menu: 'message'; chat: string; cid: string } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null } | null;
+  once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
   group: { chat: string | null } | null;
   confirm: { text: string; yes: string; danger: boolean } | null;
@@ -27,6 +28,8 @@ export interface Ui {
   emoji: boolean;
   poll: string | null; // naya poll kis chat ke liye
   password: boolean;
+  folder: { id: string | null; chat?: string } | null; // null id = naya folder
+  filing: string | null; // kis chat ke folders
   schedule: string | null; // kis chat ke liye baad mein bhejna
 }
 
@@ -48,6 +51,7 @@ export interface State extends Ui {
   stars: Readonly<Record<string, Star>>;
   archived: Readonly<Record<string, number>>;
   removed: Readonly<Record<string, number>>;
+  folders: Readonly<Record<string, Folder>>;
   picked: { chat: string; cids: ReadonlySet<string> } | null; // chune hue messages, ek hi chat mein
   front: Readonly<Record<string, number>>;
   offline: boolean;
@@ -57,12 +61,12 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null };
 const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, picked: null, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, theme: 'system', today: new Date().setHours(0, 0, 0, 0),

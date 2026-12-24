@@ -1,16 +1,17 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { amountText, clock, dayName, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { jumpTo, openMenu, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { withMentions } from './Mention';
+import { Sticker } from '../ui/Sticker';
 import { Avatar, Button, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -88,6 +89,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.kind === 'poll' ? <Poll item={item} />
+          : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
@@ -111,25 +113,37 @@ function show(p: Piece, i: number, group: boolean): React.ReactNode {
   return <Tag key={i}>{p.inside.map((q, n) => show(q, n, group && p.style !== '`'))}</Tag>;
 }
 
-/** Poll: har jawab ki patti utni bhari jitne vote. Apna jawab dobara dabane se vote wapas. */
+/** Poll: har jawab ki patti utni bhari jitne logon ne use chuna. Apna jawab dobara dabane se vote wapas. */
 function Poll({ item }: { item: Item }) {
   const me = useMe();
   const people = useApp((s) => s.people);
   const c = item.content!;
   const options = c.options ?? [];
   const votes = (item.votes ?? []).filter((v) => v.choice < options.length);
-  const mine = votes.find((v) => v.from === me.username)?.choice;
+  const mine = new Set(votes.filter((v) => v.from === me.username).map((v) => v.choice));
+  const voters = new Set(votes.map((v) => v.from)).size;
+  const { closes } = c;
+  const [turn, setTurn] = useState(0);
+  const over = !!closes && closes <= Date.now();
+  useEffect(() => { // waqt aate hi khud band dikhe
+    if (!closes || over) return;
+    const timer = setTimeout(() => setTurn(turn + 1), Math.min(closes - Date.now() + 50, 86_400_000));
+    return () => clearTimeout(timer);
+  }, [closes, over, turn]);
+  const notes = [voters === 1 ? '1 vote' : `${voters} votes`, over ? `closed ${dueText(closes)}` : closes ? `closes ${dueText(closes)}` : '',
+    over || mine.size || !item.id ? '' : c.multi ? 'choose one or more' : 'tap an answer to vote'];
   return (
-    <div className="poll">
+    <div className={`poll${over ? ' over' : ''}`}>
       <strong className="poll-q" dir="auto">{c.text}</strong>
       <ol className="poll-options">
         {options.map((o, i) => {
           const by = votes.filter((v) => v.choice === i).map((v) => personName({ me, people }, v.from));
-          const share = votes.length ? Math.round((by.length * 100) / votes.length) : 0;
+          const share = voters ? Math.round((by.length * 100) / voters) : 0;
           return (
             <li key={i}>
-              <Button className={`poll-option${mine === i ? ' own' : ''}`} aria-pressed={mine === i} disabled={!item.id} title={by.join(', ')}
-                onClick={() => void vote(item, i)}>
+              <Button className={`poll-option${mine.has(i) ? ' own' : ''}${c.multi ? ' multi' : ''}`} aria-pressed={mine.has(i)} aria-disabled={over || undefined} disabled={!item.id} title={by.join(', ')}
+                onClick={() => { if (!over) void vote(item, i); }}>
+                {c.multi && <span className="poll-tick" aria-hidden="true">{mine.has(i) && <Icon name="one" />}</span>}
                 <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden="true" />
                 <span className="poll-label" dir="auto">{o}</span>
                 <span className="poll-count">{by.length}</span>
@@ -138,7 +152,7 @@ function Poll({ item }: { item: Item }) {
           );
         })}
       </ol>
-      <small className="poll-total">{votes.length === 1 ? '1 vote' : `${votes.length} votes`}{mine === undefined && item.id ? ', tap an answer to vote' : ''}</small>
+      <small className="poll-total">{notes.filter(Boolean).join(', ')}</small>
     </div>
   );
 }
@@ -165,6 +179,7 @@ function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
 // ---------- photo, video, awaz, file ----------
 interface FileProps { item: Item; file: FileInfo; status: Status | null }
 function Attachment(p: FileProps) {
+  if (p.item.content!.once) return <Once {...p} />;
   switch (p.item.content!.kind) {
     case 'image': return <Picture {...p} />;
     case 'video': return <Video {...p} />;
@@ -229,6 +244,20 @@ function Picture(p: FileProps) {
   );
 }
 
+/** Ek dafa wali photo chat mein kabhi nahi dikhti, sirf us ka parcel. */
+function Once(p: FileProps) {
+  const me = useMe();
+  const { item } = p;
+  const now = useProgress(p);
+  const mine = item.from === me.username;
+  const opened = item.opened ?? [];
+  const seen = opened.includes(me.username);
+  const group = useApp((s) => s.chats.get(item.chat)?.kind === 'group');
+  const note = mine ? (!opened.length ? now.word ?? 'Sent' : group ? `Opened by ${opened.length}` : 'Opened') : seen ? 'Opened' : 'Tap to view it once';
+  return <Parcel {...now} name="View-once photo" icon="once" idle="" text={now.text ?? note} bad={now.bad && !seen && !mine} full={seen} sending={isSending(item)}
+    onClick={() => { if (!now.busy && !mine && !seen) void openOnce(item); }} />;
+}
+
 function Video(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
@@ -241,11 +270,12 @@ function Video(p: FileProps) {
   return <Parcel {...now} name="Video" icon="play" idle={now.word ?? 'Play'} sending={isSending(item)} onClick={() => void play()} />;
 }
 
-const STILL = { cid: null, playing: false, at: 0, speed: 1 };
+const STILL = { cid: null, playing: false, at: 0 };
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
   const player = usePlayer((p) => (p.cid === item.cid ? p : STILL)); // sirf bajne wala note dobara banta hai
+  const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
   const seconds = file.seconds || 0;
   const at = active ? Math.min(1, player.at / (seconds || 1)) : 0;
@@ -257,7 +287,7 @@ function Voice(p: FileProps) {
       <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
         {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
       </span>
-      {active && <Button className="speed" aria-label="Change speed" onClick={nextSpeed}>{player.speed}x</Button>}
+      <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>
       <span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
     </div>
   );

@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Confirm } from './dialogs/Confirm';
+import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
-import { Preview, Viewer } from './dialogs/Media';
+import { OnceViewer, Preview, Viewer } from './dialogs/Media';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
@@ -50,9 +51,12 @@ function Main() {
       <Menu picks={picks} />
       <Info />
       <Viewer />
+      <OnceViewer />
       <Preview />
       <GroupEditor />
       <PollMaker />
+      <FolderPicker />
+      <FolderEditor />
       <ScheduleMaker />
       <Settings />
       <AddContact />

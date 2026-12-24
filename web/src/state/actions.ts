@@ -1,14 +1,15 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { archived, removed, front, groups, muted, native, pins, saved, stars } from '../lib/local';
-import { fileBlob, toText } from '../lib/media';
+import { archived, folders, removed, front, groups, muted, native, pins, saved, stars } from '../lib/local';
+import { fileBlob, forgetFile, toText } from '../lib/media';
+import { previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
 import { checked, lockFor, recipients } from './read';
-import { directId, editable, membersOf, named, personName, sorted, titleOf } from './select';
+import { directId, editable, folderList, membersOf, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
@@ -71,7 +72,7 @@ const MAX_STARS = 300;
 export function toggleStar(item: Item) {
   const { username, self } = myself();
   if (get().stars[item.cid]) return unstar(item.cid);
-  if (!item.id || !item.content) return;
+  if (!item.id || !item.content || item.content.once) return;
   const sealed = crypt.seal(item.content, { from: username, chat: 'starred', cid: item.cid }, [{ username, shared: self }]);
   let all = stars.set(username, item.cid, { chat: item.chat, id: item.id, from: item.from, ts: item.ts, at: Date.now(), box: sealed.box, key: sealed.keys[username]! });
   for (const [old] of Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(MAX_STARS)) all = stars.set(username, old, undefined);
@@ -171,6 +172,27 @@ export async function openViewer(item: Item, from: Element | null) {
   } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
 }
 
+/**
+ * Ek dafa wali photo. Pehle poori utar kar jaanchte hain ke khulti hai, phir server ko batate hain, aur tab hi dikhate hain:
+ * adhoora download kisi ka mauqa zaya nahi karta, aur server ko bataye baghair koi dekh nahi sakta.
+ */
+export async function openOnce(item: Item) {
+  const file = item.content?.file;
+  const me = get().me?.username;
+  if (!file?.id || !item.id || !me || item.from === me || item.opened?.includes(me) || get().once) return;
+  try {
+    const { url } = await fileBlob(file);
+    try { await Object.assign(new Image(), { src: url }).decode(); } catch { return toast('This photo could not be opened.'); }
+    await api('open', { id: item.id });
+    if (get().me) set({ once: { item, url } });
+  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
+}
+export function closeOnce() {
+  const id = get().once?.item.content?.file?.id;
+  set({ once: null });
+  if (id) forgetFile(id);
+}
+
 // ---------- contacts ----------
 /** Taalluq badalna: request, accept, unlink, block. */
 export async function relate(path: 'request' | 'accept' | 'unlink' | 'block', username: string) {
@@ -256,6 +278,10 @@ export async function exportChat(chatId: string) {
     let text = c ? named(s, chat, c.text) : '[This message could not be opened]';
     if (c?.kind === 'poll') {
       text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
+    } else if (c?.sticker) {
+      text = `[${previewOf(c)}]`;
+    } else if (c?.once) {
+      text = text ? `[View-once photo] ${text}` : '[View-once photo]';
     } else if (c?.file) {
       const file = c.kind === 'voice' ? `[Voice note ${Math.round(c.file.seconds ?? 0)}s]` : `[${c.kind === 'image' ? 'Photo' : c.kind === 'video' ? 'Video' : 'File'}: ${c.file.name}]`;
       text = text ? `${file} ${text}` : file;
@@ -319,6 +345,21 @@ export function toggleArchive(id: string) {
   const was = !!get().archived[id];
   set({ archived: archived.set(myself().username, id, was ? undefined : Date.now()) });
   toast(was ? 'Chat moved back to your list' : 'Chat archived. Find it under Archived.');
+}
+// ---------- folders ----------
+export const MAX_FOLDERS = 12;
+export function saveFolder(id: string | null, name: string, chats: string[]) {
+  const all = get().folders;
+  const same = folderList(all).find(([other, f]) => other !== id && f.name.toLowerCase() === name.toLowerCase());
+  if (same) throw failure('local', 'You already have a folder with this name.');
+  if (!id && Object.keys(all).length >= MAX_FOLDERS) throw failure('local', `You can have up to ${MAX_FOLDERS} folders.`);
+  const key = id ?? crypt.randomId();
+  set({ folders: folders.set(myself().username, key, { name: name.slice(0, 24), at: all[key]?.at ?? Date.now(), chats }) });
+}
+export const dropFolder = (id: string) => set({ folders: folders.set(myself().username, id, undefined) });
+export function toggleInFolder(id: string, chat: string) {
+  const f = get().folders[id];
+  if (f) set({ folders: folders.set(myself().username, id, { ...f, chats: f.chats.includes(chat) ? f.chats.filter((c) => c !== chat) : [...f.chats, chat] }) });
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

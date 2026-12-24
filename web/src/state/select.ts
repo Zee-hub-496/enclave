@@ -1,4 +1,5 @@
 // Haalat se nikalne wali cheezein. Yahan kuch badalta nahi.
+import type { Folder } from '../lib/local';
 import { lastSeen, previewOf } from '../lib/format';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
 import type { Chat, Content, Item, Me, Person, Relation } from '../types';
@@ -17,7 +18,7 @@ export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.fri
 export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? peer(s, chat)! : null);
 
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
-export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && i.content.file?.id);
+export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && !i.content.once && i.content.file?.id);
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);
 
 // ---------- @mention ----------
@@ -82,6 +83,8 @@ export function relationOf(s: Pick<State, 'people' | 'server'>, username: string
 /** Mitayi hui chat list mein nahi, jab tak us ke baad naya message na aaye. Khuli ho to dikhti hai. */
 export const isRemoved = (s: Pick<State, 'removed' | 'current'>, chat: Chat) =>
   chat.id in s.removed && chat.id !== s.current && (chat.last?.id ?? 0) <= s.removed[chat.id]!;
+export const folderList = (folders: Readonly<Record<string, Folder>>) => Object.entries(folders).sort((a, b) => a[1].at - b[1].at);
+
 export type Filter = 'all' | 'unread' | 'groups';
 export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'>, filter: Filter, search: string) {
   const word = search.trim().toLowerCase();

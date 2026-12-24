@@ -1,4 +1,6 @@
-export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll';
+import type { StickerId } from './lib/stickers';
+
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
 
 export interface FileInfo {
   id?: string;
@@ -20,6 +22,10 @@ export interface Content {
   reply?: Quote | null;
   forwarded?: boolean;
   options?: string[]; // sirf poll: text sawal hai, yeh jawab
+  multi?: boolean;    // sirf poll: ek se zyada jawab chune ja sakte hain
+  closes?: number;    // sirf poll: is waqt ke baad vote nahi
+  once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
+  sticker?: StickerId;
 }
 export interface Reaction { from: string; emoji: string }
 export interface Vote { from: string; choice: number }
@@ -34,7 +40,8 @@ export interface Item {
   expires?: number | null; // ghaib hone ka waqt
   content: Content | null; // null: khul nahi saka
   reactions: Reaction[];
-  votes?: Vote[];
+  votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
+  opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
   failed?: string | null;
 }
@@ -100,6 +107,7 @@ export interface RawMessage {
   box: string; key?: string; v1?: boolean;
   reactions: (Sealed & { from: string })[];
   votes?: (Sealed & { from: string })[];
+  opened?: string[];
 }
 export interface RawChat {
   id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;

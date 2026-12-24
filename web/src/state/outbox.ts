@@ -1,5 +1,6 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
+import type { StickerId } from '../lib/stickers';
 import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
@@ -72,7 +73,7 @@ async function deliver(at: Waiting) {
       key = locked.key;
       id = await upload(at.chat, locked.data, job);
     } finally { job.end(); }
-    rememberBlob(id, blob);
+    if (!item.content.once) rememberBlob(id, blob); // ek dafa wali bhejne wala bhi dobara nahi khol sakta
     item = { ...item, content: { ...item.content, file: { ...file, id, key } } };
     if (!find(at)) return;
     putItem(item); // dobara koshish ho to file phir se upload na ho
@@ -80,7 +81,7 @@ async function deliver(at: Waiting) {
   const chat = get().chats.get(at.chat);
   if (!chat) throw failure('no_chat');
   const sealed = crypt.seal(item.content!, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
-  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id });
+  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id, once: item.content!.once, closes: item.content!.closes });
   addMessage(chat.id, message);
 }
 
@@ -121,7 +122,7 @@ export async function sendText(text: string) {
   } catch (e) { toast(errorText(e)); }
 }
 
-export async function sendFile(chat: string, f: File, text = '') {
+export async function sendFile(chat: string, f: File, text = '', once = false) {
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
@@ -129,8 +130,12 @@ export async function sendFile(chat: string, f: File, text = '') {
   if (f.type.startsWith('image/')) {
     try {
       const { blob, ...shape } = await preparePhoto(f);
-      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, type: blob.type, size: blob.size } }, blob);
-    } catch { /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */ }
+      // Ek dafa wali ki dhundli jhalak bhi nahi jati.
+      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }) }, blob);
+    } catch {
+      if (once) return toast('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
+      /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */
+    }
   }
   if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
   queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
@@ -141,21 +146,34 @@ export function sendTextTo(chat: string, text: string) {
   if (!text.trim() || !to || blockedBy(get(), to)) return;
   queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
 }
-export function sendPoll(chat: string, question: string, options: string[]) {
-  queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat) });
+export function sendPoll(chat: string, question: string, options: string[], multi = false, closes?: number) {
+  queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat), ...(multi && { multi }), ...(closes && { closes }) });
 }
-/** Poll par vote. Wohi jawab dobara dabane se vote wapas. */
+export function sendSticker(chat: string, sticker: StickerId) {
+  queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
+}
+let voting: Promise<unknown> = Promise.resolve(); // jaldi jaldi dabaye hue vote usi tarteeb se jate hain
+/** Poll par vote. Wohi jawab dobara dabane se vote wapas. Screen par foran, server par peeche se. */
 export async function vote(item: Item, choice: number) {
   const chat = get().chats.get(item.chat);
   const now = chat?.items.get(item.cid);
-  if (!chat || !now?.id || blockedBy(get(), chat)) return;
+  if (!chat || !now?.id || !now.content || blockedBy(get(), chat)) return;
+  const { id, content: { multi } } = now;
   const me = myself().username;
-  const same = now.votes?.find((v) => v.from === me)?.choice === choice;
-  try {
-    await api('vote', same ? { id: now.id } : {
-      id: now.id, ...crypt.seal({ kind: 'vote', target: item.cid, choice }, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)),
-    });
-  } catch (e) { toast(errorText(e)); }
+  const before = (now.votes ?? []).filter((v) => v.from === me).map((v) => v.choice);
+  const after = before.includes(choice) ? before.filter((c) => c !== choice) : multi ? [...before, choice] : [choice];
+  const show = (mine: number[]) => {
+    const latest = get().chats.get(chat.id)?.items.get(item.cid);
+    if (latest) putItem({ ...latest, votes: [...(latest.votes ?? []).filter((v) => v.from !== me), ...mine.map((c) => ({ from: me, choice: c }))] });
+  };
+  show(after);
+  const ballot = { kind: 'vote', target: item.cid, ...(multi ? { choices: after } : { choice }) };
+  const job = voting.then(() => api('vote', after.length ? { id, ...crypt.seal(ballot, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) } : { id }));
+  voting = job.catch(() => {});
+  try { await job; } catch (e) {
+    if (get().me) show(before);
+    toast(errorText(e));
+  }
 }
 export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
   queue(chat, { kind: 'voice', text: '', reply: takeReply(chat), file: { name: 'voice', type: blob.type, size: blob.size, seconds, peaks } }, blob);
@@ -172,10 +190,10 @@ export function offerFiles(list: Iterable<File>) {
 }
 
 export async function forward(item: Item, chat: string) {
-  if (!item.content) return;
-  const { file, kind } = item.content;
+  if (!item.content || item.content.once) return;
+  const { file, kind, options, multi, closes, sticker } = item.content;
   const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
-  if (!file) return queue(chat, { kind, text, forwarded: true, ...(item.content.options && { options: item.content.options }) });
+  if (!file) return queue(chat, { kind, text, forwarded: true, ...(options && { options }), ...(multi && { multi }), ...(closes && closes > Date.now() && { closes }), ...(sticker && { sticker }) });
   try {
     const { blob } = await fileBlob(file);
     const { id: _id, key: _key, ...shape } = file;
