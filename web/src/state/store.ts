@@ -13,7 +13,7 @@ export type InfoView =
   | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
-export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage';
+export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' | 'about';
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -443,4 +443,8 @@ describe('asli photo se chhupi baatein nikalna', () => {
     expect(['a.b.jpg', 'IMG_1.JPEG', 'shot'].map((n) => photoName(n, 'image/webp'))).toEqual(['a.b.webp', 'IMG_1.webp', 'shot.webp']);
     expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.gif', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
   });
+});
+
+it('version waise hi jaise GitHub par', () => {
+  expect(['5.3.0', '5.3.1', '5.10.0', '5.3'].map(shortVersion)).toEqual(['5.3', '5.3.1', '5.10', '5.3']);
 });

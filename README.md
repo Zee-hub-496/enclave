@@ -119,6 +119,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - An admin page, open or invite-only sign-up, and reports
 - Daily backups with restore, and automatic message deletion
+- Settings > About shows the installed version, whether a newer one is on GitHub, and what is new
 - One command to install and update, or automatic updates from GitHub
 
 </details>
@@ -220,6 +221,7 @@ npm run dev
 
 ```
 server.js        HTTP, WebSocket, accounts, chats, stories, files
+updates.js       Version check for Settings > About
 db.js            Database tables and upgrades from older versions
 backup.js        Daily backups
 push.js          Notifications for the web app

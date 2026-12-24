@@ -170,6 +170,10 @@ export type ServerEvent =
   | { type: 'hidden'; chat: string; ids: number[] }
   | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
 
+/** GET /api/about. update null: GitHub se pata nahi chal saka. */
+export interface Release { version: string; date: number; notes: { title: string; lines: string[] }[] }
+export interface About { version: string; repo: string; checking: boolean; checked: number | null; update: boolean | null; releases: Release[] }
+
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
 
 /** Android app ke andar MainActivity deta hai. */

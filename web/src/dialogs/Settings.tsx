@@ -15,12 +15,13 @@ import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { QualityPicker } from '../ui/Quality';
+import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
-const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data' };
+const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data', about: 'About' };
 
 /** Pehle fehrist, phir har hissa apne safhe par. Escape aur phone ka back button safhe se fehrist par, aur wahan se bahar. */
 export function Settings() {
@@ -47,7 +48,7 @@ function Pages({ page }: { page: SettingsPage }) {
     <>
       <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
       <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
-        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : <Storage />}
+        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <AboutPage />}
       </div>
     </>
   );
@@ -87,6 +88,7 @@ function Home() {
         <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
         {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
           onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
+        <Line id="settings-about" icon="info" onClick={() => go('about')}>About Enclave</Line>
         <Install className="line-install" />
       </div>
       <div className="lines"><Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line></div>

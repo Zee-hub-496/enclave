@@ -12,6 +12,7 @@ import { createApp } from '../server.js';
 import { lastBackup, listBackups, makeBackup } from '../backup.js';
 import { openDb } from '../db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from '../push.js';
+import { compare, createUpdates, readReleases } from '../updates.js';
 
 const b = (n) => randomBytes(n).toString('base64url');
 const dir = mkdtempSync(join(tmpdir(), 'baithak-'));
@@ -1263,4 +1264,41 @@ test('list ki shakal: nayi cheez jorein to server.js mein LIST_SHAPE barhana hai
     const now = own.db.prepare('SELECT shape FROM runs').get().shape;
     assert.deepEqual({ chat: shape(chat), profile: shape(person.profile) }, known[now], 'LIST_SHAPE barhayein aur nayi shakal yahan likhein');
   } finally { base = old; await own.close(); }
+});
+
+const feed = (...list) => `<feed><id>x/releases</id><title>notes</title>${list.map(([tag, html]) => `<entry><id>tag:github.com,2008:Repository/1/${tag}</id><updated>2026-12-24T16:26:59Z</updated><title>x</title><content type="html">${html.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</content></entry>`).join('')}</feed>`;
+test('about: GitHub ki feed se versions, sirf saada likhai mein', () => {
+  const [first, second, ...rest] = readReleases(feed(['v5.9', '<p>Purana</p>'], ['v5.10', '<h2>New</h2>\n<ul>\n<li>&quot;A&quot; &amp; <b>B</b></li>\n<li><script>alert(1)</script>&lt;img&gt;</li></ul>'], ['nightly', '<p>x</p>']));
+  assert.deepEqual([first.version, second.version, rest.length], ['5.10', '5.9', 0]);
+  assert.deepEqual(first.notes, [{ title: 'New', lines: ['"A" & B', 'alert(1)<img>'] }]);
+  assert.deepEqual(second.notes, [{ title: '', lines: ['Purana'] }]);
+  for (const bad of ['', '<html>error</html>', '<entry></entry>', null]) assert.deepEqual(readReleases(bad), []);
+  assert.deepEqual([compare('5.3', '5.3.0'), compare('5.10', '5.9') > 0, compare('5.3.1', '5.4') < 0], [0, true, true]);
+});
+test('about: GitHub se ghante mein ek dafa; jawab na aaye to pichhla rehta hai; band ho to kabhi nahi', async () => {
+  let asked = 0, up = true, time = 1e12;
+  const ask = async () => { asked++; if (!up) throw new Error('offline'); return { ok: true, text: async () => feed(['v5.4', '<p>Naya</p>']) }; };
+  const about = createUpdates({ ask, now: () => time, installed: '5.3.0' });
+  const all = await Promise.all([about(), about(), about()]);
+  assert.deepEqual([asked, all[2].version, all[2].update, all[2].releases[0].version], [1, '5.3.0', true, '5.4']);
+  time += 3_500_000; await about(); assert.equal(asked, 1);
+  up = false; time += 200_000;
+  assert.deepEqual([(await about()).update, asked], [true, 2]);
+  await about(); assert.equal(asked, 2); // foran dobara nahi
+  assert.equal((await createUpdates({ ask, installed: '5.3.0' })()).update, null);
+  up = true;
+  assert.equal((await createUpdates({ ask, installed: '5.4.0' })()).update, false);
+  asked = 0;
+  assert.deepEqual([(await createUpdates({ ask, on: false })()).checking, asked], [false, 0]);
+});
+test('about: sirf login walon ko, aur version package.json wala', async () => {
+  const other = createApp({ dbPath: ':memory:', filesPath: join(dir, 'about'), log: () => {}, updates: { on: false } });
+  await new Promise((r) => other.server.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${other.server.address().port}`;
+  try {
+    assert.equal((await fetch(`${at}/api/about`)).status, 401);
+    const res = await fetch(`${at}/api/signup`, { method: 'POST', headers: { origin: at, 'content-type': 'application/json' }, body: JSON.stringify({ invite: other.firstInvite, username: 'abby', name: 'A', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }) });
+    const got = await (await fetch(`${at}/api/about`, { headers: { cookie: res.headers.get('set-cookie').split(';')[0] } })).json();
+    assert.equal(got.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  } finally { await other.close(); }
 });

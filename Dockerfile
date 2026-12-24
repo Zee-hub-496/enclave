@@ -3,7 +3,7 @@ WORKDIR /app
 LABEL app=enclave
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js db.js push.js backup.js ./
+COPY server.js db.js push.js backup.js updates.js ./
 COPY public ./public
 RUN mkdir /data /backup && chown node:node /data /backup
 USER node

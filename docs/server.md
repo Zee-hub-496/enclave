@@ -104,6 +104,7 @@ With Docker Compose the daily backups are in the `backups` volume, and `restore.
 | `MAX_STORAGE_MB` | Total space for files | 5000 |
 | `MAX_USER_MB` | Space for each person's files | 500 |
 | `MAX_USERS` | Most accounts allowed | 2000 |
+| `UPDATE_CHECK` | Ask GitHub which version is the newest, for Settings > About. `0` = never | 1 |
 | `TRUST_PROXY` | Set to `1` only behind Tailscale Funnel, Caddy or nginx | off |
 
 ## Good to know

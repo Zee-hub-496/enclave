@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
+import { createUpdates } from './updates.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DAY = 86_400_000;
@@ -48,7 +49,7 @@ const checkSealed = (v) => {
 };
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, backupPath, backupDays = 3 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, updates = {}, backupPath, backupDays = 3 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -81,6 +82,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // open: koi bhi account bana sakta hai. invite: sirf admin ke link se.
   q("INSERT OR IGNORE INTO meta VALUES ('join', 'open')").run();
   if (!q("SELECT 1 FROM meta WHERE key = 'vapid'").get()) q("INSERT INTO meta VALUES ('vapid', ?)").run(newVapidKey());
+  const about = createUpdates(updates);
   const pusher = createPusher(setting('vapid'), pushFetch);
 
   // ---------- invites ----------
@@ -530,6 +532,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         chats,
       };
     },
+
+    // Settings > About. GitHub ka jawab ghanta bhar yaad rehta hai, chahe kitne log kholein.
+    'GET /api/about': () => about(),
 
     'GET /api/messages'({ me, url }) {
       const id = url.searchParams.get('chat');
@@ -1329,6 +1334,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     backupPath: process.env.BACKUP_PATH,
     backupDays: Number(process.env.BACKUP_DAYS ?? 3), // 0 = band
     trustProxy: process.env.TRUST_PROXY === '1',
+    updates: { on: process.env.UPDATE_CHECK !== '0' },
   });
   app.server.listen(port, () => {
     console.log(`Enclave is running: http://localhost:${port}`);
