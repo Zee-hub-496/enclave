@@ -825,6 +825,8 @@ test('salt se pata nahi chalta ke member kaun hai, aur password guessing rukti h
   assert.equal(last.error, 'too_many');
 });
 
+// Windows par folder ka fsync EPERM deta hai (Linux par theek). Wahan yeh test chhor diye jate hain, taake lal nishan ka matlab asli kharabi ho.
+const notWindows = { skip: process.platform === 'win32' && 'Windows par folder fsync mumkin nahi' };
 const DAY = 86_400_000;
 const setup = (name) => {
   const root = join(dir, name);
@@ -833,7 +835,7 @@ const setup = (name) => {
   return o;
 };
 
-test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti', () => {
+test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti', notWindows, () => {
   const o = setup('bk');
   const db = openDb(o.dbPath);
   assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
@@ -869,7 +871,7 @@ test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti',
   db.close();
 });
 
-test('server khud backup banata hai, aur us se wapas chal parta hai', async () => {
+test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows, async () => {
   const o = setup('bk2');
   const logs = [];
   const a = createApp({ ...o, backupPath: o.dir, log: (l) => logs.push(l) });
