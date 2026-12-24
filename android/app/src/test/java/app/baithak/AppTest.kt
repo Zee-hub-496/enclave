@@ -22,7 +22,7 @@ class AppTest {
         val web = WebAssets(context.assets, "https://chat.example")
         fun get(url: String) = web.respond(Uri.parse(url))
         assertNull(get("https://chat.example/api/me"))
-        for (f in listOf("", "app.js", "theme.js", "sodium.js", "index.css", "vendor/libsodium.js", "vendor/sodium.js", "pentagon.svg", "cap.svg", "baloo.woff2", "baloo-urdu.woff2", "icon.svg")) {
+        for (f in listOf("", "app.js", "emoji.js", "theme.js", "sodium.js", "index.css", "vendor/libsodium.js", "vendor/sodium.js", "pentagon.svg", "cap.svg", "baloo.woff2", "baloo-urdu.woff2", "icon.svg")) {
             val r = get("https://chat.example/$f")!!
             assertEquals(f, 200, r.statusCode)
             assertTrue(r.responseHeaders["Content-Security-Policy"]!!.contains("script-src 'self'"))

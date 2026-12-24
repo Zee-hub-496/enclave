@@ -225,7 +225,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .chat-head strong { font-size: 21px; font-weight: 700; }
 .chat-head .state { color: var(--soft); font-size: 15px; }
 /* qaleen: kamre ke beech mein bara halka paanch-kona */
-.open::before { content: ""; position: absolute; z-index: -1; inset: 84px 14px 100px; background: var(--rug); -webkit-mask: url(/pentagon.svg) 50% / min(860px, 100%) 100% no-repeat; mask: url(/pentagon.svg) 50% / min(860px, 100%) 100% no-repeat; }
+.open::before { content: ""; position: absolute; z-index: -1; inset: 84px 14px 92px; background: var(--rug); -webkit-mask: url(/pentagon.svg) 50% / min(860px, 100%) 100% no-repeat; mask: url(/pentagon.svg) 50% / min(860px, 100%) 100% no-repeat; }
 .warning { position: relative; z-index: 2; display: grid; justify-items: start; gap: 10px; padding: 14px 22px; background: var(--deep); }
 .pinbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 14px; background: var(--deep); border-bottom: 1px solid var(--line); }
 .pin-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 4px; text-align: start; border-radius: 12px; }
@@ -427,16 +427,20 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .message:hover .tools, .tools:focus-within { opacity: 1; }
 .retry { font-size: 16px; color: var(--bad); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; padding: 3px 0; }
 @media (hover: none) { .tools { display: none; } .message { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }
-.to-end { position: absolute; right: 18px; bottom: 132px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 16px; background: var(--sheet); color: var(--ink); animation: rise .2s var(--glide); z-index: 1; }
+.to-end { position: absolute; right: 18px; bottom: 96px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 16px; background: var(--sheet); color: var(--ink); animation: rise .2s var(--glide); z-index: 1; }
 
 /* likhna: alfaz wahin, usi size mein, jahan woh deewar par lagenge */
-.to-mention { bottom: 184px; background: var(--lamp); color: var(--on-lamp); font-size: 22px; font-weight: 700; padding-top: 2px; }
-.composer { flex: none; display: grid; grid-template-columns: 42px 42px 1fr auto; align-items: center; gap: 2px 4px; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 6px clamp(20px, 7%, 96px) max(12px, env(safe-area-inset-bottom)); }
-.composer .box { display: contents; }
-.composer textarea { grid-column: 1 / -1; min-width: 0; resize: none; margin-left: 24%; padding: 8px 0 4px; font-size: 25px; font-weight: 600; line-height: 30px; letter-spacing: -.01em; color: var(--say); caret-color: var(--say); background: none; border: 0; border-radius: 0; outline: 0; overflow-y: auto; scrollbar-width: none; }
+.to-mention { bottom: 148px; background: var(--lamp); color: var(--on-lamp); font-size: 22px; font-weight: 700; padding-top: 2px; }
+/* likhne ki patti: ghar ki neeche wali patti jaisi, kamre se zara uthi hui */
+.composer, .context { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); }
+.composer { flex: none; display: flex; align-items: flex-end; gap: 10px; margin: 0 var(--edge); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
+.composer .box { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px; border-radius: 26px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); transition: box-shadow .16s; }
+.composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
+[data-dark] .composer .box { box-shadow: 0 6px 22px rgb(0 0 0 / .34); } [data-dark] .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(0 0 0 / .34), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
+.composer textarea { flex: 1; min-width: 0; resize: none; padding: 9px 4px 5px; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--say); caret-color: var(--say); background: none; border: 0; border-radius: 0; outline: 0; overflow-y: auto; scrollbar-width: none; }
+.composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .composer textarea::placeholder { color: var(--soft); font-weight: 500; }
 /* @: group ke saathi likhne ke khane ke upar aa khare hote hain */
-.many.composer:not(.recording) { grid-template-columns: 42px 42px 42px 1fr auto; } .many.composer > .send { grid-column: 5; } #mention { grid-row: 2; grid-column: 3; margin-left: -9px; }
 .callers { position: relative; z-index: 2; height: 0; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; }
 .callers-row { position: absolute; bottom: 6px; left: clamp(12px, 7%, 96px); max-width: calc(100% - 2 * clamp(12px, 7%, 96px)); display: flex; gap: 2px; padding: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px rgb(24 32 70 / .16); transform-origin: 20% 100%; animation: speak .24s var(--hop); }
 .callers-row button { flex: none; display: grid; justify-items: center; gap: 4px; width: 88px; padding: 11px 6px 5px; border-radius: 18px; font-size: 14.5px; font-weight: 600; } .callers-row .cut { max-width: 100%; }
@@ -444,33 +448,41 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .callers-row [aria-selected=true] { background: var(--hover); } .callers-row [aria-selected=true] .avatar > svg { transform: translateY(-5px) scale(1.06); }
 .mention { display: inline-block; max-width: 100%; padding: .1em .36em 0; border-radius: .42em; font-weight: 700; line-height: 1.16; text-align: start; background: color-mix(in oklab, var(--body) 34%, transparent); } button.mention:hover { background: color-mix(in oklab, var(--body) 55%, transparent); }
 .mention.me { background: var(--lamp); color: var(--on-lamp); }
-#emoji-open, #attach { grid-row: 2; } #emoji-open { margin-left: -9px; } #attach { grid-column: 2; margin-left: -9px; }
 .composer .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
 .send { width: 62px; height: 59px; padding: 6px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp) !important; color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); }
-.composer > .send { grid-column: 4; grid-row: 2; }
 .send { transition: transform .22s var(--hop); } .send:hover { transform: scale(1.08); } .send:active { transform: scale(.94); } .send:focus-visible { background: var(--lapis) !important; color: #fff; }
 .send svg { width: 24px; height: 24px; animation: turn .18s var(--glide); }
 #send svg, #rec-send svg { margin-left: 2px; }
 .cut-line { stroke: var(--lamp); stroke-width: 1.8; } .send:focus-visible .cut-line { stroke: var(--lapis); }
 @keyframes turn { from { opacity: 0; transform: scale(.5); } }
 #send:active svg { transform: translateY(-6px); transition: transform .1s; }
-.recording { display: flex; gap: 14px; }
-.recording .box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 13px; }
+.recording .box { align-items: center; gap: 13px; }
 .rec-dot { width: 18px; height: 17px; background: var(--stop); -webkit-mask: var(--pent); mask: var(--pent); animation: blink .8s infinite alternate; }
 .paused .rec-dot { animation: none; opacity: .45; }
 .paused .rec-wave { opacity: .55; }
 .rec-toggle { color: var(--stop); }
 .rec-time { min-width: 48px; font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.rec-wave { flex: 1; height: 60px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
+.rec-wave { flex: 1; height: 42px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
 .rec-wave i { border-radius: 2px; flex: none; width: 4px; min-height: 4px; background: currentColor; }
-.context { display: flex; align-items: center; gap: 8px; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 8px clamp(12px, 7% - 8px, 88px) 0 clamp(20px, 7%, 96px); }
-.context > div { flex: 1; min-width: 0; margin-left: 24%; display: grid; padding: 1px 0 0 12px; border-left: 4px solid var(--say); font-size: 16px; line-height: 1.3; animation: rise .18s var(--glide); }
+.context { display: flex; align-items: center; gap: 8px; margin: 6px var(--edge) 0; padding: 8px 8px 6px 14px; border-radius: 20px; background: var(--sheet); animation: rise .18s var(--glide); }
+.context > div { flex: 1; min-width: 0; display: grid; padding: 1px 0 0 12px; border-left: 4px solid var(--say); font-size: 16px; line-height: 1.3; }
 .context strong { font-weight: 600; }
 .context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
 .emoji { flex: none; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; height: min(300px, 40dvh); display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); align-content: start; padding: 0 clamp(14px, 7% - 6px, 90px) 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: 24px 24px 0 0; background: var(--deep); animation: rise .16s var(--glide); }
-.emoji h3 { grid-column: 1 / -1; position: sticky; top: 0; padding: 12px 6px 5px; background: var(--deep); color: var(--soft); font-size: 15px; font-weight: 500; }
-.emoji button { height: 46px; font-size: 27px; line-height: 1; text-align: center; }
 .emoji button:hover { background: var(--hover); }
+/* tamam emoji: jo khane nazar nahi aate woh bante bhi nahi (content-visibility) */
+.picker { display: flex; flex-direction: column; min-height: 0; height: min(320px, 42dvh); }
+.tray .picker { max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 0 clamp(10px, 7% - 6px, 90px); }
+.picker-find { flex: none; position: relative; margin: 8px 0 4px; } .picker-find svg { position: absolute; left: 12px; top: 10px; width: 19px; height: 19px; color: var(--soft); pointer-events: none; }
+.picker-find input { padding: 8px 12px 5px 40px !important; font-size: 17px !important; border-radius: 14px !important; }
+.picker-jump { flex: none; display: flex; justify-content: space-between; padding: 0 2px; } .picker-jump button { flex: 1; max-width: 46px; height: 36px; font-size: 19px; line-height: 1; text-align: center; filter: grayscale(1); opacity: .7; } .picker-jump button:hover, .picker-jump button:focus-visible { filter: none; opacity: 1; background: var(--hover); }
+.picker-all { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.picker-group { content-visibility: auto; }
+.picker-group h3 { margin: 0; height: 34px; padding: 9px 6px 4px; line-height: 21px; color: var(--soft); font-size: 15px; font-weight: 500; }
+.picker-group > div { display: grid; }
+.picker-group button { min-width: 0; height: 46px; font-size: 27px; line-height: 1; text-align: center; } .picker-group button:hover { background: var(--hover); }
+.picker-all .hint { padding: 14px 6px; }
+.react-any { width: min(400px, calc(100vw - 40px)); } .react-any .picker { height: min(400px, 62dvh); }
 .tray { flex: none; width: 100%; background: var(--deep); border-radius: 24px 24px 0 0; animation: rise .16s var(--glide); }
 .tray > .filters { max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 10px clamp(14px, 7% - 6px, 90px) 0; } .tray .emoji { animation: none; border-radius: 0; }
 .emoji.stickers { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding-top: 10px; } .stickers button { display: grid; place-items: center; height: 96px; } .stickers .sticker { width: 80px; height: 81px; margin: 0; }
@@ -501,7 +513,7 @@ form .row { margin-top: 4px; }
 fieldset { border: 0; padding: 0; min-width: 0; }
 legend { font-size: 15px; font-weight: 500; color: var(--soft); padding: 0 0 6px; }
 .segments { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 26px 12px; }
-.segments legend { padding: 8px 0 4px; }
+.segments.two { grid-template-columns: repeat(2, 1fr); } .segments legend { padding: 8px 0 4px; }
 .segments label { position: relative; display: block; }
 .segments input { position: absolute; opacity: 0; }
 .segments span { display: block; padding: 10px 0 7px; border-radius: 15px; background: var(--field); text-align: center; font-size: 17px; font-weight: 600; color: var(--ink); cursor: pointer; transition: background-color .15s; }
@@ -580,13 +592,17 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .sheet { width: min(360px, calc(100vw - 24px)); padding: 10px; }
 .sheet .actions { margin: 0; }
 .quick { display: flex; justify-content: space-between; gap: 2px; padding: 2px 0 8px; margin-bottom: 6px; border-bottom: 2px solid var(--line); }
-.quick button { width: 40px; height: 42px; font-size: 25px; line-height: 1; text-align: center; }
+.quick button { flex: 1; max-width: 50px; height: 42px; font-size: 25px; line-height: 1; text-align: center; }
 .quick button:hover { background: var(--hover); } .quick button { border-radius: 14px; } .quick .own { background: var(--own); }
-.sheet.pop { width: max-content; min-width: 230px; max-height: calc(100dvh - 16px); margin: 0; }
+.react-more { display: grid; place-items: center; color: var(--soft); } .react-more svg { width: 22px; height: 22px; padding: 1px; transform: rotate(45deg); } .quick .react-more { background: var(--field); }
+.tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 6px; }
+.tiles button { display: grid; justify-items: center; gap: 5px; padding: 12px 2px 8px; border-radius: 16px; background: var(--field); font-size: 15px; font-weight: 600; text-align: center; } .tiles button:hover { background: var(--hover); }
+.sheet .actions h3 { margin: 6px 10px 4px; }
+.sheet.pop { width: max-content; min-width: 230px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); margin: 0; }
 .sheet.pop::backdrop { background: none; }
 .sheet.pop { transform: scale(.92); transition-duration: .1s, .14s, .14s, .14s; } .sheet.pop[open] { transform: none; }
 @starting-style { .sheet.pop[open] { transform: scale(.92); opacity: 0; } }
-.pop .actions button { padding: 9px 10px 7px; font-size: 17px; } .pop .actions svg { width: 20px; height: 20px; }
+.sheet.pop:has(.tiles) { width: 340px; } .pop .actions button { padding: 9px 10px 7px; font-size: 17px; } .pop .actions svg { width: 20px; height: 20px; }
 
 /* bhejne se pehle: cheez usi kamre mein */
 .packing.packing { padding: 0; overflow: hidden; } @media (min-width: 761px) { .packing { width: min(720px, calc(100vw - 24px)); } }
@@ -677,11 +693,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .row-chat.new { grid-template-columns: calc(50% - 8px) minmax(0, 1fr); gap: 16px; }
   .bar { padding: 0 8px; } .chat-head { gap: 11px; }
   .scroll { padding: 10px 20px 14px; }
-  .composer textarea, .context > div { margin-left: 15%; }
   .message { max-width: 90%; } .mine { margin-left: 15%; max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll { padding: 16px 12px 12px; } .poll-q { font-size: 23px; } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: 17px; } .poll-share { min-width: 0; }
-  .loud .bubble { font-size: 27px; } .clear .bubble { font-size: 22px; } .composer textarea { font-size: 24px; line-height: 28px; }
-  .composer { padding-top: 4px; } .send { width: 58px; height: 55px; }
+  .loud .bubble { font-size: 27px; } .clear .bubble { font-size: 22px; }
+  .composer, .context { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: 19px; padding-inline: 3px; } .send { width: 58px; height: 55px; }
   .hero { inset: -10px -30px; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 80px; gap: 16px 18px; }
   .door { width: calc(100% - 44px); padding: 0 24px max(30px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 10px var(--lapis); }
   .door { margin-top: 156px; min-height: calc(100% - 156px); }
@@ -692,7 +707,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .bottom { width: 100vw; max-width: none; margin-bottom: 0; padding-bottom: max(22px, env(safe-area-inset-bottom)); border-radius: 28px 28px 0 0; transform: translateY(100%); opacity: 1; }
   .bottom[open] { transform: none; }
   @starting-style { .bottom[open] { opacity: 1; transform: translateY(100%); } }
-  .sheet { padding: 12px 14px max(10px, env(safe-area-inset-bottom)); } .quick button { width: 50px; height: 50px; font-size: 31px; } .quick { padding: 4px 0 10px; }
+  .sheet { padding: 12px 14px max(10px, env(safe-area-inset-bottom)); } .quick button { height: 50px; font-size: 29px; } .quick { padding: 4px 0 10px; }
 }
 
 /* khirki se kamra: motion.ts isay phailata aur simta-ta hai */
@@ -709,6 +724,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .rooms button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 3px; background: var(--lamp); transform: scaleX(0); transform-origin: 0 50%; transition: transform .26s var(--glide); }
 .rooms [aria-pressed=true]::after { transform: none; }
 .rooms .badge { letter-spacing: 0; }
+.rooms #list-toggle { margin: -4px -8px -2px auto; padding: 0; display: grid; border-radius: 12px; color: var(--soft); } #list-toggle::after { display: none; } #list-toggle:hover { color: var(--ink); }
 .stories { --high: 158px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 16px 22px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-content: start; gap: 22px 18px; }
 .window { min-width: 0; padding: 0; border-radius: 18px; text-align: center; display: grid; justify-items: center; }
 .window strong { max-width: 100%; margin-top: 8px; font-size: 18px; line-height: 1.3; } .window small { max-width: 100%; color: var(--soft); font-size: 14.5px; } .window.fresh small { color: var(--ink); font-weight: 600; }
@@ -766,3 +782,14 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 }
 @media (min-width: 761px) { .app:not(.in-chat) .rooms { padding: 4px 40px 6px; } .app:not(.in-chat) .rooms button { font-size: 25px; } .app:not(.in-chat) .stories { --high: 190px; padding: 22px 40px 26px; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 28px 26px; } }
 @media (max-height: 560px) { .avatar.speaker { width: 120px; height: 114px; margin-bottom: -20px; } }
+
+/* chhoti list: har chat aik patli qataar. Bari list ke .new wale bulbule yahan nahi, un ki jagah .unread */
+.app .chats.compact { --high: 51px; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); grid-auto-rows: 66px; gap: 2px 14px; padding: 8px 12px 20px; }
+.compact .row-chat { display: flex; align-items: center; gap: 13px; padding: 0 10px; border-radius: 18px; } .compact .row-chat:hover { background: var(--hover); }
+.compact .row-chat .avatar { width: 54px; } .compact .avatar .pen { stroke-width: 8; } .compact .avatar .zzz { stroke-width: 8; }
+.compact .row-chat:hover .avatar > svg { transform: translateY(-2px); }
+.compact .row-chat[aria-current]:not(.new)::before { inset: 0; border-radius: 18px; }
+.compact .row-line { gap: 6px; } .compact .row-called { display: none; }
+.compact .unread .row-last { color: var(--ink); font-weight: 600; } .compact .unread time { color: var(--ink); }
+.compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
+@media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }

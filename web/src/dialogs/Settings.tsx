@@ -4,7 +4,7 @@ import { appLock, lessData } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Theme } from '../types';
-import { checkPin, choosePhoto, removePin, setPin } from '../state/actions';
+import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe } from '../state/store';
@@ -60,11 +60,17 @@ function Profile() {
 const THEMES: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
 function Appearance() {
   const theme = useApp((s) => s.theme);
+  const compact = useApp((s) => s.compact);
   return (
     <div className="lines">
       <fieldset id="appearance" className="segments"><legend>Appearance</legend>
         {THEMES.map(([value, label]) => (
           <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+      <fieldset id="list-size" className="segments two"><legend>Chat list</legend>
+        {([[false, 'Large'], [true, 'Compact']] as const).map(([value, label]) => (
+          <label key={label}><input type="radio" name="list-size" value={label} checked={compact === value} onChange={() => setCompact(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
     </div>

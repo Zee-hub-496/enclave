@@ -1,6 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
+import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -44,6 +44,10 @@ export function startEdit(item: Item) {
 }
 export function openMenu(item: Item, at: Spot | null) {
   if (!get().sheet) set({ sheet: { menu: 'message', chat: item.chat, cid: item.cid, at } });
+}
+export function setCompact(on: boolean) {
+  compactList.set(on);
+  set({ compact: on });
 }
 /** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
 export function editLast(chat: Chat) {

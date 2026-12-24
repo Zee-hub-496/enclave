@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { emojiIn } from './format';
 
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,7 +137,7 @@ export function burst(el: HTMLElement, emoji: string) {
   layer.className = 'burst';
   layer.setAttribute('aria-hidden', 'true');
   el.append(layer);
-  const parts = [...emoji.matchAll(/\p{Extended_Pictographic}\uFE0F?/gu)].map((m) => m[0]);
+  const parts = emojiIn(emoji);
   for (let i = 0; i < 10; i++) {
     const s = document.createElement('i');
     s.textContent = parts[i % parts.length] ?? '';

@@ -74,7 +74,11 @@ export function previewOf(c: Content | null | undefined) {
   return c.kind === 'file' ? c.file?.name ?? 'File' : LABEL[c.kind];
 }
 
-export const isBigEmoji = (text: string) => /^(\p{Extended_Pictographic}\uFE0F?){1,3}$/u.test(text);
+// Aik emoji: jhanda, number wala dabba, ya tasveer (jild ke rang aur jure hue emoji samet, jaise khandan)
+const ONE = String.raw`(?:\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)`;
+const BIG = new RegExp(`^${ONE}{1,3}$`, 'u');
+export const isBigEmoji = (text: string) => BIG.test(text);
+export const emojiIn = (text: string) => text.match(new RegExp(ONE, 'gu')) ?? [];
 /** Taaq (odd) jagah wale tukre links hain. */
 export const splitLinks = (text: string) => text.split(/(https?:\/\/[^\s<>"']+)/g);
 export interface LinkInfo { host: string; title: string; icon: 'video' | 'photo' | 'file' | 'pin' | 'at' | 'play' | 'copy' }
