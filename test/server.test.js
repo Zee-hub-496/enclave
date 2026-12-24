@@ -502,6 +502,19 @@ test('typing sirf us chat ke logon ko jata hai', async () => {
   for (const c of [a, sa, o]) c.ws.close();
 });
 
+test('adhoora version 6 bhi poora ho jata hai', () => {
+  const path = join(dir, 'v6-early.db');
+  const db = openDb(path);
+  db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
+  db.close();
+  const again = openDb(path);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 7);
+  assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
+  assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
+  assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
+  again.close();
+});
+
 test('pehle version ka data naye version mein mehfooz rehta hai', () => {
   const path = join(dir, 'v1.db');
   const old = new DatabaseSync(path);
@@ -660,7 +673,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 6);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 7);
   await b2.close();
 });
 
