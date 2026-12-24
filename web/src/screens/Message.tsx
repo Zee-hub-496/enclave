@@ -29,8 +29,8 @@ export const swipeSign = () => {
   return el;
 };
 
-interface Props { item: Item; first: boolean; last: boolean; now: boolean; status: Status | null; group: boolean }
-export const MessageRow = memo(function MessageRow({ item, first, last, now, status, group }: Props) {
+interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean }
+export const MessageRow = memo(function MessageRow({ item, first, last, status, group }: Props) {
   const me = useMe();
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
@@ -46,9 +46,6 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
-  const length = c?.text.length ?? 0;
-  const loud = now && !big && c?.kind !== 'poll' && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
-  const wasLoud = usePrevious(loud);
 
   useLayoutEffect(() => {
     const el = li.current!;
@@ -71,14 +68,9 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
     return () => { off.abort(); if (rows.get(cid) === el) rows.delete(cid); };
   }, []);
 
-  // Naya jawab aate hi pichhli baat apni jagah chhoti ho jati hai.
-  useLayoutEffect(() => {
-    if (wasLoud && !loud) move(bubble.current, [{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 340 });
-  }, [loud]);
-
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
@@ -94,7 +86,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
-        <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
+        <span className="meta">{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
@@ -249,11 +241,12 @@ function useProgress({ item, file, status }: FileProps) {
   const sending = isSending(item);
   const t = useTransfers((s) => s[sending && !file.id ? item.cid : file.id ?? '']);
   const kept = useApp((s) => !!file.id && file.id in s.saved);
-  const moving = t?.stage === 'moving' || t?.stage === 'locking';
+  const moving = t?.stage === 'moving' || t?.stage === 'locking' || t?.stage === 'squeezing';
   const busy = sending ? !item.failed : moving;
   const part = t && moving ? (t.stage === 'locking' && !sending ? 1 : Math.min(0.99, t.got / (t.total || 1))) : sending && file.id ? 1 : 0;
   const size = sizeText(file.size);
   const text = item.failed ? `${size}, not sent`
+    : t?.stage === 'squeezing' ? 'Making it smaller'
     : t?.stage === 'locking' ? (sending ? 'Encrypting' : 'Decrypting')
     : t?.stage === 'moving' ? (t.got >= t.total && t.total ? 'Finishing' : `${amountText(t.got, t.total)}${t.left === null ? '' : `, ${leftText(t.left)}`}`)
     : t?.stage === 'gone' ? 'No longer on the server'

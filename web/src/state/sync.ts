@@ -8,6 +8,7 @@ import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerE
 import { clearNotice, forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
+import { movingFiles } from '../lib/transfers';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
@@ -223,8 +224,8 @@ export async function resync() {
   markRead();
   openWanted();
   wanted = null;
-  void flush('text');
-  void flush('file');
+  flush('text');
+  flush('file');
 }
 let syncing = false;
 let once = false;
@@ -327,6 +328,10 @@ let asking = 0;
 let resting = 0;
 const waiting = new Map<number, { done: (a: { status: number; data: unknown }) => void; fail: () => void }>();
 const zip = 'DecompressionStream' in globalThis;
+/** Text messages abhi khule connection se ja sakte hain? */
+export const roadOpen = () => ws?.readyState === WebSocket.OPEN && calls.has('send');
+/** Itni der khamoshi ka matlab: connection mar chuka hai. Photo aa ya ja rahi ho to jawab der se aana aam baat hai. */
+const patience = (times: number, least: number, most: number) => (movingFiles() ? most : Math.min(most, Math.max(least, trip * times)));
 
 useRoad((path, body) => {
   const socket = ws;
@@ -337,8 +342,12 @@ useRoad((path, body) => {
   return new Promise((done, fail) => {
     // Jawab na aaye to yeh connection mar chuka hai: naya bante hi (ya aam raste se) dobara.
     const timer = setTimeout(() => { if (waiting.has(id)) { if (ws === socket) lost(socket); else drop(); } }, body ? 8000 : 20_000);
-    const drop = () => { clearTimeout(timer); waiting.delete(id); fail(failure('offline')); };
-    waiting.set(id, { done: (a) => { clearTimeout(timer); waiting.delete(id); done(a); }, fail: drop });
+    // Bheja aur server bilkul khamosh: poore 8 second intezar nahi. Dobara bhejne se message double nahi hota.
+    const at = Date.now();
+    const hush = body && answers && text.length < 20_000 ? setTimeout(() => { if (ws === socket && heard < at) lost(socket); }, patience(5, 2000, 8000)) : 0;
+    const end = () => { clearTimeout(timer); clearTimeout(hush); waiting.delete(id); };
+    const drop = () => { end(); fail(failure('offline')); };
+    waiting.set(id, { done: (a) => { end(); done(a); }, fail: drop });
     socket.send(text);
   });
 });
@@ -371,7 +380,7 @@ function connect() {
     setTimeout(begin, 300);
   };
   const take = (event: Signal) => {
-    if (event.type === 'hello') { calls = new Set(event.calls); if (document.hidden && (native || pushOn())) say({ away: true }); begin(); }
+    if (event.type === 'hello') { calls = new Set(event.calls); if (document.hidden && (native || pushOn())) say({ away: true }); flush('text'); begin(); }
     else if (event.type === 'pong') { answers = true; if (pinged) trip = Date.now() - pinged; pinged = 0; }
     else if (event.type === 'answer') waiting.get(event.id)?.done(event);
     else onEvent(event);
@@ -423,14 +432,22 @@ export function say(data: object) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 
+/** Android service ka apna connection hai. Woh bataye ke network badla, ya aisi khabar aayi jo yahan nahi pohanchi: apna connection foran jaancho. */
+let nudge = () => {};
+export function heardElsewhere(moved: boolean) {
+  if (moved) return nudge();
+  setTimeout(() => { if (Date.now() - heard > 2000) nudge(); }, 1000);
+}
+
 export function watchConnection() {
   const now = () => { clearTimeout(retryTimer); retry = 0; reconnect(); };
   const hurry = () => {
     if (!get().me || document.hidden) return;
     // Device soya raha ho: connection zinda hai? Acha connection aik chakkar mein jawab deta hai.
-    if (ws) probe(Math.min(5000, Math.max(1500, trip * 4))); else now();
+    if (ws) probe(patience(3, 900, 5000)); else now();
   };
-  setInterval(() => { if (!document.hidden) probe(10_000); }, 25_000);
+  nudge = hurry;
+  setInterval(() => { if (!document.hidden) probe(patience(6, 4000, 10_000)); }, 12_000);
   // Net wapas aaya ya badla: purana connection ab kisi kaam ka nahi.
   const changed = () => {
     if (!get().me) return;
@@ -445,9 +462,10 @@ export function watchConnection() {
     if ((native || pushOn()) && get().me) {
       clearTimeout(resting);
       if (document.hidden) {
-        // Peeche: khabar service ya push deti hai. Connection paanch minute rehta hai, taake wapsi foran ho.
+        // Peeche: khabar service ya push deti hai. Connection paanch minute rehta hai, taake wapsi foran ho. Android app mein aik ghanta:
+        // wahan service ka apna connection waise bhi khula hai, server dono ko aik hi waqt chherta hai.
         const rest = () => { asleep = true; clearTimeout(retryTimer); ws?.close(); };
-        if (calls.size && ws?.readyState === WebSocket.OPEN) { say({ away: true }); resting = window.setTimeout(rest, 300_000); } else rest();
+        if (calls.size && ws?.readyState === WebSocket.OPEN) { say({ away: true }); resting = window.setTimeout(rest, native ? 3_600_000 : 300_000); } else rest();
       } else {
         asleep = false;
         say({ away: false });

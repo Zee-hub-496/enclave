@@ -1,8 +1,8 @@
 // Files ka aana aur jana: kitna hua, kitna waqt baqi, aur ruka to kyun.
 import { create } from 'zustand';
 
-/** locking: file is device par lock ya unlock ho rahi hai. gone: server par file ab nahi. */
-export interface Transfer { stage: 'moving' | 'locking' | 'failed' | 'gone'; got: number; total: number; left: number | null }
+/** squeezing: video chhoti ho rahi hai. locking: file is device par lock ya unlock ho rahi hai. gone: server par file ab nahi. */
+export interface Transfer { stage: 'squeezing' | 'moving' | 'locking' | 'failed' | 'gone'; got: number; total: number; left: number | null }
 export const useTransfers = create<Record<string, Transfer>>()(() => ({})); // bhejte waqt message ka cid, mangwate waqt file ki id
 const stops = new Map<string, AbortController>();
 
@@ -27,6 +27,13 @@ export function track(id: string, total: number) {
       const since = got - start.got;
       show({ stage: 'moving', got, total: all, left: spent > 0.8 && since ? (spent / since) * (all - got) : null });
     },
+    /** 0 se 1 tak. */
+    squeezing(part: number) {
+      const at = performance.now();
+      if (part && at - shown < 200) return;
+      shown = at;
+      show({ stage: 'squeezing', got: Math.min(part, 1), total: 1, left: null });
+    },
     /** Bari file ko lock karne mein browser lamha bhar rukta hai: us se pehle screen par likha aa jaye. */
     async locking(size: number) {
       if (size < 2_000_000) return;
@@ -40,6 +47,8 @@ export function track(id: string, total: number) {
     },
   };
 }
+/** Koi file abhi aa ya ja rahi hai? */
+export const movingFiles = () => stops.size > 0;
 export type Track = ReturnType<typeof track>;
 
 export function stopTransfer(id: string) {
