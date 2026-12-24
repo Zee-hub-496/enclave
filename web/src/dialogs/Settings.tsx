@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { appLock, lessData, native } from '../lib/local';
+import { appLock, lessData } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Theme } from '../types';
 import { checkPin, choosePhoto, removePin, setPin } from '../state/actions';
-import { keepPush } from '../state/notify';
+import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe } from '../state/store';
 import { resync, saveProfile, signOut } from '../state/sync';
@@ -14,6 +14,7 @@ import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
+import { needsHelp } from './Notifications';
 
 const close = () => set({ settings: false });
 
@@ -112,12 +113,6 @@ function Rest() {
   const [locking] = useState(() => appLock.get() !== null);
   const server = useApp((s) => s.server);
   const starred = useApp((s) => Object.keys(s.stars).length);
-  const [canAsk, setCanAsk] = useState(!native && !!window.Notification && Notification.permission === 'default');
-  const notify = async () => {
-    await Notification.requestPermission();
-    setCanAsk(false);
-    void keepPush();
-  };
   const logout = async () => {
     if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
     try {
@@ -130,7 +125,7 @@ function Rest() {
   return (
     <>
       <div className="lines">
-        {canAsk && <Line id="web-notify" icon="bell" onClick={() => void notify()}>Turn on notifications</Line>}
+        <Line id="notify-open" icon="bell" note={needsHelp(health()) ? 'Needs attention' : health().allowed ? 'On' : 'Off'} onClick={() => set({ settings: false, info: { view: 'notifications' } })}>Notifications</Line>
         <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: false, info: { view: 'starred' } })}>Starred messages</Line>
         {server.blocked.length > 0 && <Line id="blocked" icon="block" note={server.blocked.length} onClick={() => set({ settings: false, info: { view: 'blocked' } })}>Blocked people</Line>}
         {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}

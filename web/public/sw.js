@@ -62,8 +62,17 @@ async function describe() {
   return list.sort((a, b) => b.at - a.at)[0];
 }
 
+/** Settings ka "Send a test notification" abhi dabaya gaya ho. */
+async function test() {
+  const store = await caches.open('enclave');
+  const at = await (await store.match('/local/test'))?.text();
+  if (!at) return null;
+  await store.delete('/local/test');
+  return Date.now() - Number(at) < 120_000 ? { tag: 'test', title: 'Enclave', body: 'Notifications are working on this device.' } : null;
+}
+
 self.addEventListener('push', (e) => e.waitUntil((async () => {
-  const n = (await describe().catch(() => null)) ?? { tag: 'enclave', title: 'Enclave', body: 'New message' };
+  const n = (await test().catch(() => null)) ?? (await describe().catch(() => null)) ?? { tag: 'enclave', title: 'Enclave', body: 'New message' };
   await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: '/icon-192.png', data: n.tag });
 })()));
 

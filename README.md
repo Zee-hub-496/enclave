@@ -101,6 +101,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Light and dark mode, and notifications
+- A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
 - A setting to use less data: photos load only when you tap them
 - Drop files straight into a chat on a computer
 
@@ -112,7 +113,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - An admin page, open or invite-only sign-up, and reports
 - Daily backups with restore, and automatic message deletion
-- One command to install and update
+- One command to install and update, or automatic updates from GitHub
 
 </details>
 
@@ -140,7 +141,13 @@ sudo bash update.sh
 sudo tailscale funnel --bg 3000
 ```
 
-`update.sh` also installs later versions. It makes a backup first and keeps all accounts and messages.
+`update.sh` also installs later versions. It makes a backup first, keeps all accounts and messages, and goes back to the old version if the new one does not start.
+
+To let the server test and install every push to `main` by itself ([how it works](docs/server.md#automatic-updates-from-github)):
+
+```bash
+sudo bash auto-update.sh on
+```
 
 **On a VPS**, with Docker Compose and your own domain. HTTPS is set up for you:
 

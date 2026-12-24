@@ -138,6 +138,7 @@ export interface Settings {
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
+  renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
   chats: RawChat[];
@@ -174,6 +175,8 @@ export interface Native {
   chats(json: string): void;
   theme?(dark: boolean): void;
   room?(colour: string): void; // '' = chat band
+  health?(): string; // notification ka haal, JSON (state/notify.ts ka Health)
+  fix?(what: 'allowed' | 'battery' | 'autostart'): void;
   share(text: string): void;
   copy(text: string): void;
   saveStart(name: string, type: string): void;

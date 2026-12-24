@@ -207,13 +207,14 @@ export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => 
 
 // Chhoti ittila. Khule dialog ke andar lagti hai, warna us ke peeche chhup jati.
 const front = () => [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? document.body;
-export function toast(text: string) {
+/** act: dabane par kya ho (warna sirf hatt jati hai). */
+export function toast(text: string, act?: () => void) {
   document.querySelector('.toast')?.remove();
-  const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
+  const el = Object.assign(document.createElement('div'), { className: act ? 'toast notice' : 'toast', textContent: text });
   el.setAttribute('role', 'alert');
   front().append(el);
   const leave = () => Promise.resolve(settled(move(el, [{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, 16px) scale(.96)' }], { duration: 180 }))).then(() => el.remove());
-  el.addEventListener('click', leave);
+  el.addEventListener('click', () => { void leave(); act?.(); });
   setTimeout(leave, Math.max(3500, text.length * 75));
 }
 

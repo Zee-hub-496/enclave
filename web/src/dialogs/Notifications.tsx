@@ -1,0 +1,84 @@
+import { useEffect, useState } from 'react';
+import { native } from '../lib/local';
+import { toast } from '../lib/motion';
+import { api, errorText } from '../lib/net';
+import { health, keepPush, markTest, pushReady, type Health } from '../state/notify';
+import { Button, Icon } from '../ui/basics';
+
+/** Phone ki settings se wapas aate hi taaza haal. */
+export function useHealth() {
+  const [now, setNow] = useState(health);
+  useEffect(() => {
+    const look = () => setNow(health());
+    const timer = setInterval(look, 3000);
+    document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+  }, []);
+  return [now, () => setNow(health())] as const;
+}
+
+function Check({ ok, title, children, fix, label = 'Turn on' }: { ok: boolean | null; title: string; children: string; fix?: () => void; label?: string }) {
+  return (
+    <li className={`check${ok ? ' ok' : ok === false ? ' bad' : ''}`}>
+      <Icon name={ok ? 'one' : 'bell'} />
+      <span className="row-main"><strong>{title}</strong><span>{children}</span></span>
+      {!ok && fix && <Button className="primary small-act" onClick={fix}>{label}</Button>}
+    </li>
+  );
+}
+
+/** Notification na aane ki har wajah aik jagah, sath us ka button. Aakhir mein asli test. */
+export function Notifications() {
+  const [now, look] = useHealth();
+  const [ready, setReady] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!native) void pushReady().then(setReady); }, [now.allowed]);
+  const turnOn = async () => {
+    await Notification.requestPermission();
+    await keepPush();
+    setReady(await pushReady());
+    look();
+  };
+  const test = async () => {
+    setBusy(true);
+    try {
+      await markTest();
+      const { sent } = await api<{ sent: number }>('test-notification', {});
+      toast(sent ? 'Test sent. It should appear within a few seconds.' : 'This device is not connected for notifications yet. Wait a moment and try again.');
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div id="notifications" className="checks">
+      <ul>
+        {native ? <>
+          <Check ok={now.allowed} title="Notifications" fix={() => native!.fix?.('allowed')}>{now.allowed ? 'Allowed on this phone' : 'Blocked on this phone'}</Check>
+          <Check ok={now.battery} title="Battery" fix={() => native!.fix?.('battery')} label="Allow">{now.battery ? 'Enclave may run in the background' : 'Battery saving stops Enclave in the background, so messages arrive late or not at all'}</Check>
+          {now.autostart && <Check ok={null} title="Autostart" fix={() => native!.fix?.('autostart')} label="Open">{'This phone brand closes apps on its own. Turn on Autostart for Enclave, then lock Enclave in your recent apps'}</Check>}
+          <Check ok={now.connected} title="Connection">{now.connected ? 'Connected to your server' : 'Connecting to your server…'}</Check>
+        </> : <>
+          <Check ok={now.allowed} title="Notifications" fix={now.blocked || !now.possible ? undefined : () => void turnOn()}>
+            {now.allowed ? 'Allowed in this browser' : now.blocked ? 'Blocked. Allow notifications for this site in your browser settings' : now.possible ? 'Not turned on yet' : 'On iPhone or iPad, add Enclave to your Home Screen first, then open it from there'}</Check>
+          {now.allowed && <Check ok={ready} title="When Enclave is closed">{ready ? 'You will still be notified' : ready === null ? 'Checking…' : 'This browser can only notify you while Enclave is open'}</Check>}
+        </>}
+      </ul>
+      <Button id="test-notification" className="primary" disabled={busy || !now.allowed} onClick={() => void test()}>{busy ? 'Sending…' : 'Send a test notification'}</Button>
+      <p className="hint">The test comes from your server, the same way a real message does.</p>
+    </div>
+  );
+}
+
+const HIDDEN = 'baithak.notify-later';
+/** Home par yaad dihani, sirf jab kuch waqai band ho. "Not now" do hafte khamosh rakhta hai. */
+export function NotifyStrip({ open }: { open: () => void }) {
+  const [now] = useHealth();
+  const [later, setLater] = useState(() => Number(localStorage.getItem(HIDDEN)) > Date.now());
+  if (later || !needsHelp(now)) return null;
+  return (
+    <div id="notify-strip" className="notify-strip">
+      <Icon name="bell" /><span>{now.allowed ? 'Messages may arrive late on this phone.' : 'Notifications are off on this device.'}</span>
+      <Button className="primary small-act" onClick={open}>Fix</Button>
+      <Button className="quiet small-act" onClick={() => { localStorage.setItem(HIDDEN, String(Date.now() + 14 * 86_400_000)); setLater(true); }}>Not now</Button>
+    </div>
+  );
+}
+export const needsHelp = (h: Health) => (native ? !!native.health && (!h.allowed || !h.battery) : h.possible && !h.allowed && !h.blocked);

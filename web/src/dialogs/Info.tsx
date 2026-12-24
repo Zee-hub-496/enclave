@@ -18,6 +18,7 @@ import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { whenText } from '../screens/Message';
+import { Notifications } from './Notifications';
 
 const close = () => set({ info: null });
 
@@ -47,6 +48,7 @@ function View({ info }: { info: InfoView }) {
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
+    case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }

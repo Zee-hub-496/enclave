@@ -55,7 +55,17 @@ export async function api<T = unknown>(path: string, body?: object): Promise<T> 
     }
   }
 }
+/** Khula hua live connection. Chhoti requests isi se jati hain: naye connection ke 3, 4 chakkar nahi lagte. null: yeh request is raste se nahi. */
+type Road = (path: string, body?: object) => Promise<{ status: number; data: unknown }> | null;
+let road: Road = () => null;
+export const useRoad = (r: Road) => { road = r; };
+
 async function ask<T>(path: string, body?: object): Promise<T> {
+  const live = await road(path, body);
+  if (live) {
+    if (live.status !== 200) throw failure((live.data as { error: string }).error);
+    return live.data as T;
+  }
   let res: Response;
   let data;
   try {

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { gunzipSync } from 'node:zlib';
 import { WebSocket } from 'ws';
 import { createApp } from '../server.js';
 import { lastBackup, listBackups, makeBackup } from '../backup.js';
@@ -17,10 +18,11 @@ const dir = mkdtempSync(join(tmpdir(), 'baithak-'));
 const sealed = (...users) => ({ cid: b(16), box: b(300), keys: Object.fromEntries(users.map((u) => [u, b(104)])) });
 let app, base;
 const pushes = [];
+let busy = 0; // push service itni dafa masroof
 
 before(async () => {
   app = createApp({ dbPath: ':memory:', filesPath: join(dir, 'files'), ttlDays: 7, log: () => {}, trustProxy: true,
-    pushFetch: async (url, opt) => { pushes.push({ url, ...opt }); return { status: url.endsWith('gone') ? 410 : 201 }; } });
+    pushFetch: async (url, opt) => { pushes.push({ url, ...opt }); if (url.endsWith('busy') && busy-- > 0) return { status: 503 }; return { status: url.endsWith('gone') ? 410 : 201 }; } });
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
 });
@@ -30,7 +32,7 @@ class Client {
   async call(path, body, headers = {}) {
     const res = await fetch(`${base}/api/${path}`, {
       method: body ? 'POST' : 'GET',
-      headers: { cookie: this.cookie ?? '', origin: base, 'content-type': 'application/json', ...headers },
+      headers: { cookie: this.cookie ?? '', origin: base, 'content-type': 'application/json', ...(this.ip && { 'x-forwarded-for': this.ip }), ...headers },
       body: body && JSON.stringify(body),
     });
     const set = res.headers.get('set-cookie');
@@ -46,9 +48,9 @@ class Client {
   listen(query = '') {
     const ws = new WebSocket(`${base.replace('http', 'ws')}/ws${query}`, { headers: { cookie: this.cookie ?? '', origin: base } });
     const events = [];
-    ws.on('message', (d) => events.push(JSON.parse(d)));
+    // Pehla ishara server ka apna taaruf hai; baqi asli khabrein.
     return new Promise((resolve, reject) => {
-      ws.on('open', () => resolve({ ws, events }));
+      ws.on('message', (d) => { const e = JSON.parse(d); if (e.type === 'hello') resolve({ ws, events, calls: e.calls }); else events.push(e); });
       ws.on('error', reject);
     });
   }
@@ -982,6 +984,99 @@ test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak
     own.sockets.clear();
     await own.close();
   }
+});
+
+test('khule connection par wohi requests, wohi hadein', async () => {
+  const live = await ali.listen();
+  assert.ok(live.calls.includes('send'));
+  assert.equal(['login', 'signup', 'password', 'delete-account', 'file', 'admin', 'push'].some((p) => live.calls.includes(p)), false);
+  let id = 0;
+  const ask = async (path, body, more = {}) => {
+    const mine = ++id;
+    live.ws.send(JSON.stringify({ id: mine, path, body, ...more }));
+    await until(() => live.events.some((e) => e.type === 'answer' && e.id === mine));
+    return live.events.find((e) => e.type === 'answer' && e.id === mine);
+  };
+  const body = { chat: 'ali:sara', ...sealed('ali', 'sara') };
+  const sent = await ask('send', body);
+  assert.equal(sent.status, 200);
+  // Jawab raste mein kho jaye aur app wohi message dobara (aam raste se) bheje: ek hi rehta hai.
+  assert.equal((await ali.call('send', body)).message.id, sent.data.message.id);
+  assert.ok((await ask('messages?chat=ali%3Asara')).data.messages.some((m) => m.cid === body.cid));
+  assert.equal((await ask('me?brief=1')).data.me.username, 'ali');
+  assert.deepEqual([(await ask('messages?chat=omar%3Asara')).status, (await ask('send', { chat: 'ali:sara' })).data.error], [404, 'bad_request']);
+  for (const [path, b1] of [['admin'], ['file?id=x'], ['password', {}], ['logout', {}], ['../api/admin'], ['constructor'], ['//evil/x']]) assert.equal((await ask(path, b1)).status, 404, path);
+  // Logout ke baad khula connection bhi kuch nahi deta.
+  const c = new Client();
+  assert.equal((await c.signup('khatam')).status, 200);
+  const l2 = await c.listen();
+  app.db.prepare("DELETE FROM sessions WHERE username = 'khatam'").run();
+  l2.ws.send(JSON.stringify({ id: 1, path: 'me' }));
+  await until(() => l2.events.some((e) => e.type === 'answer'));
+  assert.equal(l2.events.find((e) => e.type === 'answer').status, 401);
+  l2.ws.close();
+  // Bara jawab gzip, sirf jab app kahe.
+  const zipped = new Promise((r) => { live.ws.removeAllListeners('message'); live.ws.on('message', (d, binary) => binary && r(d)); });
+  live.ws.send(JSON.stringify({ id: 99, path: 'me', zip: true }));
+  assert.equal(JSON.parse(gunzipSync(await zipped)).data.me.username, 'ali');
+  live.ws.close();
+});
+
+test('app peeche: online nahi, notification push se; mara hua connection khabar nahi khota', async () => {
+  const c = new Client();
+  c.ip = '203.0.113.20'; // aik pate se 30 naye account ki hadd baqi test istemal kar chuke
+  assert.equal((await c.signup('zoya', (await ali.call('invite', {})).code)).status, 200);
+  const chat = 'ali:zoya';
+  const send = () => ali.call('send', { chat, ...sealed('ali', 'zoya') });
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/zoya';
+  assert.equal((await c.call('push', { endpoint, muted: [] })).status, 200);
+  const count = () => pushes.filter((p) => p.url.startsWith(endpoint)).length;
+  const online = async () => (await ali.call('me')).members.find((m) => m.username === 'zoya').online;
+  const live = await c.listen();
+  assert.equal(await online(), true);
+  await send();
+  assert.equal(count(), 0); // app saamne hai
+  live.ws.send('{"away":true}');
+  for (let i = 0; i < 50 && await online(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(await online(), false);
+  await send();
+  assert.equal(count(), 1);
+  assert.ok(live.events.filter((e) => e.type === 'message').length === 2); // connection zinda hai, message bhi aata hai
+  live.ws.send('{"away":false}');
+  for (let i = 0; i < 50 && !await online(); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(await online(), true);
+  // Ab phone ka internet chala jata hai: server ko pata nahi, phir connection toota milta hai.
+  await send();
+  assert.equal(count(), 1);
+  live.ws.terminate();
+  await until(() => count() === 2);
+  // Sab parh liya ho to tootne par khamoshi.
+  const { messages } = await c.call(`messages?chat=${chat}`);
+  const l2 = await c.listen();
+  await send();
+  await c.call('read', { chat, id: messages.at(-1).id + 1 });
+  l2.ws.terminate();
+  await new Promise((r) => setTimeout(r, 60));
+  assert.equal(count(), 2);
+});
+
+test('test notification usi raste se, aur push service masroof ho to dobara', async () => {
+  const c = new Client();
+  c.ip = '203.0.113.20'; // aik pate se 30 naye account ki hadd baqi test istemal kar chuke
+  assert.equal((await c.signup('hina', (await ali.call('invite', {})).code)).status, 200);
+  assert.equal((await c.call('test-notification', {})).sent, 0);
+  const service = await c.listen('?background=1');
+  assert.equal((await c.call('test-notification', {})).sent, 1);
+  await until(() => service.events.some((e) => e.type === 'test'));
+  service.ws.close();
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/hina-busy';
+  await c.call('push', { endpoint, muted: [] });
+  busy = 1;
+  await c.call('test-notification', {});
+  const count = () => pushes.filter((p) => p.url === endpoint).length;
+  assert.equal(count(), 1);
+  for (let i = 0; i < 80 && count() < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(count(), 2);
 });
 
 test('wapas aane par sirf badli hui chats aur log aate hain, aur koi tabdeeli chhooti nahi', async () => {

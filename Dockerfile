@@ -1,5 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
+LABEL app=enclave
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY server.js db.js push.js backup.js ./

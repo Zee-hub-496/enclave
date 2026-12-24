@@ -39,10 +39,11 @@ export async function warmTop() {
   if (get().lessData || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
   // Na parhe hue groups bhi: un mein mera naam aaya ho to list mein nazar aaye.
   const top = chatList(get(), 'all', '').filter((c) => c.last).sort((a, b) => Number(!!b.unread) - Number(!!a.unread)).filter((c, i) => i < 4 || (i < 10 && c.kind === 'group' && c.unread > 1));
-  for (const { id } of top) {
-    if (!get().me || get().offline) return;
-    if (get().chats.get(id)?.loaded === false) await load(id).catch(() => {});
-  }
+  // Teen ek sath: door ke server par aik aik kar ke lane mein kayi second lagte the.
+  const next = async () => {
+    for (let c = top.shift(); c && get().me && !get().offline; c = top.shift()) if (get().chats.get(c.id)?.loaded === false) await load(c.id).catch(() => {});
+  };
+  await Promise.all([next(), next(), next()]);
 }
 
 let going: string | null = null; // jis chat ki taraf ja rahe hain; screen badalne mein lamha lagta hai

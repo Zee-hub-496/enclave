@@ -208,14 +208,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // iPhone aur browsers: app band ho to push service ke zariye khabar.
+  const RETRY = [15_000, 3000];
+  const signal = (s, left = RETRY.length) => pusher.wake(s.endpoint, s.site).then(
+    (alive) => { if (!alive && !closing) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); },
+    () => { if (left) setTimeout(() => { if (!closing) signal(s, left - 1); }, RETRY[left - 1]).unref(); },
+  );
   const wake = (username, chat) => {
     const awake = [...(sockets.get(username) ?? [])].filter((ws) => !ws.background);
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) {
-      // Jis device par app khuli hai usay ishara nahi chahiye.
-      if (awake.some((ws) => ws.sessionHash.equals(s.session)) || JSON.parse(s.muted).includes(chat)) continue;
-      pusher.wake(s.endpoint, s.site)
-        .then((alive) => { if (!alive) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); }, () => {});
+      if (JSON.parse(s.muted).includes(chat)) continue;
+      // Jis device par app khuli hai usay ishara nahi chahiye. Magar connection chup chaap mara hua bhi ho sakta hai:
+      // jab tak device kuch na bole, chat yaad rakhte hain, aur connection toota nikle to ishara tab jata hai.
+      const here = awake.filter((ws) => ws.sessionHash.equals(s.session));
+      if (here.length) for (const ws of here) ws.unsure.add(chat); else signal(s);
     }
+  };
+  /** Connection jawab diye baghair mar gaya: is dauran jo aaya us ki khabar is device ko nahi mili. */
+  const wakeMissed = (username, ws) => {
+    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent LIMIT 1').get(chat, username, username);
+    if (![...ws.unsure].some(waiting) || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
+    for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s);
   };
 
   // ---------- helpers ----------
@@ -248,7 +260,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const extendSession = (req, res) => {
     const h = sessionHash(req);
     const { expires } = q('SELECT expires FROM sessions WHERE hash = ?').get(h);
-    if (expires - Date.now() > SESSION_MS - 7 * DAY) return;
+    if (expires - Date.now() > SESSION_MS - 7 * DAY) return false;
+    if (!res) return true; // live connection par cookie nahi di ja sakti: app aik aam request karti hai
     q('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() + SESSION_MS, h);
     res.setHeader('Set-Cookie', cookie(req, /(?:^|;\s*)sid=([A-Za-z0-9_-]+)/.exec(req.headers.cookie)[1], SESSION_MS / 1000));
   };
@@ -449,7 +462,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   const secured = {
     'GET /api/me'({ me, req, res, url }) {
-      extendSession(req, res);
+      const renew = extendSession(req, res);
       // brief: sirf notification banane ke liye, photos aur messages ke baghair.
       const brief = url.searchParams.has('brief');
       // since: app ke paas is nishan tak ki list hai. Jo tab se nahi badla us ki sirf khabar jati hai ke wohi hai.
@@ -497,6 +510,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
         },
+        ...(renew && !res && { renew }),
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
         canInvite: !!me.is_admin || setting('join') === 'open',
         reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
@@ -981,6 +995,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
 
+    /** Usi raste se jis se asli khabar aati hai: Android service ka connection, ya browser ki push service. */
+    'POST /api/test-notification'({ me, req }) {
+      limit(`test|${me.username}`, 20);
+      const h = sessionHash(req);
+      const service = [...(sockets.get(me.username) ?? [])].filter((ws) => ws.service && ws.sessionHash.equals(h));
+      for (const ws of service) ws.send('{"type":"test"}');
+      const subs = q('SELECT * FROM push_subs WHERE username = ?').all(me.username).filter((s) => h.equals(s.session));
+      for (const s of subs) signal(s);
+      return { sent: service.length + subs.length };
+    },
+
     'POST /api/delete-account'({ me, body }) {
       limit(`login|${me.username}`, 60);
       if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
@@ -1111,6 +1136,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return body;
   };
 
+  const failed = (e) => {
+    if (e instanceof HttpError) return [e.status, { error: e.code }];
+    log('server error:', e);
+    return [500, { error: 'server' }];
+  };
   const handleApi = async (req, res, url) => {
     const key = `${req.method} ${url.pathname}`;
     const ctx = { req, res, url };
@@ -1136,9 +1166,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       try {
         out = await handleApi(req, res, url);
       } catch (e) {
-        if (!(e instanceof HttpError)) log('server error:', e);
-        status = e instanceof HttpError ? e.status : 500;
-        out = { error: e instanceof HttpError ? e.code : 'server' };
+        [status, out] = failed(e);
       }
       if (res.headersSent) return; // file download khud jawab bhejta hai
       let body = Buffer.from(JSON.stringify(out));
@@ -1168,7 +1196,24 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   server.requestTimeout = 30 * 60_000; // dheeme internet par 25 MB ki file bhi poori aa sake
 
   // ---------- WebSocket: server -> app, foran khabar ----------
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
+  const LIVE = ['me', 'messages', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
+    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete'];
+  const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
+  const answer = async (ws, req, m) => {
+    let status = 200, data;
+    try {
+      const url = new URL(`/api/${m.path}`, 'http://x');
+      const key = `${m.body ? 'POST' : 'GET'} ${url.pathname}`;
+      if (!LIVE.includes(url.pathname.slice(5)) || !Object.hasOwn(secured, key)) fail(404, 'not_found');
+      const me = currentUser(req) || fail(401, 'signed_out');
+      data = await secured[key]({ me, req, url, body: m.body });
+    } catch (e) { [status, data] = failed(e); }
+    const text = JSON.stringify({ type: 'answer', id: m.id, status, data });
+    const out = m.zip && text.length > 1400 ? await promisify(gzip)(text) : text;
+    if (ws.readyState === 1) ws.send(out);
+  };
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 400_000 });
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
     const background = req.url === '/ws?background=1';
@@ -1179,32 +1224,48 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if ((sockets.get(name)?.size ?? 0) >= 20) return ws.close(4008);
       ws.sessionHash = sessionHash(req);
       ws.alive = true;
-      ws.on('pong', () => { ws.alive = true; });
+      ws.unsure = new Set(); // in chats ki khabar bheji, magar abhi pakka nahi ke pohanchi
+      ws.on('pong', () => { ws.alive = true; ws.unsure.clear(); });
       ws.on('error', () => {});
-      ws.background = background;
-      const wasOnline = isOnline(name);
-      if (!sockets.has(name)) sockets.set(name, new Set());
-      sockets.get(name).add(ws);
-      if (!background && !wasOnline) { push(name, { type: 'presence', username: name, online: true }); pushPresence(name, { type: 'presence', username: name, online: true }); }
-      // App se sirf ek cheez aati hai: "likh raha hai" / "record kar raha hai".
+      ws.background = ws.service = background;
+      // "Online" tabhi badalta hai jab pehli khirki khule ya aakhri band ho.
+      const change = (act) => {
+        const was = isOnline(name);
+        act();
+        const online = isOnline(name);
+        if (was === online) return;
+        if (online) { push(name, { type: 'presence', username: name, online }); pushPresence(name, { type: 'presence', username: name, online }); return; }
+        const lastSeen = Date.now();
+        q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
+        pushPresence(name, { type: 'presence', username: name, online, lastSeen });
+      };
+      change(() => {
+        if (!sockets.has(name)) sockets.set(name, new Set());
+        sockets.get(name).add(ws);
+      });
+      ws.send(HELLO);
       let lastTyping = 0;
       ws.on('message', (data) => {
         let m;
         try { m = JSON.parse(data); } catch { return; }
-        if (isObject(m) && m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
-        if (!isObject(m) || !['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
+        if (!isObject(m)) return;
+        ws.unsure.clear();
+        if (m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
+        if (Number.isSafeInteger(m.id) && typeof m.path === 'string' && (m.body === undefined || isObject(m.body))) return void answer(ws, req, m);
+        // App peeche gayi: connection thori der rehta hai taake wapsi foran ho, magar "online" nahi, aur notification push se jati hai.
+        if (typeof m.away === 'boolean') return background ? undefined : change(() => { ws.background = m.away; });
+        if (!['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
         if (settingsOf(name).no_typing) return; // "likh raha hai" chhupaya hua
         if (findChat(name, m.chat)) for (const u of usersIn(m.chat)) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });
       });
-      ws.on('close', () => {
-        const set = sockets.get(name);
-        set.delete(ws);
-        if (!set.size) sockets.delete(name);
-        if (background || isOnline(name)) return;
-        const lastSeen = Date.now();
-        q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
-        pushPresence(name, { type: 'presence', username: name, online: false, lastSeen });
+      ws.on('close', (code) => {
+        change(() => {
+          const set = sockets.get(name);
+          set.delete(ws);
+          if (!set.size) sockets.delete(name);
+        });
+        if (code === 1006 && !closing) wakeMissed(name, ws);
       });
     });
   });

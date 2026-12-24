@@ -279,6 +279,13 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .info-hint { padding: 0 26px 10px; }
 .privacy-note { padding: 0 26px 8px; margin: 0; }
 .member-row { display: flex; align-items: center; gap: 8px; padding-right: 20px; } .member-row .person { flex: 1; min-width: 0; }
+.notify-strip { display: flex; align-items: center; gap: 10px; padding: 10px 14px 9px 22px; background: var(--warn); font-size: 15.5px; line-height: 1.3; }
+.notify-strip > svg { width: 20px; height: 20px; } .notify-strip > span { flex: 1; }
+.checks ul { margin: 0 0 16px; padding: 0; list-style: none; }
+.check { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.check > svg { color: var(--soft); } .check.ok > svg { color: var(--firoza); } .check.bad > svg { color: var(--bad); }
+.check .row-main { display: grid; gap: 1px; flex: 1; white-space: normal; } .check .row-main > span { color: var(--soft); font-size: 15px; line-height: 1.35; white-space: normal; }
+.checks > .hint { margin-top: 10px; }
 .small-act { flex: none; padding: 6px 10px 4px; font-size: 14px; }
 .timer-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; color: var(--soft); font-size: 13px; font-weight: 600; vertical-align: middle; } .timer-mark svg { width: 15px; height: 15px; }
 .rec-time.late { color: var(--stop); }
@@ -611,6 +618,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .viewer footer { min-width: 0; padding: 0 22px; } .viewer p { padding: 14px 0; font-size: 23px; line-height: 1.25; color: #fff; margin: 0; } .viewer .strip { width: fit-content; max-width: 100%; margin: 8px auto 10px; }
 .viewer .quiet { box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .4); }
 .toast { position: fixed; left: 50%; bottom: max(140px, calc(env(safe-area-inset-bottom) + 132px)); z-index: 9; width: max-content; max-width: min(420px, calc(100vw - 40px)); padding: 12px 18px 10px; background: var(--lamp); color: var(--on-lamp); border-radius: 18px; font-weight: 600; line-height: 1.3; box-shadow: 0 10px 30px rgb(0 0 0 / .3); transform: translateX(-50%); animation: toast .2s var(--glide); }
+.toast.notice { top: calc(88px + env(safe-area-inset-top)); bottom: auto; max-height: 4.2em; overflow: hidden; cursor: pointer; }
 @keyframes toast { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 /* contacts */

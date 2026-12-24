@@ -35,6 +35,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import androidx.core.content.FileProvider
+import org.json.JSONObject
 import java.io.File
 
 class MainActivity : Activity() {
@@ -229,12 +230,20 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Get messages instantly?")
             .setMessage("To save battery, Android can pause apps in the background, which delays messages. Allow Enclave on the next screen to avoid this.")
-            .setPositiveButton("Continue") { _, _ ->
-                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-            }
+            .setPositiveButton("Continue") { _, _ -> openBattery() }
             .setNegativeButton("Not now", null)
             .show()
     }
+    @SuppressLint("BatteryLife")
+    private fun openBattery() = open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+    private fun appPage() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+    /** Har phone har safha nahi rakhta: na khule to app ka apna safha. */
+    private fun open(intent: Intent) {
+        try { startActivity(intent) } catch (_: Exception) { runCatching { startActivity(appPage()) } }
+    }
+    /** Xiaomi, Oppo, Vivo, Infinix waghera ka "Autostart" safha, agar is phone par hai. */
+    private fun autostart(): Intent? = AUTOSTART.map { (app, page) -> Intent().setClassName(app, page) }
+        .firstOrNull { packageManager.resolveActivity(it, 0) != null }
 
     /** app.js inhein bulata hai. */
     private inner class Bridge {
@@ -243,6 +252,7 @@ class MainActivity : Activity() {
             CookieManager.getInstance().flush()
             session.signedIn = true
             ChatService.wake(this@MainActivity)
+            WatchJob.start(this@MainActivity)
             askPermissions()
         }
 
@@ -250,6 +260,7 @@ class MainActivity : Activity() {
         fun signedOut() = runOnUiThread {
             session.clear()
             ChatService.stop(this@MainActivity)
+            WatchJob.stop(this@MainActivity)
             Notifier(this@MainActivity).clear()
         }
 
@@ -264,6 +275,23 @@ class MainActivity : Activity() {
         fun room(colour: String) = runOnUiThread {
             room = colour.takeIf { Regex("#[0-9a-f]{6}").matches(it) }?.let(Color::parseColor)
             paint(session.dark ?: isNight(), room)
+        }
+
+        /** Settings > Notifications: kya chal raha hai aur kya band hai. */
+        @JavascriptInterface
+        fun health(): String = JSONObject()
+            .put("allowed", Notifier(this@MainActivity).allowed)
+            .put("battery", getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
+            .put("autostart", autostart() != null)
+            .put("connected", ChatService.connected).toString()
+
+        @JavascriptInterface
+        fun fix(what: String) = runOnUiThread {
+            when (what) {
+                "allowed" -> open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                "battery" -> openBattery()
+                "autostart" -> open(autostart() ?: appPage())
+            }
         }
 
         @JavascriptInterface
@@ -306,6 +334,11 @@ class MainActivity : Activity() {
         /** Message mein aaye link hamesha phone ke browser mein khulte hain, app ke andar kabhi nahi. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
+            // App ka apna safha ("Reload Enclave") andar hi khulta hai; onPageFinished tak notification wali chat rukti hai.
+            if (request.isForMainFrame && url.toString() == Session.SERVER + "/") {
+                pageReady = false
+                return false
+            }
             if (request.hasGesture() && url.scheme in listOf("http", "https")) {
                 try { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (_: ActivityNotFoundException) {}
             }
@@ -357,6 +390,21 @@ class MainActivity : Activity() {
     companion object {
         @Volatile var visible = false
             private set
+
+        private val AUTOSTART = listOf(
+            "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
+            "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
+            "com.oppo.safe" to "com.oppo.safe.permission.startup.StartupAppListActivity",
+            "com.oplus.safecenter" to "com.oplus.safecenter.permission.startup.StartupAppListActivity",
+            "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+            "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager",
+            "com.huawei.systemmanager" to "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.hihonor.systemmanager" to "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+            "com.letv.android.letvsafe" to "com.letv.android.letvsafe.AutobootManageActivity",
+            "com.asus.mobilemanager" to "com.asus.mobilemanager.entry.FunctionActivity",
+        )
 
         private const val ASK_NOTIFICATIONS = 1
         private const val ASK_MIC = 2

@@ -30,6 +30,27 @@ The Docker container and volume are still called `baithak`, the app's first name
 
 If your server already offers an APK, copy `public/enclave.apk` from the old folder into this one before updating. It is not part of this repository.
 
+If the new version does not start, the script goes back to the old one and its data. Settings such as `MESSAGE_DAYS` only have to be given once; later updates keep them.
+
+## Automatic updates from GitHub
+
+```bash
+sudo bash auto-update.sh on
+```
+
+The server then looks at the `main` branch every 5 minutes. For each new version it:
+
+1. downloads it and builds it next to the running one,
+2. runs the server tests in a container without a network connection,
+3. makes a backup, switches over, and checks that Enclave answers. If not, it goes back to the old version and its data.
+
+Enclave is unreachable for a few seconds during the switch. A version that failed twice is skipped until the next push. `sudo bash auto-update.sh status` shows what happened last, `now` looks right away, and `off` stops it.
+
+- **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer. After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again.
+- The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
+- The Android app is not updated this way. Its APK contains your server's address and is not on GitHub. Your current `public/enclave.apk` stays in place. After building a new one, copy it there and run `update.sh`.
+- A fork must change `REPO` at the top of `auto-update.sh`.
+
 ## Install on a VPS with a domain
 
 Point the domain's A record at the server and open ports 80 and 443. Create a `.env` file:
