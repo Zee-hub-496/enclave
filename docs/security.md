@@ -15,7 +15,7 @@
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
 | Group names and photos, profile photos, status text | The server cannot open them |
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
-| View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it |
+| View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
 | Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
 | Scheduled messages | Locked on your device when you schedule them. The server cannot open them, but sees **when** they will be sent |

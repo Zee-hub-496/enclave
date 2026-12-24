@@ -165,7 +165,7 @@ export async function openOnce(item: Item) {
   const me = get().me?.username;
   if (!file?.id || !item.id || !me || item.from === me || item.opened?.includes(me) || get().once) return;
   try {
-    const { url } = await fileBlob(file);
+    const { url } = await fileBlob(file, true);
     try { await Object.assign(new Image(), { src: url }).decode(); } catch { return toast('This photo could not be opened.'); }
     await api('open', { id: item.id });
     if (get().me) set({ once: { item, url } });

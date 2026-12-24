@@ -356,12 +356,13 @@ test('ek dafa wali photo: har shakhs ek dafa, bhejne wala kabhi nahi, aur sab de
   assert.equal((await ali.call('group', { id: group, ...sealed('ali', 'sara', 'omar') })).status, 200);
   const put = async () => (await (await fetch(`${base}/api/file?chat=${group}`, { method: 'POST', headers: { cookie: ali.cookie, origin: base }, body: 'band photo' })).json()).id;
   const file = await put();
-  const fetchAs = async (c) => (await fetch(`${base}/api/file?id=${file}`, { headers: { cookie: c.cookie } })).status;
+  const fetchAs = async (c, ask = '&once=1') => (await fetch(`${base}/api/file?id=${file}${ask}`, { headers: { cookie: c.cookie } })).status;
   const all = sealed('ali', 'sara', 'omar');
   assert.equal((await ali.call('send', { chat: group, ...all, once: true })).status, 400); // file ke baghair nahi
   const { id } = (await ali.call('send', { chat: group, ...all, file, once: true })).message;
   const opened = async (c) => (await c.call(`messages?chat=${group}`)).messages.find((m) => m.id === id).opened;
 
+  assert.equal(await fetchAs(sara, ''), 404); // purani app isay aam photo samajhti, is liye use milti hi nahi
   assert.deepEqual([await fetchAs(ali), await fetchAs(sara), await fetchAs(sara)], [404, 200, 200]); // adhoora download dobara ho sakta hai
   assert.equal((await ali.call('open', { id })).status, 404);
   assert.equal((await sara.call('open', { id })).status, 200);

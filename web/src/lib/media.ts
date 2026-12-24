@@ -9,12 +9,12 @@ import { stopTransfers, track } from './transfers';
 export interface Opened { url: string; blob: Blob }
 const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
 
-export function fileBlob(file: FileInfo): Promise<Opened> {
+export function fileBlob(file: FileInfo, once = false): Promise<Opened> {
   const { id, key } = file;
   if (!id || !key) return Promise.reject(failure('no_file'));
   let job = urls.get(id);
   if (!job) {
-    const mine = job = fetchFile(id, key, file);
+    const mine = job = fetchFile(id, key, file, once);
     job.catch(() => { if (urls.get(id) === mine) urls.delete(id); });
     urls.set(id, job);
   }
@@ -22,10 +22,10 @@ export function fileBlob(file: FileInfo): Promise<Opened> {
 }
 /** File pehle se utri hui hai (ya utar rahi hai): dikhane mein koi data nahi lagta. */
 export const hasFile = (id: string) => urls.has(id);
-async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opened> {
+async function fetchFile(id: string, key: string, file: FileInfo, once: boolean): Promise<Opened> {
   const job = track(id, file.size);
   try {
-    const data = await download(id, job);
+    const data = await download(id, job, once);
     await job.locking(data.length);
     if (job.signal.aborted) throw failure('stopped');
     const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
