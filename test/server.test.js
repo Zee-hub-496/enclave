@@ -256,7 +256,9 @@ test('message foran pohanchta hai, retry se double nahi hota, teesra nahi dekh s
   assert.deepEqual([now.box, now.edited, now.id], [edit.box, true, id]);
 
   assert.equal((await sara.call('delete', { id })).status, 404);
+  const before = (await chatOf(sara, 'ali:sara')).unread;
   assert.equal((await ali.call('delete', { id })).status, 200);
+  assert.equal((await chatOf(sara, 'ali:sara')).unread, Math.max(0, before - 1)); // mitaya hua na parha nahi ginta
   // Jagah rehti hai, mawad nahi
   const gone = (await sara.call('messages?chat=ali:sara')).messages.find((m) => m.id === id);
   assert.deepEqual([gone.gone, gone.box, gone.key, gone.reactions.length], [true, '', null, 0]);

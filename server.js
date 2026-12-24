@@ -225,7 +225,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Connection jawab diye baghair mar gaya: is dauran jo aaya us ki khabar is device ko nahi mili. */
   const wakeMissed = (username, ws) => {
-    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent LIMIT 1').get(chat, username, username);
+    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(chat, username, username);
     if (![...ws.unsure].some(waiting) || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s);
   };
@@ -471,14 +471,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const same = (key) => since !== null && !q('SELECT 1 FROM changed WHERE key = ? AND n > ?').get(key, since);
       const arrived = [];
       // Notification sirf un messages ki jo khamosh nahi bheje gaye.
-      const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
+      const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent AND NOT gone ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
       const asking = (chat) => {
         const list = q('SELECT username, ts FROM group_requests WHERE chat = ? ORDER BY ts').all(chat);
         return { asking: list.map((r) => r.username), askedAt: list.at(-1)?.ts ?? 0 };
       };
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
-        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
+        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND NOT gone AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
           .get(c.id, me.username, c.read_id, c.since, me.username).n;
         if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
         const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);

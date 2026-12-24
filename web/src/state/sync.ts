@@ -10,7 +10,7 @@ import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, kept
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
-import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
+import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
@@ -28,6 +28,16 @@ export const fresh = new Set<string>();
 export const rows = new Map<string, HTMLElement>();
 
 export const eyes = (): Eyes => ({ me: myself(), people: get().people });
+// Sab ke liye mitaya gaya message: sitara aur yaad dihani bhi khatam (baad mein render ke dauran, taake state badalte waqt state na badle).
+onGone((cid) => {
+  const s = get();
+  if (!s.me || (!s.stars[cid] && !s.reminders[cid])) return;
+  queueMicrotask(() => {
+    const now = get();
+    if (!now.me) return;
+    set({ stars: stars.set(now.me.username, cid, undefined), reminders: reminders.set(now.me.username, cid, undefined) });
+  });
+});
 
 // ---------- server se data ----------
 let first = true;
@@ -467,7 +477,6 @@ function onEvent(e: ServerEvent) {
   switch (e.type) {
     case 'message': return addMessage(chat.id, e.message);
     case 'update': {
-      if (e.message.gone && get().stars[e.message.cid]) set({ stars: stars.set(myself().username, e.message.cid, undefined) });
       const item = readMessage(eyes(), e.message);
       if (chat.last?.id === item.id) keepNews(chat, e.message);
       updateInPage(e.message);
