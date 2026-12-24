@@ -228,7 +228,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Connection jawab diye baghair mar gaya: is dauran jo aaya us ki khabar is device ko nahi mili. */
   const wakeMissed = (username, ws) => {
-    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent LIMIT 1').get(chat, username, username);
+    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent AND NOT gone LIMIT 1').get(chat, username, username);
     if (![...ws.unsure].some(waiting) || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s);
   };
@@ -312,7 +312,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const mine = (username, list) => list.map(({ from, cid, box, keys }) => ({ from, cid, box, key: keys[username] ?? null }));
     return (username) => ({
       id: m.id, chat: m.chat, from: m.sender, cid: m.cid, box: m.box, ts: m.ts, edited: !!m.edited, expires: m.expires ?? null,
-      v1: m.keys === null, key: keys && (keys[username] ?? null),
+      v1: m.keys === null && !m.gone, key: keys && (keys[username] ?? null), ...(m.gone ? { gone: true } : {}),
       reactions: mine(username, reactions), votes: mine(username, votes),
       ...(m.once ? { opened: openedFor(username, m) } : {}),
     });
@@ -324,6 +324,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const messageById = (id) => (Number.isSafeInteger(id) && q('SELECT * FROM msgs WHERE id = ?').get(id)) || fail(404, 'no_message');
   // Jo message user ne sirf apne liye mitaya woh use kahin nahi dikhta.
   const NOT_HIDDEN = 'NOT EXISTS (SELECT 1 FROM hidden h WHERE h.username = ? AND h.message = msgs.id)';
+  /** Mitaye hue message ki jagah sirf us app ko jati hai jo usay dikhana janti hai (gone=1). Purani app usay "khul na saka" samajhti. */
+  const withGone = (url) => (url.searchParams.has('gone') ? '' : ' AND NOT gone');
   // Chat mein tike hue messages, naya pehle. Jo member ke judne se pehle ke hain woh use nahi dikhte.
   const MAX_PINS = 3;
   const pinsOf = (username, chat, since) => q(`SELECT msgs.* FROM pins p JOIN msgs ON msgs.id = p.message
@@ -474,17 +476,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const same = (key) => since !== null && !events.changed(key, since);
       const arrived = [];
       // Notification sirf un messages ki jo khamosh nahi bheje gaye.
-      const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
+      const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent AND NOT gone ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
       const asking = (chat) => {
         const list = q('SELECT username, ts FROM group_requests WHERE chat = ? ORDER BY ts').all(chat);
         return { asking: list.map((r) => r.username), askedAt: list.at(-1)?.ts ?? 0 };
       };
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
-        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
+        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND NOT gone AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
           .get(c.id, me.username, c.read_id, c.since, me.username).n;
         if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
-        const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
+        const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN}${withGone(url)} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
         if (newest && setDelivered(c.id, me.username, newest.id)) arrived.push([c.id, newest.id]);
         const info = c.info && JSON.parse(c.info);
         return {
@@ -534,7 +536,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { messages: [], more: false };
       const chat = requireChat(me, id);
       const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-      const rows = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND id < ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT ?`)
+      const rows = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND id < ? AND ${NOT_HIDDEN}${withGone(url)} ORDER BY id DESC LIMIT ?`)
         .all(chat.id, chat.since, before, me.username, PAGE + 1);
       return { messages: rows.slice(0, PAGE).reverse().map((m) => messageFor(me.username, m)), more: rows.length > PAGE };
     },
@@ -629,6 +631,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
     'POST /api/edit'({ me, body }) {
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       requireChat(me, m.chat);
       const { cid, box, keys } = checkSealed(body);
       if (m.sender !== me.username || m.cid !== cid) fail(404, 'no_message');
@@ -653,6 +656,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/react'({ me, body }) {
       limit(`react|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       const sealed = body.box ? checkSealed(body) : null;
       together(() => {
@@ -666,6 +670,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/pin'({ me, body }) {
       limit(`pin|${me.username}`, 60, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       const chat = requireChat(me, m.chat);
       if (chat.since >= m.id) fail(404, 'no_message');
       if (typeof body.pinned !== 'boolean') fail(400, 'bad_request');
@@ -717,6 +722,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/vote'({ me, body }) {
       limit(`vote|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
+      if (m.gone) fail(404, 'no_message');
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
       if (m.closes !== null && m.closes <= Date.now()) fail(403, 'poll_closed');
       const sealed = body.box ? checkSealed(body) : null;
@@ -791,9 +797,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     'POST /api/delete'({ me, body }) {
       const m = messageById(body.id);
       if (m.sender !== me.username) fail(404, 'no_message');
-      q('DELETE FROM msgs WHERE id = ?').run(m.id);
+      if (m.gone) return { ok: true };
+      // WhatsApp ki tarah jagah rehti hai: mawad, chaabiyan, file, reactions, vote, pin aur purani likhai sab mit jate hain.
+      together(() => {
+        q("UPDATE msgs SET box = '', keys = '{}', file = NULL, once = 0, closes = NULL, edited = 0, gone = 1 WHERE id = ?").run(m.id);
+        for (const t of ['reactions', 'votes', 'pins', 'edits', 'opened']) q(`DELETE FROM ${t} WHERE message = ?`).run(m.id);
+      });
       if (m.file) dropFiles([{ id: m.file }]);
-      pushChat(m.chat, { type: 'deleted', chat: m.chat, id: m.id });
+      // "deleted" se notification hatti hai aur purani app message hata deti hai; nayi app us ki jagah dikhati hai.
+      const copyFor = readyMessage(messageById(m.id));
+      for (const u of usersIn(m.chat)) if (sockets.has(u)) push(u, { type: 'deleted', chat: m.chat, id: m.id, message: copyFor(u) });
       return { ok: true };
     },
 

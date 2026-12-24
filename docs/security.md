@@ -27,6 +27,7 @@
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
+| Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Recent messages and unsent messages on your device | Kept so the app opens without internet: the last 50 messages of up to 40 chats, still locked, and anything not sent yet, locked with your own key. Logging out deletes them. A message deleted for everyone is removed the next time the device connects |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |

@@ -289,7 +289,7 @@ export async function exportChat(chatId: string) {
   const lines = [`Chat: ${title}`, `Exported from Enclave on ${when(Date.now())}`, ''];
   for (const i of sorted(chat).filter((x) => x.id)) {
     const c = i.content;
-    let text = c ? named(s, chat, c.text) : '[This message could not be opened]';
+    let text = c?.deleted ? '[This message was deleted]' : c ? named(s, chat, c.text) : '[This message could not be opened]';
     if (c?.kind === 'poll') {
       text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
     } else if (c?.sticker) {

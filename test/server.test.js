@@ -256,8 +256,22 @@ test('message foran pohanchta hai, retry se double nahi hota, teesra nahi dekh s
   assert.deepEqual([now.box, now.edited, now.id], [edit.box, true, id]);
 
   assert.equal((await sara.call('delete', { id })).status, 404);
+  const before = (await chatOf(sara, 'ali:sara')).unread;
   assert.equal((await ali.call('delete', { id })).status, 200);
-  assert.equal((await sara.call('messages?chat=ali:sara')).messages.length, 0);
+  assert.equal((await chatOf(sara, 'ali:sara')).unread, Math.max(0, before - 1)); // mitaya hua na parha nahi ginta
+  // Jagah rehti hai, mawad nahi
+  const gone = (await sara.call('messages?gone=1&chat=ali:sara')).messages.find((m) => m.id === id);
+  assert.deepEqual([gone.gone, gone.box, gone.key, gone.reactions.length], [true, '', null, 0]);
+  assert.equal((await ali.call('edit', { id, ...sealed('ali', 'sara'), cid: body.cid })).status, 404);
+  assert.equal((await sara.call('react', { id, ...sealed('ali', 'sara') })).status, 404);
+  assert.equal((await ali.call('delete', { id })).status, 200);
+  // Purani app ko jagah nahi dikhti: na chat mein, na list mein. Khabar "deleted" hi rehti hai, taake notification hatay.
+  assert.ok(!(await sara.call('messages?chat=ali:sara')).messages.some((m) => m.id === id));
+  const newest = async (query) => (await sara.call(`me${query}`)).chats.find((c) => c.id === 'ali:sara').last;
+  assert.deepEqual([(await newest('?gone=1')).gone, (await newest(''))?.id === id], [true, false]);
+  await until(() => live.events.some((e) => e.type === 'deleted'));
+  const told = live.events.find((e) => e.type === 'deleted' && e.id === id);
+  assert.deepEqual([told.message.gone, told.message.box], [true, '']);
   live.ws.close(); other.ws.close();
 });
 
@@ -390,7 +404,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -694,11 +708,26 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
   again.close();
+});
+
+test('version 12 ya 13 ki har shakal version 14 par poori hoti hai', () => {
+  // Live server ka 13 (event log, gone nahi), aur kisi laptop ke 12 ki dono shaklein
+  for (const [name, drop, from] of [['v12-stories', 'ALTER TABLE msgs DROP COLUMN gone', 12], ['v12-gone', 'DROP TABLE story_views; DROP TABLE stories', 12], ['v13-log', 'ALTER TABLE msgs DROP COLUMN gone', 13]]) {
+    const path = join(dir, `${name}.db`);
+    const db = openDb(path);
+    db.exec(`${drop}; PRAGMA user_version = ${from}`);
+    db.close();
+    const again = openDb(path);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
+    assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
+    assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
+    again.close();
+  }
 });
 
 test('pehle version ka data naye version mein mehfooz rehta hai', () => {
@@ -859,7 +888,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 14);
   await b2.close();
 });
 

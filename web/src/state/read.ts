@@ -48,8 +48,14 @@ export function checked(c: unknown): Content | null {
     ...((kind === 'image' ? c.once !== true : kind === 'video' && !!file?.thumb) && text(c.album) && { album: text(c.album).slice(0, 40) }) };
 }
 
+/** Mitaye hue message ki is device par rakhi nakal (sitara, yaad dihani) bhi mitao, chahe khabar baad mein aaye. */
+let forgetGone: (cid: string) => void = () => {};
+export const onGone = (fn: (cid: string) => void) => { forgetGone = fn; };
 export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   const me = eyes.me.username;
+  // Sab ke liye mitaya hua: kholne ko kuch nahi, sirf "This message was deleted".
+  if (raw.gone) forgetGone(raw.cid);
+  if (raw.gone) return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, content: { kind: 'text', text: '', deleted: true }, reactions: [], votes: [] };
   let content: unknown = null;
   if (raw.v1) {
     const peer = raw.chat.split(':').find((u) => u !== me)!;

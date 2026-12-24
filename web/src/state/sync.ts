@@ -10,7 +10,7 @@ import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, kept
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
-import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
+import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
@@ -28,6 +28,16 @@ export const fresh = new Set<string>();
 export const rows = new Map<string, HTMLElement>();
 
 export const eyes = (): Eyes => ({ me: myself(), people: get().people });
+// Sab ke liye mitaya gaya message: sitara aur yaad dihani bhi khatam (baad mein render ke dauran, taake state badalte waqt state na badle).
+onGone((cid) => {
+  const s = get();
+  if (!s.me || (!s.stars[cid] && !s.reminders[cid])) return;
+  queueMicrotask(() => {
+    const now = get();
+    if (!now.me) return;
+    set({ stars: stars.set(now.me.username, cid, undefined), reminders: reminders.set(now.me.username, cid, undefined) });
+  });
+});
 
 // ---------- server se data ----------
 let first = true;
@@ -38,7 +48,7 @@ const outdated = new Map<string, number>();
 async function refresh(early?: Promise<FreshList>) {
   const turn = ++asked;
   // Wapas aane par server sirf badli hui cheezein deta hai. Milana mumkin na ho to poori list.
-  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me'))!;
+  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me?gone=1'))!;
   if (turn < shown) return;
   apply(data);
   shown = turn;
@@ -152,7 +162,7 @@ export async function holdingEvents<T>(work: () => Promise<T>): Promise<T> {
 }
 
 const page = (chat: string, before?: number) =>
-  api<{ messages: RawMessage[]; more: boolean }>(`messages?chat=${encodeURIComponent(chat)}${before ? `&before=${before}` : ''}`);
+  api<{ messages: RawMessage[]; more: boolean }>(`messages?gone=1&chat=${encodeURIComponent(chat)}${before ? `&before=${before}` : ''}`);
 
 /** Purane messages ka agla safha. */
 export async function loadOlder(id: string) {
@@ -462,20 +472,15 @@ function onEvent(e: ServerEvent) {
     if (p) set({ people: new Map(s.people).set(p.username, { ...p, online: e.online, lastSeen: e.lastSeen ?? p.lastSeen }) });
     return;
   }
-  const chat = s.chats.get('message' in e ? e.message.chat : e.chat);
+  const chat = s.chats.get('chat' in e ? e.chat : e.message.chat);
   if (!chat) return resyncSoon();
   switch (e.type) {
     case 'message': return addMessage(chat.id, e.message);
-    case 'update': {
-      const item = readMessage(eyes(), e.message);
-      if (chat.last?.id === item.id) keepNews(chat, e.message);
-      updateInPage(e.message);
-      return patchChat(chat.id, (c) => ({
-        items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
-        last: c.last?.id === item.id ? item : c.last,
-        pinned: c.pinned.map((p) => (p.id === item.id ? item : p)),
-      }));
-    }
+    case 'deleted':
+      if (!e.message) return dropMessage(chat, e.id);
+      if (chat.unread) resyncSoon(); // mitaya hua bina parhe mein nahi ginta
+      return changeMessage(chat, e.message);
+    case 'update': return changeMessage(chat, e.message);
     case 'hidden': {
       dropIds(chat.id, e.ids);
       dropFromPage(chat.id, e.ids);
@@ -499,24 +504,36 @@ function onEvent(e: ServerEvent) {
       }, 5000);
       return;
     }
-    case 'deleted': {
-      dropFromPage(chat.id, [e.id]);
-      const item = [...chat.items.values()].find((i) => i.id === e.id);
-      const drop = () => {
-        const now = get().chats.get(chat.id);
-        if (item) dropItem(chat.id, item.cid);
-        patchChat(chat.id, (c) => (c.pinned.some((p) => p.id === e.id) ? { pinned: c.pinned.filter((p) => p.id !== e.id) } : {}));
-        // Bhejne wale ne sab ke liye mitaya: is device ki nakal bhi.
-        const star = Object.entries(get().stars).find(([, x]) => x.chat === chat.id && x.id === e.id);
-        if (star) set({ stars: stars.set(myself().username, star[0], undefined) });
-        if (now && (now.last?.id === e.id || now.unread)) resyncSoon();
-      };
-      if (item && chat.id === s.current) {
-        const el = rows.get(item.cid);
-        void messageOut(el?.dataset.shared === undefined ? el : null).then(drop); // album ki chhupi hui photo: poora album na hile
-      } else drop();
-    }
   }
+}
+/** Message badla: durust hua, ya mitaya gaya aur ab sirf us ki jagah hai. */
+function changeMessage(chat: Chat, raw: RawMessage) {
+  const item = readMessage(eyes(), raw);
+  if (chat.last?.id === item.id) keepNews(chat, raw);
+  updateInPage(raw);
+  patchChat(chat.id, (c) => ({
+    items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
+    last: c.last?.id === item.id ? item : c.last,
+    pinned: item.content?.deleted ? c.pinned.filter((p) => p.id !== item.id) : c.pinned.map((p) => (p.id === item.id ? item : p)),
+  }));
+}
+/** Message bilkul hatao: jis ka waqt poora hua. */
+function dropMessage(chat: Chat, id: number) {
+  dropFromPage(chat.id, [id]);
+  const item = [...chat.items.values()].find((i) => i.id === id);
+  const drop = () => {
+    const now = get().chats.get(chat.id);
+    if (item) dropItem(chat.id, item.cid);
+    patchChat(chat.id, (c) => (c.pinned.some((p) => p.id === id) ? { pinned: c.pinned.filter((p) => p.id !== id) } : {}));
+    // Bhejne wale ne sab ke liye mitaya: is device ki nakal bhi.
+    const star = Object.entries(get().stars).find(([, x]) => x.chat === chat.id && x.id === id);
+    if (star) set({ stars: stars.set(myself().username, star[0], undefined) });
+    if (now && (now.last?.id === id || now.unread)) resyncSoon();
+  };
+  if (item && chat.id === get().current) {
+    const el = rows.get(item.cid);
+    void messageOut(el?.dataset.shared === undefined ? el : null).then(drop); // album ki chhupi hui photo: poora album na hile
+  } else drop();
 }
 const stopTyping = (id: string, username: string) => patchChat(id, (c) => {
   const typing = new Map(c.typing);

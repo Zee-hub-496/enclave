@@ -28,6 +28,7 @@ function stepBack() {
   if (s.recording) return false; // awaz ghalti se zaya na ho
   const draft = s.current ? s.drafts.get(s.current) ?? emptyDraft : emptyDraft;
   if (s.emoji) set({ emoji: false });
+  else if (s.picked) set({ picked: null });
   else if (s.current && (draft.reply || draft.edit)) patchDraft(s.current, { reply: null, edit: null, ...(draft.edit ? { text: '' } : {}) });
   else if (s.current && s.info) set({ info: null });
   else if (s.current) goBack();

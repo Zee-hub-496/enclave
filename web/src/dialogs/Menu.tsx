@@ -119,13 +119,14 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   if (!item) return null;
   const c = item.content;
   const mine = item.from === me.username;
-  const usable = c && item.id && !locked;
+  const gone = !!c?.deleted;
+  const usable = c && !gone && item.id && !locked;
   const own = item.reactions.find((r) => r.from === me.username)?.emoji;
   const show = (to: typeof view) => set((s) => (s.sheet?.menu === 'message' ? { sheet: { ...s.sheet, view: to } } : s));
   const pick = (e: string) => { close(); void react(item, e); };
   if (view === 'react' && usable) return <div className="react-any"><EmojiPicker onPick={pick} /></div>;
 
-  const forAll = mine && (item.id || item.failed);
+  const forAll = mine && !gone && (item.id || item.failed);
   if (view === 'delete') {
     return (
       <div ref={rest} className="actions">
@@ -141,12 +142,12 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     <>
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
       {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-      {(starred || (c && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+      {(starred || (c && !gone && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
       {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
-      {mine && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
+      {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
       {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
-      {item.id && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
+      {item.id && !gone && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
         : <Button className="" onClick={() => { setLater(!later); show('more'); }} aria-expanded={later}><Icon name="bell" />Remind me</Button>)}
       {later && !reminded && (
         <div className="remind-choices">

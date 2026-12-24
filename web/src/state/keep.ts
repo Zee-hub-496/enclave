@@ -59,7 +59,7 @@ if (typeof window !== 'undefined') addEventListener('pagehide', () => { if (time
 /** Server se kya mangna hai: sirf woh jo is nishan ke baad badla. */
 export function listPath() {
   const token = list ? list.token : localStorage.getItem(TOKEN);
-  return token ? `me?since=${encodeURIComponent(token)}` : 'me';
+  return token ? `me?gone=1&since=${encodeURIComponent(token)}` : 'me?gone=1';
 }
 export const wholeList = (fresh: FreshList) => merge(list, fresh) ?? merge(before, fresh);
 export function keepList(data: MeResponse, changed: ReadonlySet<string>) {

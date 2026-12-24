@@ -32,14 +32,8 @@ export function ChatView({ chat }: { chat: Chat }) {
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
-  useEffect(() => {
-    if (!picking) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) stopPicking(); };
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, [picking]);
   return (
-    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
+    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${hue(chat.id)}${picking ? ' selecting' : ''}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { e.preventDefault(); setDropping(false); if (!changed && e.dataTransfer.files.length) offerFiles(e.dataTransfer.files); }}>
@@ -129,7 +123,7 @@ function PickBar({ chat }: { chat: Chat }) {
   const me = useMe();
   const cids = useApp((s) => s.picked?.cids);
   const items = [...(cids ?? [])].flatMap((cid) => chat.items.get(cid) ?? []);
-  const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username);
+  const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username && !i.content?.deleted);
   const done = (ok: boolean) => { if (ok) stopPicking(); };
   return (
     <div id="pickbar" className="pickbar" role="toolbar" aria-label="Selected messages">

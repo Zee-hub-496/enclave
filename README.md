@@ -51,8 +51,10 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ### Messages
 
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
+- React with any of 1,849 emoji, and find them by name
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
-- Voice notes you can pause and listen to before sending, and play at 1x, 1.5x or 2x
+- Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
+- Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x
 - View-once photos, which the server deletes once everyone has opened them
 - Sixteen stickers, text hidden as a spoiler, silent messages and scheduled messages
 - Typing, online and last seen, with sent, delivered and seen ticks
@@ -76,6 +78,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Search in one chat or in all of them, and `Ctrl K` to go anywhere
+- A large or a compact chat list
 - Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
 - Nicknames, a wallpaper per chat, unread marks and reminders on messages
 - A button that jumps to the first unread message
@@ -90,7 +93,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Disappearing messages: 1 hour, 1 day or 7 days, set per chat
 - Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
 - App lock with a PIN
-- Delete for yourself or for everyone, one message or many
+- Delete for yourself or for everyone, one message or many. Deleting for everyone erases the content from the server and leaves "This message was deleted"
 - Contacts by username, invite link or QR code, with requests, block and report. There is no public member list
 - Link cards are made from the link itself, so no website is contacted
 

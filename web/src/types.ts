@@ -23,6 +23,7 @@ export interface Content {
   forwarded?: boolean;
   options?: string[]; // sirf poll: text sawal hai, yeh jawab
   silent?: boolean;   // khamosh: notification nahi
+  deleted?: boolean;  // sab ke liye mitaya gaya: sirf jagah bachi hai
   multi?: boolean;    // sirf poll: ek se zyada jawab chune ja sakte hain
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
@@ -117,7 +118,7 @@ export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
 export interface RawMessage {
-  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean; expires?: number | null;
+  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean; expires?: number | null; gone?: boolean;
   box: string; key?: string; v1?: boolean;
   reactions: (Sealed & { from: string })[];
   votes?: (Sealed & { from: string })[];
@@ -164,7 +165,7 @@ export type ServerEvent =
   | { type: 'typing'; chat: string; username: string; kind: 'text' | 'voice' }
   | { type: 'pins'; chat: string; pinned: RawMessage[] }
   | { type: 'hidden'; chat: string; ids: number[] }
-  | { type: 'deleted'; chat: string; id: number };
+  | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
 
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
 export type Theme = 'system' | 'light' | 'dark';

@@ -247,7 +247,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .pickbar .grow { flex: 1; font-size: 17px; }
 .message.picking { cursor: pointer; }
 .message.picking .tools { display: none; }
-.message.picked .bubble { outline: 3px solid var(--accent); outline-offset: 2px; }
+.selecting { -webkit-user-select: none; user-select: none; }
+/* chunna: poori qataar dabti hai, baayein taraf nishan ki jagah */
+.open .message.picking { width: 100%; max-width: none; margin-left: 0; padding: 4px 8px 4px 52px; border-radius: 16px; transition: background-color .15s; } .open .message.picking.mine { padding-left: max(52px, 24%); }
+.open .message.picking.grouped { padding-left: 104px; } .message.picking .avatar.face { left: 52px; top: 4px; } .message.picking .aside { display: none; }
+.message.picking:not(.album-row):hover { background: color-mix(in oklab, var(--say) 6%, transparent); } .message.picking.picked { background: color-mix(in oklab, var(--say) 14%, transparent); }
+.pick-box { position: absolute; left: 10px; top: 50%; width: 30px; height: 29px; margin-top: -15px; display: grid; place-items: center; background: color-mix(in oklab, var(--soft) 34%, transparent); -webkit-mask: var(--pent); mask: var(--pent); transition: background-color .15s; }
+.pick-box.on { background: var(--say); color: var(--sheet); animation: pop .22s var(--hop); } .pick-box svg { width: 17px; height: 17px; stroke-width: 3.2; }
+.body.gone { display: inline-flex; align-items: center; gap: 7px; font-size: 18px; line-height: 1.36; font-weight: 500; letter-spacing: 0; color: var(--soft); } .body.gone svg { flex: none; width: 17px; height: 17px; margin-top: -3px; }
 .link-card { display: flex; align-items: center; gap: 12px; width: min(360px, 78vw); max-width: 100%; margin: 7px 0 6px; padding: 10px 14px 10px 10px; border-radius: 18px; background: var(--sheet); color: var(--ink); font-size: 17px; font-weight: 400; line-height: 1.3; letter-spacing: 0; text-decoration: none; transition: transform .16s var(--glide); }
 .link-card:active { transform: scale(.98); }
 .link-icon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--field); color: var(--accent); }
@@ -451,7 +458,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 [data-dark] .composer .box { box-shadow: 0 6px 22px rgb(0 0 0 / .34); } [data-dark] .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(0 0 0 / .34), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 .composer textarea { flex: 1; min-width: 0; resize: none; padding: 9px 4px 5px; font-size: 20px; font-weight: 600; line-height: 28px; color: var(--say); caret-color: var(--say); background: none; border: 0; border-radius: 0; outline: 0; overflow-y: auto; scrollbar-width: none; }
-.composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; -webkit-mask: linear-gradient(to left, transparent, #000 26px); mask: linear-gradient(to left, transparent, #000 26px); } /* lamba naam: harf beech se nahi kat-ta */
 .composer textarea::placeholder { color: var(--soft); font-weight: 500; }
 /* @: group ke saathi likhne ke khane ke upar aa khare hote hain */
 .callers { position: relative; z-index: 2; height: 0; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; }
