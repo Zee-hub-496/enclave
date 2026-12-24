@@ -15,6 +15,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - View-once photos: each person can open the photo one time, and the server deletes it once everyone has. A screenshot cannot be prevented
 - Stickers: sixteen Enclave characters, one for each mood
 - Voice notes: pause, listen back, then continue or send; play at 1x, 1.5x or 2x
+- Links show a small card with the site and title. It is made from the link itself, so no website is contacted
 - Scheduled messages: write now, send at a chosen time
 - Typing, online, last seen, and sent, delivered and seen ticks. Message info shows who has read a message and who it has reached
 
@@ -43,6 +44,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 **Every device**
 - Computers and phones in the browser, installable, with notifications, in light and dark mode
+- Opens without internet: recent chats can be read offline, and anything you write is sent when you are back, even if you closed the app
 - Use less data: a setting for slow or paid internet. Photos load only when you tap them
 - On a computer, drop files straight into a chat
 - An Android app of its own: its notifications come straight from your server, not through Google

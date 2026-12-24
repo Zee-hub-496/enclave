@@ -134,7 +134,15 @@ export interface MeResponse extends Settings {
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
   chats: RawChat[];
+  token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
+/** GET /api/me ka jawab. base ho to sirf badli hui cheezein: jo wohi hain un par "same". */
+export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
+  base?: string;
+  me: MeResponse['me'] & { same?: true };
+  members: (MeResponse['members'][number] & { same?: true })[];
+  chats: (RawChat | { id: string; same: true; unread: number })[];
+};
 export type ServerEvent =
   | { type: 'members' }
   | { type: 'chats' }

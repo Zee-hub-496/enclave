@@ -931,3 +931,64 @@ test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak
     await own.close();
   }
 });
+
+test('wapas aane par sirf badli hui chats aur log aate hain, aur koi tabdeeli chhooti nahi', async () => {
+  const own = createApp({ dbPath: ':memory:', filesPath: join(dir, 'nayi'), log: () => {} });
+  await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+  const old = base;
+  base = `http://127.0.0.1:${own.server.address().port}`;
+  try {
+    const [x, y, z] = [new Client(), new Client(), new Client()];
+    await x.signup('xena', own.firstInvite);
+    for (const [c, n] of [[y, 'yusra'], [z, 'zoya']]) await c.signup(n, (await x.call('invite', {})).code);
+    const [xy, xz, g] = ['xena:yusra', 'xena:zoya', `g:${b(16)}`];
+    const group = (...users) => ({ id: g, ...sealed(...users) });
+    assert.equal((await x.call('group', group('xena', 'yusra', 'zoya'))).status, 200);
+    const first = (await y.call('send', { chat: xy, ...sealed('xena', 'yusra') })).message;
+    await z.call('send', { chat: xz, ...sealed('xena', 'zoya') });
+    let list = await x.call('me');
+    assert.equal(list.base, undefined);
+    // Har kaam ke baad: sirf yehi chats aur log badle hue aate hain, aur har badli hui chat bilkul poori list jaisi hoti hai.
+    const after = async (work, chats, people = []) => {
+      const { token } = list;
+      const done = await work?.();
+      if (done) assert.equal(done.status, 200, done.error);
+      const some = await x.call(`me?since=${token}`);
+      list = await x.call('me');
+      assert.equal(some.base, token);
+      assert.equal(some.token, list.token);
+      assert.deepEqual(some.chats.filter((c) => !c.same).map((c) => c.id).sort(), [...chats].sort());
+      assert.deepEqual(some.members.filter((m) => !m.same).map((m) => m.username).sort(), [...people].sort());
+      assert.deepEqual(some.chats.map((c) => [c.id, c.unread]), list.chats.map((c) => [c.id, c.unread]));
+      for (const c of some.chats) if (!c.same) assert.deepEqual(c, list.chats.find((o) => o.id === c.id));
+      return done;
+    };
+    await after(null, []);
+    const { message } = await after(() => y.call('send', { chat: g, ...sealed('xena', 'yusra', 'zoya') }), [g]);
+    await after(() => z.call('react', { id: message.id, ...sealed('xena', 'yusra', 'zoya') }), [g]);
+    await after(() => z.call('react', { id: message.id }), [g]);
+    await after(() => z.call('vote', { id: message.id, ...sealed('xena', 'yusra', 'zoya') }), [g]);
+    await after(() => z.call('pin', { id: message.id, pinned: true }), [g]);
+    await after(() => z.call('pin', { id: message.id, pinned: false }), [g]);
+    await after(() => y.call('read', { chat: g, id: message.id }), [g]);
+    await after(() => y.call('edit', { id: first.id, ...sealed('xena', 'yusra'), cid: first.cid }), [xy]);
+    await after(() => x.call('hide', { ids: [first.id] }), [xy]);
+    await after(() => x.call('hide', { ids: [first.id] }), []); // dobara: kuch nahi badla
+    await after(() => y.call('timer', { chat: xy, ttl: 3600 }), [xy]);
+    await after(() => z.call('privacy', { hidePresence: false, noReceipts: true }), [g, xz]);
+    await after(() => y.call('profile', { name: 'Yusra K', ...sealed('xena', 'yusra') }), [], ['yusra']);
+    await after(() => y.call('delete', { id: message.id }), [g]);
+    await after(() => x.call('clear', { chat: xz }), [xz]);
+    await after(() => x.call('group', group('xena', 'yusra')), [g]);
+    await after(() => x.call('group-settings', { chat: g, announce: true, slow: 30 }), [g]);
+    const { code } = await x.call('group-link', { chat: g });
+    await after(() => z.call('join-group', { code }), [g], ['zoya']);
+    assert.deepEqual(list.chats.find((c) => c.id === g).asking, ['zoya']);
+    await after(() => x.call('group-decline', { chat: g, username: 'zoya' }), [g], ['zoya']);
+    await after(() => z.call('privacy', { hidePresence: false, noReceipts: true, hideTyping: true }), [xz]);
+    await after(() => z.call('unlink', { username: 'xena' }), []); // chat aur shakhs dono list se hi gaye
+    assert.deepEqual([list.chats.map((c) => c.id).sort(), list.members.map((m) => m.username)], [[g, xy].sort(), ['yusra']]);
+    // Purane ya kisi aur server ke nishan par poori list
+    for (const since of ['', 'bakwas', 'aur-server.1']) assert.equal((await x.call(`me?since=${since}`)).base, undefined);
+  } finally { base = old; await own.close(); }
+});
