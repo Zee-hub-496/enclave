@@ -245,6 +245,7 @@ Comments and test names in the code are in Roman Urdu.
 
 | Guide | What is in it |
 |---|---|
+| [Architecture](docs/architecture.md) | The parts, encryption, data model, API, sync and design trade-offs |
 | [Running a server](docs/server.md) | Installing, updating, backups and settings |
 | [Phones and computers](docs/devices.md) | Installing the app, notifications, and building the Android app |
 | [Security and privacy](docs/security.md) | What the server can and cannot see, and the known limits |

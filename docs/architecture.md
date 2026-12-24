@@ -1,0 +1,139 @@
+# Architecture
+
+How Enclave is built, and why. For what is and is not protected, see [Security and privacy](security.md). For running a server, see [Running a server](server.md).
+
+## The parts
+
+```mermaid
+flowchart LR
+    W["Web app and PWA<br/>React 19, TypeScript"] -->|"HTTPS: /api/*"| P
+    W <-->|"WebSocket: /ws"| P
+    A["Android app<br/>Kotlin, notifications without Google"] --> P
+    P["Reverse proxy<br/>Tailscale Funnel or Caddy"] --> S
+    subgraph D["Docker container"]
+        S["server.js<br/>HTTP, WebSocket, timers"] --> DB[("SQLite, WAL<br/>db.js")]
+        S --> F[("Encrypted files<br/>on disk")]
+        S --> B["backup.js"]
+        S --> N["push.js"]
+    end
+```
+
+- **One process.** A single Node.js 22 process serves the built web app from `public/`, a JSON API and a WebSocket.
+- **One database.** SQLite in WAL mode, through Node's built-in driver. Files are stored next to it, already encrypted.
+- **Two server dependencies.** `ws` for WebSockets and `libsodium-wrappers-sumo` for the cryptography the server needs.
+- **No framework.** `server.js` has its own router: a table keyed by `'METHOD /path'`.
+
+## What the server does
+
+| Job | Where | When |
+|---|---|---|
+| Accounts, sessions, contacts, groups, stories | `server.js` | On each request |
+| Live events (messages, typing, presence, receipts) | `server.js`, WebSocket | Immediately |
+| Remove expired messages and stories | sweeper in `server.js` | Every 10 minutes |
+| Send scheduled messages | releaser in `server.js` | Every 15 seconds |
+| Daily backup, keep the newest three | `backup.js` | At start, then every day |
+| Web push notifications | `push.js` | On a new message |
+
+## Encryption
+
+```mermaid
+sequenceDiagram
+    participant A as Sender's device
+    participant S as Server
+    participant B as Recipient's device
+    Note over A: New random key for this message.<br/>Lock the message with it.<br/>Lock that key once for each member.
+    A->>S: box (locked message) and keys (one per member)
+    Note over S: Stores both. Cannot open either.
+    S->>B: Same box and keys (WebSocket)
+    Note over B: Opens her own key, then the message.<br/>Checks sender, chat and id inside it.
+```
+
+- **Message.** XSalsa20-Poly1305 with a random key per message. The key is sealed for each member with X25519. A hash of the box is sealed with it, so one group member cannot forge a message in another member's name.
+- **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which stays on the device.
+- **Files.** Each has its own key, which travels inside the message.
+- **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it.  Contacts can compare a security number to check the key.
+
+## Data model
+
+SQLite `PRAGMA user_version` is the schema version. `upgrade()` in `db.js` runs the steps a database has not had yet, and `fillGaps` adds columns and tables only if they are missing. Two branches must not use the same version number.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : has
+    users ||--o{ chat_members : joins
+    chats ||--o{ chat_members : has
+    chats ||--o{ msgs : holds
+    msgs ||--o{ reactions : gets
+    msgs ||--o{ edits : keeps
+    chats ||--o{ pins : has
+    users ||--o{ stories : posts
+    stories ||--o{ story_views : has
+    users }o--o{ users : links
+```
+
+| Area | Tables |
+|---|---|
+| Accounts | `users`, `sessions`, `invites`, `meta` |
+| Contacts | `links` (a < b, with a state and who started it), `reports` |
+| Chats | `chats`, `chat_members` (with `read_id` and `delivered_id`) |
+| Messages | `msgs` (unique on sender and `cid`, so a resend does not duplicate), `reactions`, `edits`, `pins`, `hidden`, `votes`, `opened`, `scheduled` |
+| Files | `files` |
+| Groups | `group_links`, `group_requests` |
+| Stories | `stories`, `story_views` |
+| Sync and push | `events`, `runs`, `push_subs` |
+
+## API
+
+JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, `login` and `logout` needs a signed-in session.
+
+- **Account:** `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `delete-account`
+- **Messages:** `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote`
+- **Groups:** `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave`
+- **Contacts:** `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report`
+- **Stories:** `stories`, `story`, `story-seen`, `story-delete`
+- **Admin and push:** `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`
+
+The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`.
+
+## Sync and offline
+
+- The server keeps a change log (`events`), a number for the latest change to each chat and account. A device that comes back asks for changes after the number it has, and gets only those.
+- The device keeps the last 50 messages of up to 40 chats, still encrypted, and the messages not yet sent. Logging out deletes both.
+- A message has a client-made `cid`. Sending it twice stores it once.
+
+## The web app (`web/src`)
+
+| Folder | Holds |
+|---|---|
+| `lib/` | Encryption, media, network, emoji, stickers, animations |
+| `state/` | The Zustand store, sync, outbox, offline cache, stories, notifications |
+| `screens/` | Login, chat list, chat, composer, stories |
+| `dialogs/` | Settings, contacts, groups, polls, photos, story viewer |
+| `ui/` | Characters, buttons, dialogs, QR codes |
+
+`public/` is what `npm run build` makes from `web/`. The server and the Docker image use only `public/`, so it is committed together with the source.
+
+## Deployment
+
+- **Home server.** Docker, with Tailscale Funnel on port 3000. `update.sh` updates by hand. `auto-update.sh` checks `main` every 5 minutes, builds the new version beside the running one, runs the server tests in a container without a network, backs up, switches over, and goes back if Enclave does not answer.
+- **VPS.** `docker compose up -d --build`, with Caddy for HTTPS.
+- **Settings** are environment variables: `PORT`, `DB_PATH`, `FILES_PATH`, `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB`, `MAX_USERS`, `BACKUP_PATH`, `BACKUP_DAYS`, `TRUST_PROXY`.
+
+## Decisions and trade-offs
+
+| Choice | Gain | Cost |
+|---|---|---|
+| One process, one SQLite file | Easy to run, back up and understand | Suits hundreds of people, not thousands. One point of failure |
+| A random key per message, sealed for each member | Works the same for chats and groups | Larger messages in big groups. No forward secrecy |
+| Built `public/` committed to git | The server needs no build step | Merge conflicts in built files. A stale build can ship |
+| The server sees metadata | It can enforce timers, admins, slow mode and story audiences | Less private than Signal |
+| Own HTTP router | Almost no dependencies | A long `server.js`. Every new route is hand-checked |
+| The web app's code comes from the server | Nothing to install | A taken-over server could change the code. The Android app does not have this problem |
+
+## Limits
+
+These are measured by reading the code, not by a load test.
+
+- Defaults: 2,000 users, 5,000 MB of files in total, 500 MB per person, 25 MB per file.
+- Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours.
+- The code has not been audited by an outside expert.
