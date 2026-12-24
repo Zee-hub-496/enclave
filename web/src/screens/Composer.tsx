@@ -6,7 +6,7 @@ import type { Chat } from '../types';
 import { editLast, sendTyping, stoppedTyping } from '../state/actions';
 import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
-import { offerFiles, sendSticker, sendText } from '../state/outbox';
+import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
 import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
@@ -72,7 +72,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const submit = () => {
     const t = box.current!;
     const written = t.value.trim();
-    if (!written || blocked) return;
+    if (!written || blocked || canWrite()?.id !== chat.id) return; // chat abhi khul rahi ho to likha hua zaya na ho
     t.value = '';
     setWord(null);
     stoppedTyping();

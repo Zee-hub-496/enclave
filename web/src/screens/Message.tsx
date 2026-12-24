@@ -1,5 +1,5 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
@@ -91,6 +91,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
           : c.kind === 'poll' ? <Poll item={item} />
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
+        {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
         <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
@@ -106,6 +107,18 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
 
 const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
   ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
+/** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
+function LinkCard({ text }: { text: string }) {
+  const href = splitLinks(text)[1];
+  const info = useMemo(() => (href ? linkInfo(href) : null), [href]);
+  if (!info) return null;
+  return (
+    <a className="link-card" href={href} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+      <span className="link-icon"><Icon name={info.icon} /></span>
+      <span className="link-main"><strong dir="auto">{info.title}</strong><span dir="ltr">{info.host}</span></span>
+    </a>
+  );
+}
 const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Style, string>;
 function show(p: Piece, i: number, group: boolean): React.ReactNode {
   if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;

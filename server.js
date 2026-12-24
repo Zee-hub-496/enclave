@@ -9,7 +9,7 @@ import { brotliCompress, gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
-import { directId, openDb } from './db.js';
+import { directId, openDb, watchChanges } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -128,6 +128,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
+  watchChanges(db);
+  const run = token(9); // server ki yeh dafa: doosri dafa ki ginti ka yahan koi matlab nahi
 
   // ---------- roz ka backup ----------
   let backup = null;
@@ -421,9 +423,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       extendSession(req, res);
       // brief: sirf notification banane ke liye, photos aur messages ke baghair.
       const brief = url.searchParams.has('brief');
+      // since: app ke paas is nishan tak ki list hai. Jo tab se nahi badla us ki sirf khabar jati hai ke wohi hai.
+      const asked = brief ? null : /^([\w-]+)\.(\d{1,15})$/.exec(url.searchParams.get('since') ?? '');
+      const since = asked?.[1] === run ? Number(asked[2]) : null;
+      const same = (key) => since !== null && !q('SELECT 1 FROM changed WHERE key = ? AND n > ?').get(key, since);
       const arrived = [];
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
+        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}`)
+          .get(c.id, me.username, c.read_id, c.since, me.username).n;
+        if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
         const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
         if (newest && setDelivered(c.id, me.username, newest.id)) arrived.push([c.id, newest.id]);
         const info = c.info && JSON.parse(c.info);
@@ -432,8 +441,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
             .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
-          unread: q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}`)
-            .get(c.id, me.username, c.read_id, c.since, me.username).n,
+          unread,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
           last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
         };
@@ -445,10 +453,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const blocked = new Set(links.filter((l) => l.state === 'blocked').map((l) => l.peer));
       const nameOf = (l) => ({ username: l.peer, name: q('SELECT name FROM users WHERE username = ?').get(l.peer).name, ts: l.ts });
       const pending = (mine) => links.filter((l) => l.state === 'pending' && (l.by === me.username) === mine).map(nameOf);
+      const sameMe = same(`user ${me.username}`);
       return {
+        ...(!brief && { token: `${run}.${q('SELECT n FROM clock').get().n}` }), ...(since !== null && { base: asked[0] }),
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
-          profile: brief ? null : sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
+          ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts,
         },
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
@@ -456,9 +466,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
+          ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
           // Online aur last seen sirf contacts ko.
           ...(friends.has(u.username) && !u.hide_presence && !me.hide_presence ? { online: isOnline(u.username), lastSeen: u.last_seen } : {}),
-          profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)),
         })),
         requests: pending(false), sent: pending(true),
         blocked: links.filter((l) => l.state === 'blocked' && l.by === me.username).map(nameOf),

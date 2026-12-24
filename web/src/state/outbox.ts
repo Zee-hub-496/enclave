@@ -8,6 +8,7 @@ import { stopTransfer, track } from '../lib/transfers';
 import type { Content, Item, Quote, RawMessage } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
+import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
 import { addMessage, eyes, fresh, signOut } from './sync';
 import { blockedBy, membersOf, named, previewIn } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
@@ -31,6 +32,7 @@ function queue(chat: string, content: Content, blob?: Blob) {
   const open = get().current === chat;
   if (open) fresh.add(item.cid);
   putItem(item);
+  keepUnsent(item);
   if (open) set((s) => ({ toEnd: s.toEnd + 1 }));
   lineUp(item);
 }
@@ -44,12 +46,17 @@ export async function flush(lane: Lane) {
       const at = list[0];
       try {
         await deliver(at);
+        dropUnsent(at.cid);
       } catch (e) {
         const code = codeOf(e);
         if (code === 'signed_out') return signOut();
         if (code === 'offline') { setTimeout(() => void flush(lane), 3000); return; }
         const item = find(at);
-        if (item) putItem({ ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) });
+        if (item) {
+          const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
+          putItem(failed);
+          keepUnsent(failed);
+        }
       }
       if (list[0] === at) list.shift();
     }
@@ -60,7 +67,7 @@ export async function flush(lane: Lane) {
 
 async function deliver(at: Waiting) {
   let item = find(at);
-  if (!item?.content) return; // bhejne se pehle hi mita diya
+  if (!item?.content || item.id) return; // bhejne se pehle hi mita diya, ya pichhli dafa pohanch chuka tha
   const { blob } = item;
   const { file } = item.content;
   if (blob && file && !file.id) {
@@ -89,9 +96,27 @@ async function deliver(at: Waiting) {
 export function cancelSend(item: Item) {
   stopTransfer(item.cid);
   dropItem(item.chat, item.cid);
+  dropUnsent(item.cid);
+}
+let restoring = false;
+/** Pichhli dafa jo messages reh gaye thay. Do tabs khuli hon to ek hi unhein bhejti hai: doosri apni baari ka intezar karti hai. */
+export function restoreUnsent() {
+  if (restoring) return;
+  restoring = true;
+  const work = async () => {
+    for (const item of await keptUnsent()) {
+      const chat = get().chats.get(item.chat);
+      if (!chat || chat.items.has(item.cid)) continue;
+      putItem(item);
+      if (!item.failed) lineUp(item);
+    }
+  };
+  if (!navigator.locks) return void work();
+  void navigator.locks.request('enclave-unsent', async () => { await work(); await new Promise(() => {}); }).catch(() => {});
 }
 export function resend(item: Item) {
   putItem({ ...item, failed: null });
+  keepUnsent({ ...item, failed: null });
   lineUp(item);
 }
 
@@ -221,6 +246,6 @@ export async function react(item: Item, emoji: string) {
 
 export async function removeMessage(item: Item) {
   if (!await ask('Delete this message for everyone?', 'Delete')) return;
-  if (!item.id) return dropItem(item.chat, item.cid);
+  if (!item.id) { dropUnsent(item.cid); return dropItem(item.chat, item.cid); }
   try { await api('delete', { id: item.id }); } catch (e) { if (codeOf(e) !== 'no_message') toast(errorText(e)); }
 }

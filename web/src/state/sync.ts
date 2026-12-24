@@ -4,11 +4,11 @@ import { archived, folders, removed, front, groups, muted, native, pins, saved a
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
-import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
+import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
-import { forgetList, keepList, keepNews, keptList } from './keep';
+import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
-import { emptyOutbox, flush } from './outbox';
+import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
@@ -32,13 +32,20 @@ export const eyes = (): Eyes => ({ me: myself(), people: get().people });
 let first = true;
 let asked = 0;
 let shown = 0; // sab se nayi list jo lag chuki; der se aane wala purana jawab use na dabaye
-async function refresh(early?: Promise<MeResponse>) {
+/** Chat kitni dafa badli paayi gayi: messages mangwate mangwate badal jaye to woh jawab purana hai. */
+const outdated = new Map<string, number>();
+async function refresh(early?: Promise<FreshList>) {
   const turn = ++asked;
-  const data = await (early ?? api<MeResponse>('me'));
+  // Wapas aane par server sirf badli hui cheezein deta hai. Milana mumkin na ho to poori list.
+  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me'))!;
   if (turn < shown) return;
   apply(data);
   shown = turn;
-  if (get().me) keepList(data);
+  if (!get().me) return;
+  keepList(data, changed);
+  for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
+  // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
+  set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current || !changed.has(id) ? c : { ...c, loaded: false }])) }));
 }
 function apply(data: MeResponse) {
   const saved = session.get();
@@ -149,6 +156,7 @@ export async function loadOlder(id: string) {
 }
 /** Taaza karna. User ne jitna peeche tak dekha tha utna wapas laate hain, taake us ki jagah na khoye. */
 export async function loadChat(id: string) {
+  const turn = outdated.get(id);
   const chat = get().chats.get(id);
   const oldest = chat && firstSaved(chat)?.id;
   const all: RawMessage[] = [];
@@ -163,16 +171,25 @@ export async function loadChat(id: string) {
   patchChat(id, (c) => {
     const items = new Map([...c.items].filter(([, i]) => !i.id)); // jo abhi bheje nahi gaye woh rehte hain
     for (const m of all) items.set(m.cid, readMessage(eyes(), m));
-    return { items, more, loaded: true };
+    return { items, more, loaded: outdated.get(id) === turn };
   });
+  keepPage(id, all);
+}
+/** Device par rakhe hue messages foran dikhana, jab tak server se taaza na aa jayein (ya internet hi na ho). */
+export async function showKept(id: string) {
+  const bare = () => { const c = get().chats.get(id); return !!c && !c.loaded && !firstSaved(c); };
+  if (!bare()) return;
+  const page = await keptPage(id);
+  if (!page.length || !get().me || !bare()) return;
+  patchChat(id, (c) => ({ items: new Map([...page.map((m) => [m.cid, readMessage(eyes(), m)] as const), ...c.items]) }));
+  if (get().current === id) set((s) => ({ toEnd: s.toEnd + 1 }));
 }
 
 export async function resync() {
   await holdingEvents(async () => {
     await refresh();
-    set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current ? c : { ...c, loaded: false }])) }));
     const { current } = get();
-    if (current) await loadChat(current);
+    if (current) await loadChat(current).catch((e: unknown) => { patchChat(current, () => ({ loaded: false })); throw e; });
   });
   if (!get().me) return;
   markRead();
@@ -211,7 +228,7 @@ export function openFromOutside(id: string) {
 }
 
 /** early: safha khulte hi bheji hui request. Tab pichhli dafa ki list foran dikhti hai, aur taaza us ke upar aa jati hai. */
-export async function start(early?: Promise<MeResponse>) {
+export async function start(early?: Promise<FreshList>) {
   const kept = early && await keptList(session.get()?.username ?? '');
   let quick = false;
   if (kept) try { apply(kept); quick = true; } catch { /* kisi aur account ki list */ }
@@ -223,6 +240,7 @@ export async function start(early?: Promise<MeResponse>) {
   const enter = () => set({ phase: 'app' });
   if (door) await passage('into', 'plain', new DOMRect(0, 0, innerWidth, innerHeight), () => door, enter); else enter();
   openWanted();
+  restoreUnsent();
   connect();
   void keepPush();
   native?.signedIn();
@@ -330,6 +348,7 @@ function onEvent(e: ServerEvent) {
     case 'update': {
       const item = readMessage(eyes(), e.message);
       if (chat.last?.id === item.id) keepNews(chat, e.message);
+      updateInPage(e.message);
       return patchChat(chat.id, (c) => ({
         items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
         last: c.last?.id === item.id ? item : c.last,
@@ -338,6 +357,7 @@ function onEvent(e: ServerEvent) {
     }
     case 'hidden': {
       dropIds(chat.id, e.ids);
+      dropFromPage(chat.id, e.ids);
       if (chat.last?.id && e.ids.includes(chat.last.id)) resyncSoon(); // list mein us se pichhla message aaye
       return;
     }
@@ -359,6 +379,7 @@ function onEvent(e: ServerEvent) {
       return;
     }
     case 'deleted': {
+      dropFromPage(chat.id, [e.id]);
       const item = [...chat.items.values()].find((i) => i.id === e.id);
       const drop = () => {
         const now = get().chats.get(chat.id);
@@ -394,6 +415,7 @@ export function addMessage(id: string, raw: RawMessage) {
     return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine), ...(called && s.current === id ? { called: [...c.called, raw.cid] } : {}) };
   });
   if (isNew) keepNews(get().chats.get(id)!, raw);
+  addToPage(raw);
   if (!isNew || mine) return;
   if (s.current === id && !document.hidden) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
@@ -422,6 +444,7 @@ export function signOut() {
   forgetList();
   forgetFiles();
   forgetProfiles();
+  outdated.clear();
   emptyOutbox();
   rows.clear();
   fresh.clear();

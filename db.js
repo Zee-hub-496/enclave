@@ -174,6 +174,44 @@ export function openDb(path) {
   return db;
 }
 
+/**
+ * Kaunsi chat ya shakhs kab badla, taake wapas aane wale ko sirf nayi cheezein bhejni paren.
+ * Database khud (triggers) likhta hai: code ki koi bhi tabdeeli, ya kisi ke mitne se khud mitne wali cheez, is se chhoot nahi sakti.
+ * Sirf memory mein (TEMP): disk par kuch nahi barhta. Server dobara chale to ginti nayi, aur sab ko ek dafa poori list milti hai.
+ */
+export function watchChanges(db) {
+  db.exec(`
+    PRAGMA temp_store = MEMORY;
+    CREATE TEMP TABLE clock (n INTEGER NOT NULL);
+    INSERT INTO clock VALUES (0);
+    CREATE TEMP TABLE changed (key TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;`);
+  let id = 0;
+  // DELETE phir INSERT, "OR REPLACE" nahi: bahar wala hukm OR IGNORE ho to SQLite andar bhi wohi lagata hai aur nayi ginti reh jati.
+  const on = (events, table, rows, when = '') => {
+    for (const event of events) {
+      db.exec(`CREATE TEMP TRIGGER changed_${++id} AFTER ${event} ON main.${table} ${when} BEGIN
+        UPDATE clock SET n = n + 1;
+        ${rows(event.startsWith('DELETE') ? 'OLD' : 'NEW').map((keys) => `
+          DELETE FROM changed WHERE key IN (${keys});
+          INSERT INTO changed SELECT k.key, clock.n FROM (${keys}) k, clock;`).join('')}
+      END`);
+    }
+  };
+  const all = ['INSERT', 'UPDATE', 'DELETE'];
+  const chat = (value) => `SELECT 'chat ' || ${value} AS key`;
+  const user = (value) => `SELECT 'user ' || ${value} AS key`;
+  on(all, 'chats', (r) => [chat(`${r}.id`)]);
+  on(all, 'chat_members', (r) => [chat(`${r}.chat`)]);
+  on(all, 'msgs', (r) => [chat(`${r}.chat`)]);
+  on(all, 'pins', (r) => [chat(`${r}.chat`)]);
+  // Message mitne se yeh khud mit-te hain; tab message ki apni khabar kaafi hai.
+  for (const table of ['reactions', 'votes', 'opened', 'hidden']) on(all, table, (r) => [`SELECT 'chat ' || chat AS key FROM msgs WHERE id = ${r}.message`]);
+  on(['INSERT', 'UPDATE OF name, public_key, profile'], 'users', (r) => [user(`${r}.username`)]);
+  // "Parh liya" chhupana us ki har chat mein doosron ko dikhne wali list badalta hai.
+  on(['UPDATE OF no_receipts'], 'users', (r) => [`SELECT 'chat ' || chat AS key FROM chat_members WHERE username = ${r}.username`]);
+  on(all, 'links', (r) => [user(`${r}.a`), user(`${r}.b`)]);
+}
+
 // Purane messages waise hi rehte hain; keys khali hone se app unhein purane tareeqe se kholti hai.
 function fromV1(db) {
   const addChat = db.prepare("INSERT OR IGNORE INTO chats (id, kind) VALUES (?, 'direct')");

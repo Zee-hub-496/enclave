@@ -3,7 +3,7 @@ import { hue } from '../lib/format';
 import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
 import { finishRecording } from './recorder';
-import { fresh, holdingEvents, loadChat, markRead, resyncSoon, signedOut } from './sync';
+import { fresh, holdingEvents, loadChat, markRead, resyncSoon, showKept, signedOut } from './sync';
 import { chatList, sorted, unreadCalls } from './select';
 import { get, myself, patchChat, set } from './store';
 
@@ -21,6 +21,7 @@ const loads = new Map<string, Promise<void>>();
 function load(id: string) {
   let p = loads.get(id);
   if (!p) {
+    void showKept(id);
     p = holdingEvents(() => loadChat(id)).finally(() => loads.delete(id));
     loads.set(id, p);
   }
@@ -30,12 +31,11 @@ export function warmUp(id: string) {
   if (!get().lessData && get().chats.get(id)?.loaded === false) load(id).catch(() => {});
 }
 
-let warmed = false;
-/** Upar ki chand chats pehle se le aao, taake pehla click bhi foran khule. Aik aik kar ke, taake dheeme internet par baqi kaam na ruke. */
+/** Upar ki chand chats pehle se le aao, taake pehla click bhi foran khule. Aik aik kar ke, taake dheeme internet par baqi kaam na ruke.
+ * Har dafa jurne par: jo chats nahi badlin woh pehle se tayar hain, un par kuch kharch nahi hota. */
 export async function warmTop() {
   const { connection } = navigator as { connection?: { saveData?: boolean; effectiveType?: string } };
-  if (warmed || get().lessData || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
-  warmed = true;
+  if (get().lessData || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
   // Na parhe hue groups bhi: un mein mera naam aaya ho to list mein nazar aaye.
   const top = chatList(get(), 'all', '').filter((c) => c.last).sort((a, b) => Number(!!b.unread) - Number(!!a.unread)).filter((c, i) => i < 4 || (i < 10 && c.kind === 'group' && c.unread > 1));
   for (const { id } of top) {
@@ -100,4 +100,4 @@ export function closeChat() {
   });
 }
 export const goBack = () => ((history.state as { chat?: string } | null)?.chat ? history.back() : closeChat());
-export const forgetPlace = () => { going = null; warmed = false; set({ next: null }); };
+export const forgetPlace = () => { going = null; set({ next: null }); };
