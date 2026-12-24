@@ -397,7 +397,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -701,21 +701,22 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
   again.close();
 });
 
-test('dono tarah ka version 12 (stories wala, ya mitaye hue messages wala) version 13 par poora hota hai', () => {
-  for (const [name, drop] of [['v12-stories', 'ALTER TABLE msgs DROP COLUMN gone'], ['v12-gone', 'DROP TABLE story_views; DROP TABLE stories']]) {
+test('version 12 ya 13 ki har shakal version 14 par poori hoti hai', () => {
+  // Live server ka 13 (event log, gone nahi), aur kisi laptop ke 12 ki dono shaklein
+  for (const [name, drop, from] of [['v12-stories', 'ALTER TABLE msgs DROP COLUMN gone', 12], ['v12-gone', 'DROP TABLE story_views; DROP TABLE stories', 12], ['v13-log', 'ALTER TABLE msgs DROP COLUMN gone', 13]]) {
     const path = join(dir, `${name}.db`);
     const db = openDb(path);
-    db.exec(`${drop}; PRAGMA user_version = 12`);
+    db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 13);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -880,7 +881,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 13);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 14);
   await b2.close();
 });
 
@@ -1158,5 +1159,101 @@ test('wapas aane par sirf badli hui chats aur log aate hain, aur koi tabdeeli ch
     assert.deepEqual([list.chats.map((c) => c.id).sort(), list.members.map((m) => m.username)], [[g, xy].sort(), ['yusra']]);
     // Purane ya kisi aur server ke nishan par poori list
     for (const since of ['', 'bakwas', 'aur-server.1']) assert.equal((await x.call(`me?since=${since}`)).base, undefined);
+  } finally { base = old; await own.close(); }
+});
+
+test('event log: server dobara chalne par bhi sirf nayi cheezein, magar purane backup ya ajnabi nishan par poori list', async () => {
+  const old = base;
+  const paths = (name) => ({ dbPath: join(dir, `${name}.db`), filesPath: join(dir, `${name}-files`), log: () => {} });
+  let own;
+  const start = async (name) => {
+    own = createApp(paths(name));
+    await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+    base = `http://127.0.0.1:${own.server.address().port}`;
+  };
+  try {
+    await start('log');
+    const [x, y, z] = [new Client(), new Client(), new Client()];
+    await x.signup('xena', own.firstInvite);
+    for (const [c, n] of [[y, 'yusra'], [z, 'zoya']]) await c.signup(n, (await x.call('invite', {})).code);
+    const [xy, xz] = ['xena:yusra', 'xena:zoya'];
+    const say = async (c, chat) => assert.equal((await c.call('send', { chat, ...sealed(...chat.split(':')) })).status, 200);
+    await say(y, xy); await say(z, xz);
+    await x.call('me'); // "pohanch gaya" bhi ek tabdeeli hai
+    const first = (await x.call('me')).token;
+    const news = async (token) => {
+      const l = await x.call(`me?since=${token}`);
+      return l.base ? l.chats.filter((c) => !c.same).map((c) => c.id).sort() : 'poori';
+    };
+    assert.deepEqual(await news(first), []);
+    await say(y, xy);
+    await own.close();
+
+    // Dobara chala: pichhli dafa ka nishan ab bhi chalta hai, aur beech ki tabdeeli us mein hai
+    await start('log');
+    assert.deepEqual(await news(first), [xy]);
+    const second = (await x.call('me')).token;
+    assert.notEqual(second.split('.')[0], first.split('.')[0]);
+    assert.deepEqual(await news(second), []);
+
+    // Yahan backup banta hai. Us ke baad aur baatein hoti hain, jo wapas lagane par kho jati hain.
+    own.db.prepare('VACUUM INTO ?').run(join(dir, 'wapas.db'));
+    await say(z, xz); await x.call('me');
+    const lost = (await x.call('me')).token;
+    await own.close();
+    await start('wapas');
+    // Number itna barh jaye ke khoya hua nishan apni jagah ke lihaz se bilkul theek lage
+    for (let i = 0; i < 8; i++) await say(y, xy);
+    assert.ok(own.db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get().seq > Number(lost.split('.')[1]));
+    assert.equal(await news(lost), 'poori');
+    assert.deepEqual(await news(second), [xy]); // backup se pehle ka nishan sahi hai
+    for (const bad of ['', 'bakwas', 'ajnabi.1', `${second.split('.')[0]}.999999999`]) assert.equal(await news(bad), 'poori');
+
+    // List ki shakal badli (naya version): purane nishan radd
+    const now = (await x.call('me')).token;
+    own.db.exec('UPDATE runs SET shape = shape - 1');
+    await own.close();
+    await start('wapas');
+    assert.equal(await news(now), 'poori');
+
+    // Log chhota rehta hai: har cheez ka ek hi number, aur mit chuki chat ka naam bhi nahi rehta
+    const keys = () => own.db.prepare('SELECT key FROM events ORDER BY key').all().map((r) => r.key);
+    assert.deepEqual(keys(), [...new Set(keys())]);
+    own.db.prepare('DELETE FROM chats WHERE id = ?').run(xz);
+    assert.ok(keys().includes(`chat ${xz}`)); // jab tak app ko khabar na ho jaye mitna bhi ek tabdeeli hai
+    own.sweep();
+    assert.ok(!keys().includes(`chat ${xz}`));
+    // Adhoori transaction ka log bhi wapas ho jata hai
+    const before = own.db.prepare('SELECT * FROM events').all();
+    own.db.exec("BEGIN; UPDATE chats SET ttl = 3600; ROLLBACK");
+    assert.deepEqual(own.db.prepare('SELECT * FROM events').all(), before);
+  } finally { base = old; await own.close(); }
+});
+
+test('list ki shakal: nayi cheez jorein to server.js mein LIST_SHAPE barhana hai', async () => {
+  const own = createApp({ dbPath: ':memory:', filesPath: join(dir, 'shakal'), log: () => {} });
+  await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+  const old = base;
+  base = `http://127.0.0.1:${own.server.address().port}`;
+  try {
+    const [x, y] = [new Client(), new Client()];
+    await x.signup('xena', own.firstInvite);
+    await y.signup('yusra', (await x.call('invite', {})).code);
+    const g = `g:${b(16)}`;
+    await x.call('group', { id: g, ...sealed('xena', 'yusra') });
+    const { message } = await y.call('send', { chat: g, ...sealed('xena', 'yusra') });
+    for (const what of ['react', 'vote']) await y.call(what, { id: message.id, ...sealed('xena', 'yusra') });
+    await x.call('pin', { id: message.id, pinned: true });
+    await y.call('profile', { name: 'Yusra', ...sealed('xena', 'yusra') });
+    const { chats: [chat], members: [person] } = await x.call('me');
+    const shape = (v) => (Array.isArray(v) ? (v.length ? [shape(v[0])] : []) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, shape(v[k])])) : '');
+    const seal = { box: '', cid: '', from: '', key: '' };
+    const msg = { box: '', chat: '', cid: '', edited: '', expires: '', from: '', id: '', key: '', reactions: [seal], ts: '', v1: '', votes: [seal] };
+    const known = {
+      1: { chat: { admins: [], announce: '', askedAt: '', asking: [], id: '', info: seal, kind: '', last: msg, members: [{ delivered: '', read: '', username: '' }], owner: '', pinned: [msg], slow: '', ttl: '', unread: '' },
+        profile: { box: '', cid: '', key: '' } },
+    };
+    const now = own.db.prepare('SELECT shape FROM runs').get().shape;
+    assert.deepEqual({ chat: shape(chat), profile: shape(person.profile) }, known[now], 'LIST_SHAPE barhayein aur nayi shakal yahan likhein');
   } finally { base = old; await own.close(); }
 });
