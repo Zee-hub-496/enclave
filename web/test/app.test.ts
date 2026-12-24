@@ -102,7 +102,7 @@ describe('groups', () => {
   };
   it('server purani maloomat ya naya malik nahi de sakta', () => {
     const v2 = readGroup(eyesOf('sara'), raw('ali', 2, ['ali', 'sara', null, {}]), undefined)!;
-    expect(v2).toEqual({ owner: 'ali', version: 2, name: 'Chai', photo: null, members: ['ali', 'sara'], admins: [] });
+    expect(v2).toEqual({ owner: 'ali', version: 2, name: 'Chai', photo: null, members: ['ali', 'sara'], admins: [], about: '' });
     expect(readGroup(eyesOf('sara'), raw('ali', 1, ['ali', 'sara', 'omar']), v2)).toBe(v2);
     expect(readGroup(eyesOf('sara'), raw('omar', 9, ['omar', 'sara']), v2)).toBe(v2);
     expect(readGroup(eyesOf('sara'), raw('ali', 3, ['ali', 'sara'], 'Naya'), v2)?.name).toBe('Naya');
