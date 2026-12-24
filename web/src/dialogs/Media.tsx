@@ -88,7 +88,7 @@ function Chosen({ files: given }: { files: File[] }) {
         {picking && <QualityPicker value={quality} onPick={setQuality} />}
       </>}
       <div className="chosen-foot">
-        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
+        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) void send(); }} />
         {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>

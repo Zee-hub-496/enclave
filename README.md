@@ -96,6 +96,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Disappearing messages: 1 hour, 1 day or 7 days, set per chat
 - Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
 - App lock with a PIN
+- Verify a contact by comparing a security code or a QR code, and a mark shows who you have verified
+- See every device that is logged in to your account, and log out one or all of the others
 - Delete for yourself or for everyone, one message or many. Deleting for everyone erases the content from the server and leaves "This message was deleted"
 - Contacts by username, invite link or QR code, with requests, block and report. There is no public member list
 - Link cards are made from the link itself, so no website is contacted
@@ -107,7 +109,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes, and notifications
-- A few words about yourself on your profile, and an About page with the app's version
+- A few words about yourself on your profile
+- An About page with the installed version, whether a newer one is out, and what is new
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - See how much space saved chats take on the device, and clear them
 - A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
@@ -122,7 +125,6 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - An admin page, open or invite-only sign-up, and reports
 - Daily backups with restore, and automatic message deletion
-- Settings > About shows the installed version, whether a newer one is on GitHub, and what is new
 - One command to install and update, or automatic updates from GitHub
 
 </details>

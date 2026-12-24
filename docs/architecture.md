@@ -15,6 +15,7 @@ flowchart LR
         S --> F[("Encrypted files<br/>on disk")]
         S --> B["backup.js"]
         S --> N["push.js"]
+        S --> U["updates.js"]
     end
 ```
 
@@ -33,6 +34,7 @@ flowchart LR
 | Send scheduled messages | releaser in `server.js` | Every 15 seconds |
 | Daily backup, keep the newest three | `backup.js` | At start, then every day |
 | Web push notifications | `push.js` | On a new message |
+| Ask GitHub for the newest version | `updates.js` | When someone opens Settings > About, about once an hour at most |
 
 ## Encryption
 
@@ -51,7 +53,7 @@ sequenceDiagram
 - **Message.** XSalsa20-Poly1305 with a random key per message. The key is sealed for each member with X25519. A hash of the box is sealed with it, so one group member cannot forge a message in another member's name.
 - **Password.** Argon2id turns it into two keys. One proves who you are to the server. The other unlocks your private key, which stays on the device.
 - **Files.** Each has its own key, which travels inside the message.
-- **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it.  Contacts can compare a security number to check the key.
+- **Contacts.** Each device remembers the first key it saw for a contact. A different key later blocks the chat until you accept it. Contacts can compare a security code or scan a QR code to check the key, and mark each other as verified.
 
 ## Data model
 
@@ -73,7 +75,7 @@ erDiagram
 
 | Area | Tables |
 |---|---|
-| Accounts | `users`, `sessions`, `invites`, `meta` |
+| Accounts | `users`, `sessions` (with when it started and which browser), `invites`, `meta` |
 | Contacts | `links` (a < b, with a state and who started it), `reports` |
 | Chats | `chats`, `chat_members` (with `read_id` and `delivered_id`) |
 | Messages | `msgs` (unique on sender and `cid`, so a resend does not duplicate), `reactions`, `edits`, `pins`, `hidden`, `votes`, `opened`, `scheduled` |
@@ -86,12 +88,12 @@ erDiagram
 
 JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, `login` and `logout` needs a signed-in session.
 
-- **Account:** `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `delete-account`
+- **Account:** `salt`, `signup`, `login`, `logout`, `me`, `password`, `profile`, `privacy`, `devices`, `device-end`, `delete-account`
 - **Messages:** `send`, `messages`, `edit`, `edits`, `react`, `delete`, `hide`, `clear`, `pin`, `read`, `open`, `schedule`, `scheduled`, `unschedule`, `timer`, `vote`
 - **Groups:** `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave`
 - **Contacts:** `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report`
 - **Stories:** `stories`, `story`, `story-seen`, `story-delete`
-- **Admin and push:** `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`
+- **Admin, push and version:** `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`, `about`
 
 The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`.
 
@@ -105,10 +107,10 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 
 | Folder | Holds |
 |---|---|
-| `lib/` | Encryption, media, network, emoji, stickers, animations |
+| `lib/` | Encryption, camera, making photos and videos smaller, network, emoji, stickers, animations |
 | `state/` | The Zustand store, sync, outbox, offline cache, stories, notifications |
 | `screens/` | Login, chat list, chat, composer, stories |
-| `dialogs/` | Settings, contacts, groups, polls, photos, story viewer |
+| `dialogs/` | Settings, About, camera, contacts, groups, polls, photos, story viewer |
 | `ui/` | Characters, buttons, dialogs, QR codes |
 
 `public/` is what `npm run build` makes from `web/`. The server and the Docker image use only `public/`, so it is committed together with the source.
@@ -117,7 +119,7 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 
 - **Home server.** Docker, with Tailscale Funnel on port 3000. `update.sh` updates by hand. `auto-update.sh` checks `main` every 5 minutes, builds the new version beside the running one, runs the server tests in a container without a network, backs up, switches over, and goes back if Enclave does not answer.
 - **VPS.** `docker compose up -d --build`, with Caddy for HTTPS.
-- **Settings** are environment variables: `PORT`, `DB_PATH`, `FILES_PATH`, `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB`, `MAX_USERS`, `BACKUP_PATH`, `BACKUP_DAYS`, `TRUST_PROXY`.
+- **Settings** are environment variables: `PORT`, `DB_PATH`, `FILES_PATH`, `MESSAGE_DAYS`, `MAX_STORAGE_MB`, `MAX_USER_MB`, `MAX_USERS`, `BACKUP_PATH`, `BACKUP_DAYS`, `TRUST_PROXY`, `UPDATE_CHECK`.
 
 ## Decisions and trade-offs
 
