@@ -1,6 +1,6 @@
 # Enclave
 
-A private chat app that runs on your own server. Messages, photos and voice notes are encrypted on the sender's device, and only the people in the chat can open them.
+A private chat*** app*** that runs on your own server. Messages, photos and voice notes are encrypted on the sender's device, and only the people in the chat can open them.
 
 ![The home screen: every person and group is a character, and new messages appear as speech bubbles](docs/images/home.webp)
 
@@ -38,6 +38,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 **Every device**
 - Computers and phones in the browser, installable, with notifications, in light and dark mode
+- Use less data: a setting for slow or paid internet. Photos load only when you tap them
 - On a computer, drop files straight into a chat
 - A separate Android app
 
@@ -49,6 +50,10 @@ There are no voice or video calls. You can change your password, but a forgotten
 | A group chat | Dark mode |
 |---|---|
 | ![A group chat with a pinned message, a photo, a poll and a mention](docs/images/chat.webp) | ![The same chat in dark mode](docs/images/dark.webp) |
+
+| Stickers | A photo that opens once |
+|---|---|
+| ![The sticker tray with sixteen characters](docs/images/stickers.webp) | ![A chat with a mention, a sticker and a view-once photo](docs/images/once.webp) |
 
 | Login | On a phone |
 |---|---|

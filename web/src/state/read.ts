@@ -86,6 +86,19 @@ export function readProfile(sealed: Sealed | null | undefined, from: string, sha
   return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about) } : null;
 }
 
+type Profile = ReturnType<typeof readProfile>;
+const opened = new Map<string, { sealed: Sealed; shared: Uint8Array; profile: Profile }>();
+/** Har taaza list mein sab ki photos dobara aati hain. Jo lock shuda cheez bilkul wohi hai aur key bhi wohi, use dobara nahi kholte. */
+export function keptProfile(sealed: Sealed | null | undefined, from: string, shared: Uint8Array): Profile {
+  if (!sealed) { opened.delete(from); return null; }
+  const was = opened.get(from);
+  if (was && was.shared === shared && was.sealed.box === sealed.box && was.sealed.key === sealed.key && was.sealed.cid === sealed.cid) return was.profile;
+  const profile = readProfile(sealed, from, shared);
+  opened.set(from, { sealed, shared, profile });
+  return profile;
+}
+export const forgetProfiles = () => opened.clear();
+
 const names = (v: unknown) => (Array.isArray(v) ? v.filter((m): m is string => typeof m === 'string') : []);
 const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
 /**

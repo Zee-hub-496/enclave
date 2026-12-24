@@ -3,7 +3,7 @@ import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, codeFrom, dayName, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
-import { checked, readGroup, readMessage, readStar, recipients, type Eyes } from '../src/state/read';
+import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, recipients, type Eyes } from '../src/state/read';
 import { chatList, statusOf } from '../src/state/select';
 import { newChat } from '../src/state/store';
 import type { Chat, Me, Person, RawChat, RawMessage } from '../src/types';
@@ -40,6 +40,23 @@ describe('encryption', () => {
     expect(readMessage(eyesOf('sara'), { ...raw, box: `${raw.box.slice(0, -4)}AAAA` }).content).toBeNull();
     expect(readMessage(eyesOf('omar'), raw).content).toBeNull();
     expect(readMessage(eyesOf('sara', ['ali']), raw).content).toBeNull(); // key badal chuki
+  });
+  it('profile wohi ho to dobara nahi khulti; photo, key ya bhejne wala badle to khulti hai', () => {
+    const make = (about: string) => {
+      const s = crypt.seal({ kind: 'profile', photo: null, about }, { from: 'ali', chat: 'profile', cid: crypt.randomId() }, lock('ali', ['sara']));
+      return { cid: s.cid, box: s.box, key: s.keys.sara! };
+    };
+    const key = shared('sara', 'ali');
+    const old = make('pehle');
+    const first = keptProfile(old, 'ali', key);
+    expect(first?.about).toBe('pehle');
+    expect(keptProfile({ ...old }, 'ali', key)).toBe(first);
+    expect(keptProfile(make('baad'), 'ali', key)?.about).toBe('baad');
+    expect(keptProfile(old, 'ali', shared('sara', 'omar'))).toBeNull();
+    expect(keptProfile(old, 'omar', key)).toBeNull();
+    expect(keptProfile(null, 'ali', key)).toBeNull();
+    forgetProfiles();
+    expect(keptProfile(old, 'ali', key)).not.toBe(first);
   });
   it('sitara lagi nakal sirf meri apni key se khulti hai', () => {
     const { me } = eyesOf('ali');

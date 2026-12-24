@@ -27,14 +27,14 @@ function load(id: string) {
   return p;
 }
 export function warmUp(id: string) {
-  if (get().chats.get(id)?.loaded === false) load(id).catch(() => {});
+  if (!get().lessData && get().chats.get(id)?.loaded === false) load(id).catch(() => {});
 }
 
 let warmed = false;
 /** Upar ki chand chats pehle se le aao, taake pehla click bhi foran khule. Aik aik kar ke, taake dheeme internet par baqi kaam na ruke. */
 export async function warmTop() {
   const { connection } = navigator as { connection?: { saveData?: boolean; effectiveType?: string } };
-  if (warmed || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
+  if (warmed || get().lessData || connection?.saveData || /2g/.test(connection?.effectiveType ?? '')) return;
   warmed = true;
   // Na parhe hue groups bhi: un mein mera naam aaya ho to list mein nazar aaye.
   const top = chatList(get(), 'all', '').filter((c) => c.last).sort((a, b) => Number(!!b.unread) - Number(!!a.unread)).filter((c, i) => i < 4 || (i < 10 && c.kind === 'group' && c.unread > 1));
