@@ -4,7 +4,8 @@ import type { FileInfo } from '../types';
 import { decryptFile } from './crypto';
 import { SPEEDS, voiceSpeed } from './local';
 import { codeOf, download, failure } from './net';
-import { stopTransfers, track } from './transfers';
+import { PHOTO, planVideo } from './size';
+import { stopTransfers, track, type Track } from './transfers';
 
 export interface Opened { url: string; blob: Blob }
 const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
@@ -84,11 +85,18 @@ function draw(source: ImageBitmap, w: number, h: number, crop = { x: 0, y: 0, w:
 }
 
 // Photo ko dobara banane se us mein chhupi location (GPS) bhi nikal jati hai.
-export async function preparePhoto(blob: Blob) {
+const photosReady = new WeakMap<Blob, Partial<Record<'normal' | 'hd', ReturnType<typeof makePhoto>>>>(); // dekhte waqt bani hui, bhejte waqt dobara nahi banti
+export function preparePhoto(blob: Blob, hd = false) {
+  const kind = hd ? 'hd' : 'normal';
+  let made = photosReady.get(blob);
+  if (!made) photosReady.set(blob, made = {});
+  return made[kind] ??= makePhoto(blob, PHOTO[kind]);
+}
+async function makePhoto(blob: Blob, { side, quality }: (typeof PHOTO)[keyof typeof PHOTO]) {
   const img = await createImageBitmap(blob);
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const scale = Math.min(1, side / Math.max(img.width, img.height));
   const [w, h] = [Math.max(1, Math.round(img.width * scale)), Math.max(1, Math.round(img.height * scale))];
-  const out = blob.type === 'image/gif' ? blob : await canvasBlob(draw(img, w, h), 0.82);
+  const out = blob.type === 'image/gif' ? blob : await canvasBlob(draw(img, w, h), quality);
   const t = 32 / Math.max(w, h);
   const thumb = await toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(w * t)), Math.max(1, Math.round(h * t))), 0.5));
   return { blob: out, w, h, thumb };
@@ -127,8 +135,8 @@ async function videoStill(f: Blob, patience = 10_000) {
     URL.revokeObjectURL(url);
   }
 }
-export async function prepareStory(f: File) {
-  if (!f.type.startsWith('image/')) return { blob: f as Blob, ...await videoStill(f) };
+export async function prepareStory(f: Blob) {
+  if (!f.type.startsWith('image/')) return { blob: f, ...await videoStill(f) };
   const { blob, w, h } = await preparePhoto(f);
   return { blob, w, h, seconds: 0, preview: await storyPreview(await createImageBitmap(blob)) };
 }
@@ -137,6 +145,17 @@ export async function prepareVideo(f: File) {
   const { preview, ...shape } = await videoStill(f, 5000);
   if (!shape.w || preview.length > 48_000) throw new Error('video'); // message ka dabba 90 KB tak ka hai
   return { ...shape, thumb: preview };
+}
+
+/** Chhoti ki hui video. null: yeh browser is video ko dobara nahi bana sakta, asal bhejo. */
+export async function shrinkVideo(source: Blob, hd: boolean, max: number, job: Track) {
+  job.squeezing(0);
+  const { squeezeVideo } = await import('./squeeze').catch(() => { throw failure('offline'); });
+  const made = await squeezeVideo(source, (shape) => planVideo(shape, hd, max), job.signal, job.squeezing).catch(() => null);
+  if (made === 'long') throw failure('local', 'This video is too long to send. Cut it shorter and try again.');
+  if (job.signal.aborted) throw failure('stopped');
+  if (!made && source.size > max) throw failure('local', `This device could not make the video smaller. Videos can be up to ${Math.floor(max / 1048576)} MB here.`);
+  return made && made.blob.size <= max ? made : null;
 }
 
 export async function prepareAvatar(blob: Blob) {

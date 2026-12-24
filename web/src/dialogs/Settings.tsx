@@ -4,14 +4,14 @@ import { hue, sizeText } from '../lib/format';
 import { appLock, lessData } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
+import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
 import { resync, saveProfile, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
-import { Avatar, Button, Icon, Line } from '../ui/basics';
+import { Avatar, Button, Icon, Line, Logo } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
@@ -19,7 +19,7 @@ import { needsHelp } from './Notifications';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
-const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data' };
+const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data', about: 'About' };
 
 /** Pehle fehrist, phir har hissa apne safhe par. Escape aur phone ka back button safhe se fehrist par, aur wahan se bahar. */
 export function Settings() {
@@ -46,7 +46,7 @@ function Pages({ page }: { page: SettingsPage }) {
     <>
       <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
       <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
-        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : <Storage />}
+        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <About />}
       </div>
     </>
   );
@@ -88,6 +88,7 @@ function Home() {
         {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
           onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
         <Install className="line-install" />
+        <Line id="settings-about" icon="info" note={__VERSION__} onClick={() => go('about')}>About</Line>
       </div>
       <div className="lines"><Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line></div>
     </>
@@ -112,15 +113,50 @@ function Profile() {
       <form id="profile-form" className={`profile${changed ? ' changed' : ''}`} noValidate onSubmit={onSubmit} onInput={() => setChanged(true)}>
         <Button id="my-photo" className="photo-pick" aria-label="Change your photo" onClick={() => choosePhoto(use)}>
           <Avatar photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
-        <div className="row"><Button id="character-open" className="quiet" onClick={() => set({ character: true })}>{photo ? 'Use a character' : 'Edit character'}</Button>
+        <div className="row"><Button id="photo-take" className="quiet" onClick={() => takePhoto(use)}>Take a photo</Button><Button id="character-open" className="quiet" onClick={() => set({ character: true })}>{photo ? 'Use a character' : 'Edit character'}</Button>
           {photo && <Button id="photo-remove" className="quiet" onClick={() => use(null)}>Remove photo</Button>}</div>
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
-        <label>Status <input name="about" maxLength={120} dir="auto" placeholder="For example: At work" autoComplete="off" defaultValue={me.about} /></label>
+        <AboutMe onChange={() => setChanged(true)} />
         {error}
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
+    </>
+  );
+}
+
+const ABOUTS = ['Available', 'Busy', 'At work', 'Studying', 'In a meeting', 'Sleeping', 'Urgent messages only'];
+/** Do lafz apne bare mein: contacts ko meri profile par dikhte hain. Taiyar jumla dabane se khana bhar jata hai. */
+function AboutMe({ onChange }: { onChange(): void }) {
+  const me = useMe();
+  const [text, setText] = useState(me.about);
+  return (
+    <>
+      <label>About <input name="about" maxLength={120} dir="auto" placeholder="A few words about you" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <div className="about-picks" role="group" aria-label="Ready-made texts">
+        {ABOUTS.map((t) => <Button key={t} aria-pressed={text === t} onClick={() => { setText(text === t ? '' : t); onChange(); }}>{t}</Button>)}
+      </div>
+    </>
+  );
+}
+
+function About() {
+  return (
+    <>
+      <div className="about-app"><Logo /><strong>Enclave</strong><span id="app-version">Version {__VERSION__}</span></div>
+      <p className="hint about-text">A private chat app that runs on your group's own server.</p>
+      <div className="lines">
+        <h3>How it protects you</h3>
+        <p className="line"><Icon name="lock" /><span>Messages, photos and files are locked on your device. Only the people in the chat can open them.</span></p>
+        <p className="line"><Icon name="folder" /><span>Everything is kept on your own server, not with a company.</span></p>
+        <p className="line"><Icon name="eye" /><span>No ads and no tracking.</span></p>
+      </div>
+      <div className="lines">
+        <h3>More</h3>
+        <a className="line" href="https://github.com/sananmalik/enclave/blob/main/docs/security.md" target="_blank" rel="noopener noreferrer"><Icon name="shield" /><span>What is and is not protected</span></a>
+        <a className="line" href="https://github.com/sananmalik/enclave" target="_blank" rel="noopener noreferrer"><Icon name="book" /><span>Source code and guides</span></a>
+      </div>
     </>
   );
 }

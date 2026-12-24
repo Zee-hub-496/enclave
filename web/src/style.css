@@ -861,3 +861,21 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .unread .row-last { color: var(--ink); font-weight: 600; } .compact .unread time { color: var(--ink); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
 @media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }
+
+/* bhejne se pehle: kitna chhota hoga, aur HD */
+.chosen-size { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; color: var(--soft); font-size: calc(16px * var(--text)); font-variant-numeric: tabular-nums; }
+.chosen-size .bad { color: var(--bad); font-weight: 600; } .chosen-size .once-switch { padding-inline: 16px; letter-spacing: .03em; }
+
+/* camera */
+.lens { cursor: auto; display: grid; place-items: center; } .lens video { width: 100%; height: 100%; object-fit: contain; } .lens .mirror { transform: scaleX(-1); }
+.lens-error { display: grid; justify-items: center; gap: 6px; max-width: 420px; padding: 24px; text-align: center; } .lens-error svg { width: 54px; height: 54px; stroke-width: 1.4; }
+.viewer .lens-foot { position: relative; display: flex; align-items: center; justify-content: center; min-height: 118px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+#shutter { width: 84px; height: 80px; padding: 8px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp); color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .22s var(--hop); }
+#shutter:hover { transform: scale(1.06); } #shutter:active { transform: scale(.92); } #shutter:focus-visible { background: var(--lapis); color: #fff; } #shutter:disabled { opacity: .45; } #shutter svg { width: 32px; height: 32px; }
+#camera-turn { position: absolute; right: 22px; }
+
+/* About */
+.about-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; } .about-picks button { padding: 8px 13px 5px; border-radius: 14px; background: var(--field); font-size: calc(16px * var(--text)); font-weight: 600; } .about-picks [aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
+.about-app { display: grid; justify-items: center; gap: 4px; padding: 26px 26px 18px; } .about-app .logo { width: 92px; height: 92px; margin-bottom: 8px; } .about-app strong { font-size: calc(27px * var(--text)); line-height: 1.1; } .about-app span { color: var(--soft); font-size: calc(17px * var(--text)); }
+.about-text { padding: 0 26px 18px; text-align: center; }
+a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); }

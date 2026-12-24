@@ -47,6 +47,7 @@ export interface Item {
   votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
   opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
+  squeeze?: 'normal' | 'hd'; // video abhi chhoti honi hai
   failed?: string | null;
 }
 

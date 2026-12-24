@@ -241,11 +241,12 @@ function useProgress({ item, file, status }: FileProps) {
   const sending = isSending(item);
   const t = useTransfers((s) => s[sending && !file.id ? item.cid : file.id ?? '']);
   const kept = useApp((s) => !!file.id && file.id in s.saved);
-  const moving = t?.stage === 'moving' || t?.stage === 'locking';
+  const moving = t?.stage === 'moving' || t?.stage === 'locking' || t?.stage === 'squeezing';
   const busy = sending ? !item.failed : moving;
   const part = t && moving ? (t.stage === 'locking' && !sending ? 1 : Math.min(0.99, t.got / (t.total || 1))) : sending && file.id ? 1 : 0;
   const size = sizeText(file.size);
   const text = item.failed ? `${size}, not sent`
+    : t?.stage === 'squeezing' ? 'Making it smaller'
     : t?.stage === 'locking' ? (sending ? 'Encrypting' : 'Decrypting')
     : t?.stage === 'moving' ? (t.got >= t.total && t.total ? 'Finishing' : `${amountText(t.got, t.total)}${t.left === null ? '' : `, ${leftText(t.left)}`}`)
     : t?.stage === 'gone' ? 'No longer on the server'
