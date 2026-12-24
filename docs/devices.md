@@ -15,5 +15,6 @@ This repository does not include an APK or a signing key, because an APK only wo
 
 - The app's code is inside the APK and is not loaded from the server.
 - Notifications come straight from your server, not through Google. This needs a small permanent notification. Message notifications show the person or group name, never the text. The server is not told who was mentioned, so a notification that arrives while the app is closed says only that there is a new message.
+- An APK shows the version of the app it was built with. After updating the server, build a new one to get the new features on Android. An older app keeps working, but newer kinds of messages, such as polls, say "This message could not be opened".
 - To build a new APK: set the server address in `android/gradle.properties`, raise `versionCode` in `android/app/build.gradle.kts`, run `npm install` in the main folder and `npm run build` in `web`, then make a release build of `android` in Android Studio.
 - **Never share or lose** the files in `android/signing/`, and never add them to this repository. Only an APK signed with them can update an installed app.
