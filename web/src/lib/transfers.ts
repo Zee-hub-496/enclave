@@ -40,6 +40,8 @@ export function track(id: string, total: number) {
     },
   };
 }
+/** Koi file abhi aa ya ja rahi hai? */
+export const movingFiles = () => stops.size > 0;
 export type Track = ReturnType<typeof track>;
 
 export function stopTransfer(id: string) {

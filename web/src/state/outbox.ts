@@ -9,22 +9,24 @@ import type { Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
-import { addMessage, eyes, fresh, signOut } from './sync';
+import { addMessage, eyes, fresh, roadOpen, signOut } from './sync';
 import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
 interface Waiting { chat: string; cid: string }
 const outbox: Record<Lane, Waiting[]> = { text: [], file: [] };
-const flushing: Record<Lane, boolean> = { text: false, file: false };
+const flying: Record<Lane, Set<Waiting>> = { text: new Set(), file: new Set() }; // raste mein
+const retry: Record<Lane, number> = { text: 0, file: 0 };
+let allQuick = false; // jo abhi raste mein hain woh khule connection se gaye?
 
 export const unsent = () => outbox.text.length + outbox.file.length;
-export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; };
+export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; flying.text.clear(); flying.file.clear(); };
 const find = ({ chat, cid }: Waiting) => get().chats.get(chat)?.items.get(cid);
 const lineUp = (item: Item) => {
   const lane = item.blob ? 'file' : 'text';
   outbox[lane].push({ chat: item.chat, cid: item.cid });
-  void flush(lane);
+  flush(lane);
 };
 
 function queue(chat: string, content: Content, blob?: Blob) {
@@ -38,32 +40,46 @@ function queue(chat: string, content: Content, blob?: Blob) {
   lineUp(item);
 }
 
-export async function flush(lane: Lane) {
-  if (flushing[lane] || !get().me) return;
-  flushing[lane] = true;
-  const list = outbox[lane];
-  try {
-    while (list[0]) {
-      const at = list[0];
-      try {
-        await deliver(at);
-        dropUnsent(at.cid);
-      } catch (e) {
-        const code = codeOf(e);
-        if (code === 'signed_out') return signOut();
-        if (code === 'offline') { setTimeout(() => void flush(lane), 3000); return; }
-        const item = find(at);
-        if (item) {
-          const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
-          putItem(failed);
-          keepUnsent(failed);
-        }
-      }
-      if (list[0] === at) list.shift();
-    }
-  } finally {
-    flushing[lane] = false;
+/**
+ * Khule connection par text messages aik doosre ke jawab ka intezar nahi karte: rasta wohi hai, is liye tarteeb nahi badalti.
+ * Warna sust internet par chhata message do second baad jata tha. Aam raste se, aur files, aik waqt mein aik.
+ */
+const AT_ONCE = 8;
+export function flush(lane: Lane) {
+  if (!get().me) return;
+  const out = flying[lane];
+  const quick = lane === 'text' && roadOpen();
+  for (const at of outbox[lane]) {
+    if (out.size && (!quick || !allQuick || out.size >= AT_ONCE)) return;
+    if (out.has(at)) continue;
+    if (lane === 'text' && !out.size) allQuick = quick;
+    out.add(at);
+    void fly(lane, at);
   }
+}
+async function fly(lane: Lane, at: Waiting) {
+  let later = false;
+  try {
+    await deliver(at);
+    dropUnsent(at.cid);
+  } catch (e) {
+    const code = codeOf(e);
+    if (code === 'signed_out') { flying[lane].delete(at); return signOut(); }
+    if (code === 'offline') later = true;
+    else {
+      const item = find(at);
+      if (item) {
+        const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
+        putItem(failed);
+        keepUnsent(failed);
+      }
+    }
+  }
+  flying[lane].delete(at);
+  if (later) { clearTimeout(retry[lane]); retry[lane] = window.setTimeout(flush, 3000, lane); return; } // connection wapas aate hi sync.ts is se pehle bhejta hai
+  const i = outbox[lane].indexOf(at);
+  if (i >= 0) outbox[lane].splice(i, 1);
+  flush(lane);
 }
 
 async function deliver(at: Waiting) {

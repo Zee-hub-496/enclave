@@ -190,6 +190,6 @@ export interface Native {
 declare global {
   interface Window {
     BaithakAndroid?: Native;
-    baithak: { open(id: string): void; back(): boolean };
+    baithak: { open(id: string): void; nudge(moved: boolean): void; back(): boolean };
   }
 }

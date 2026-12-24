@@ -61,6 +61,7 @@ function Home() {
   const server = useApp((s) => s.server);
   const starred = useApp((s) => Object.keys(s.stars).length);
   const skin = useApp((s) => s.skin);
+  const [now] = useState(health);
   const logout = async () => {
     if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
     try {
@@ -78,7 +79,7 @@ function Home() {
       </Button>
       <div className="lines">
         <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
-        <Line id="notify-open" icon="bell" note={needsHelp(health()) ? 'Needs attention' : health().allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
+        <Line id="notify-open" icon="bell" note={needsHelp(now) ? 'Needs attention' : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
         <Line id="settings-privacy" icon="lock" onClick={() => go('privacy')}>Privacy</Line>
         <Line id="settings-storage" icon="folder" onClick={() => go('storage')}>Storage and data</Line>
       </div>
