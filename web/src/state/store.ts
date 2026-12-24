@@ -15,7 +15,7 @@ export interface Spot { x: number; y: number }
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
-  sheet: ({ menu: 'message'; chat: string; cid: string } | { menu: 'chat'; chat: string } | { menu: 'attach' }) & { at: Spot | null } | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null } | null;
   preview: File[] | null;
   group: { chat: string | null } | null;

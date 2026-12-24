@@ -1,6 +1,6 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dayName, hue, midnight } from '../lib/format';
-import { calm, move, onPhone, toast } from '../lib/motion';
+import { calm, centre, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
 import type { Chat, Item } from '../types';
@@ -142,6 +142,8 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
         <span className="row-main"><strong className="cut">{title}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
+      <IconButton id="chat-more" icon="dots" label="Chat options" title="More" aria-haspopup="menu"
+        onClick={(e) => set({ sheet: { menu: 'chat', chat: chat.id, inside: true, at: centre(e.currentTarget) } })} />
     </header>
   );
 }
