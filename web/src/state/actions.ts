@@ -1,12 +1,12 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { archived, front, groups, muted, native, pins, saved, stars } from '../lib/local';
+import { archived, removed, front, groups, muted, native, pins, saved, stars } from '../lib/local';
 import { fileBlob, toText } from '../lib/media';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
-import { openChat } from './open';
+import { closeChat, openChat } from './open';
 import { checked, lockFor, recipients } from './read';
 import { directId, editable, membersOf, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
@@ -108,6 +108,22 @@ export async function clearChat(chatId: string) {
     patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
     if (get().picked?.chat === chatId) set({ picked: null });
   } catch (e) { toast(errorText(e)); }
+}
+/** WhatsApp ki tarah: messages mere liye saaf, chat list se ghaib. Talash mein milti hai, aur naya message aate hi wapas. */
+export async function deleteChat(chatId: string) {
+  const chat = get().chats.get(chatId);
+  if (!chat) return false;
+  const title = titleOf(get(), chat);
+  if (!await ask(`Delete your chat with ${title}? Its messages are removed for you only. ${title} stays in your contacts, and the chat comes back if either of you sends a message.`, 'Delete chat')) return false;
+  const top = chat.last?.id ?? 0;
+  try {
+    if (top) await api('clear', { chat: chatId }); // khali chat server par hoti hi nahi
+  } catch (e) { toast(errorText(e)); return false; }
+  patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
+  set({ removed: removed.set(myself().username, chatId, top), picked: get().picked?.chat === chatId ? null : get().picked });
+  if (get().current === chatId) closeChat();
+  toast('Chat deleted');
+  return true;
 }
 export function startPicking(item: Item) {
   set({ picked: { chat: item.chat, cids: new Set([item.cid]) } });

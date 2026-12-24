@@ -4,7 +4,7 @@ import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything } from '../state/actions';
 import { openChat, warmUp } from '../state/open';
-import { chatList, contacts, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, contacts, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
 
@@ -86,10 +86,10 @@ function Ground({ children }: { children: ReactNode }) {
 }
 
 function ChatList({ search, filter }: { search: string; filter: View }) {
-  const { me, people, chats, current, front, archived } = useApp();
+  const { me, people, chats, current, front, archived, removed } = useApp();
   // Archive ki chats list mein nahi, sirf apne khane mein. Talash mein sab.
   const list = useMemo(() => chatList({ me, people, chats, current, front }, filter === 'archived' ? 'all' : filter, search)
-    .filter((c) => search.trim() || (filter === 'archived' ? !!archived[c.id] : !archived[c.id])), [me, people, chats, current, front, archived, filter, search]);
+    .filter((c) => search.trim() || (!isRemoved({ removed, current }, c) && (filter === 'archived' ? !!archived[c.id] : !archived[c.id]))), [me, people, chats, current, front, archived, removed, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.

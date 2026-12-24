@@ -6,7 +6,7 @@ import { fileBlob, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
@@ -113,6 +113,7 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
       <section className="lines">
         <Line icon="save" onClick={() => void exportChat(directId(me.username, person.username))}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
+        <Line icon="bin" danger onClick={() => void deleteChat(directId(me.username, person.username)).then((done) => { if (done) close(); })}>Delete chat</Line>
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>

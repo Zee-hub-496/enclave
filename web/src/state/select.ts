@@ -79,6 +79,9 @@ export function relationOf(s: Pick<State, 'people' | 'server'>, username: string
   return has(s.server.blocked) ? 'blocked' : has(s.server.requests) ? 'received' : has(s.server.sent) ? 'sent' : 'none';
 }
 
+/** Mitayi hui chat list mein nahi, jab tak us ke baad naya message na aaye. Khuli ho to dikhti hai. */
+export const isRemoved = (s: Pick<State, 'removed' | 'current'>, chat: Chat) =>
+  chat.id in s.removed && chat.id !== s.current && (chat.last?.id ?? 0) <= s.removed[chat.id]!;
 export type Filter = 'all' | 'unread' | 'groups';
 export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'>, filter: Filter, search: string) {
   const word = search.trim().toLowerCase();
