@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { minutes } from '../lib/format';
 import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
@@ -150,6 +150,14 @@ let tab: 'emoji' | 'stickers' = 'emoji'; // agli dafa wohi khule
 function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: StickerId): void }) {
   const [now, setNow] = useState(tab);
   const go = (to: typeof tab) => { tab = to; setNow(to); };
+  // Bahar kahin bhi click par band. pointerdown nahi: tab panel hatne se cheezein khisak jatin aur click ghalat jagah lagta.
+  useEffect(() => {
+    const outside = (e: MouseEvent) => {
+      if (e.target instanceof Element && !e.target.closest('#emoji, #emoji-open, #text, #send')) set({ emoji: false });
+    };
+    document.addEventListener('click', outside, true);
+    return () => document.removeEventListener('click', outside, true);
+  }, []);
   return (
     <div id="emoji" className="tray">
       <div className="filters" role="group" aria-label="Emoji or stickers">
