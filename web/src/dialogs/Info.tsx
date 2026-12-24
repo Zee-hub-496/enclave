@@ -82,7 +82,7 @@ function ChatInfo({ id }: { id: string }) {
         <strong className="info-name" dir="auto">{title}</strong>
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
-      {person?.about && <section className="lines"><h3>Status</h3><p className="about" dir="auto">{person.about}</p></section>}
+      {person?.about && <section className="lines"><h3>About</h3><p className="about" dir="auto">{person.about}</p></section>}
       {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
       <Photos chat={chat} />
       <Timer chat={chat} />

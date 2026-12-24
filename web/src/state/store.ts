@@ -13,7 +13,7 @@ export type InfoView =
   | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'devices' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
-export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage';
+export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' | 'about';
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
@@ -21,6 +21,7 @@ export interface Ui {
   viewer: { item: Item; url: string; from: Element | null } | null;
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
+  camera: 'chat' | 'face' | null; // tasveer kis ke liye
   group: { chat: string | null } | null;
   confirm: { text: string; yes: string; danger: boolean } | null;
   settings: SettingsPage | null;
@@ -76,7 +77,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,

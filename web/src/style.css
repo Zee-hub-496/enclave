@@ -8,7 +8,7 @@
   --lapis: #3056d3; --lapis-deep: #2546b4; --accent: #3056d3; --own: #ffe29a; --niche: #e2e9f4;
   --firoza: #0b6b5c; --bad: #b82b3c; --stop: #c43645; --warn: #ffebb8; --shade: rgb(24 32 70 / .45); --sheet: #fff;
   --lift: 0 18px 50px rgb(24 32 70 / .24); --sky: #cfe0f6; --rug: rgb(255 255 255 / .5);
-  --tint: 17%; --tint-deep: 32%; --tint-in: #fff; --say-l: .42; --say-c: .13; --nap: 52%; --nap-in: #f4f6fb;
+  --tint: 17%; --tint-mine: 40%; --tint-deep: 32%; --tint-in: #fff; --say-l: .42; --say-c: .13; --nap: 52%; --nap-in: #f4f6fb;
   --lamp: #ffc83d; --on-lamp: #1e2547; --dark: #1e2547;
   --text: 1; --tone: 268; --glow: 88;
   --glide: cubic-bezier(.22, .9, .3, 1); --hop: cubic-bezier(.3, 1.5, .5, 1);
@@ -20,7 +20,7 @@
   --lapis: #4467e0; --lapis-deep: #3757cb; --accent: #ffd05c; --own: #5a4a1c; --niche: #1b2341;
   --firoza: #7fdcc6; --bad: #ff9ea6; --stop: #cc3f4c; --warn: #3b3016; --shade: rgb(5 8 20 / .66); --sheet: #1c2444;
   --lift: 0 18px 50px rgb(0 0 0 / .5); --sky: #0f1633; --rug: rgb(255 255 255 / .035);
-  --tint: 15%; --tint-deep: 9%; --tint-in: #111831; --say-l: .87; --say-c: .085; --nap: 50%; --nap-in: #4b568c;
+  --tint: 15%; --tint-mine: 26%; --tint-deep: 9%; --tint-in: #111831; --say-l: .87; --say-c: .085; --nap: 50%; --nap-in: #4b568c;
 } }
 :root[data-theme=dark] {
   color-scheme: dark;
@@ -28,7 +28,7 @@
   --lapis: #4467e0; --lapis-deep: #3757cb; --accent: #ffd05c; --own: #5a4a1c; --niche: #1b2341;
   --firoza: #7fdcc6; --bad: #ff9ea6; --stop: #cc3f4c; --warn: #3b3016; --shade: rgb(5 8 20 / .66); --sheet: #1c2444;
   --lift: 0 18px 50px rgb(0 0 0 / .5); --sky: #0f1633; --rug: rgb(255 255 255 / .035);
-  --tint: 15%; --tint-deep: 9%; --tint-in: #111831; --say-l: .87; --say-c: .085; --nap: 50%; --nap-in: #4b568c;
+  --tint: 15%; --tint-mine: 26%; --tint-deep: 9%; --tint-in: #111831; --say-l: .87; --say-c: .085; --nap: 50%; --nap-in: #4b568c;
 }
 /* rang ke themes: --tone deewar aur button ka, --glow batti ka. Shakal state/theme.ts chunta hai. */
 [data-paint=ocean] { --tone: 218; --glow: 62; } [data-paint=forest] { --tone: 155; --glow: 98; } [data-paint=grape] { --tone: 305; --glow: 82; } [data-paint=rose] { --tone: 6; --glow: 58; } [data-paint=clay] { --tone: 48; --glow: 84; }
@@ -52,7 +52,7 @@
 /* aath kirdaar */
 .k0 { --h: 27; --body: oklch(.73 .145 27); } .k1 { --h: 58; --body: oklch(.79 .125 62); } .k2 { --h: 145; --body: oklch(.76 .125 145); } .k3 { --h: 185; --body: oklch(.76 .1 185); }
 .k4 { --h: 262; --body: oklch(.71 .125 262); } .k5 { --h: 300; --body: oklch(.74 .115 300); } .k6 { --h: 352; --body: oklch(.77 .12 352); } .k7 { --h: 228; --body: oklch(.79 .1 228); }
-.k0, .k1, .k2, .k3, .k4, .k5, .k6, .k7 { --room: color-mix(in oklab, var(--body) var(--tint), var(--tint-in)); --deep: color-mix(in oklab, var(--body) var(--tint-deep), var(--tint-in)); --say: oklch(var(--say-l) var(--say-c) var(--h)); }
+.k0, .k1, .k2, .k3, .k4, .k5, .k6, .k7 { --mine: color-mix(in oklab, var(--body) var(--tint-mine), var(--sheet)); --room: color-mix(in oklab, var(--body) var(--tint), var(--tint-in)); --deep: color-mix(in oklab, var(--body) var(--tint-deep), var(--tint-in)); --say: oklch(var(--say-l) var(--say-c) var(--h)); }
 
 *, ::before, ::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -271,12 +271,12 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .message.picking .tools { display: none; }
 .selecting { -webkit-user-select: none; user-select: none; }
 /* chunna: poori qataar dabti hai, baayein taraf nishan ki jagah */
-.open .message.picking { width: 100%; max-width: none; margin-left: 0; padding: 4px 8px 4px 52px; border-radius: 16px; transition: background-color .15s; } .open .message.picking.mine { padding-left: max(52px, 24%); }
-.open .message.picking.grouped { padding-left: 104px; } .message.picking .avatar.face { left: 52px; top: 4px; } .message.picking .aside { display: none; }
+.open .message.picking { width: 100%; max-width: none; margin-left: 0; padding: 4px 8px 4px 52px; border-radius: 16px; transition: background-color .15s; } .message.picking > .bubble { width: fit-content; max-width: 86%; } .message.picking.mine > .bubble, .message.picking.mine > .reactions { margin-left: auto; }
+.open .message.picking.grouped { padding-left: 104px; } .message.picking .avatar.face { left: 52px; top: 4px; }
 .message.picking:not(.album-row):hover { background: color-mix(in oklab, var(--say) 6%, transparent); } .message.picking.picked { background: color-mix(in oklab, var(--say) 14%, transparent); }
 .pick-box { position: absolute; left: 10px; top: 50%; width: 30px; height: 29px; margin-top: -15px; display: grid; place-items: center; background: color-mix(in oklab, var(--soft) 34%, transparent); -webkit-mask: var(--pent); mask: var(--pent); transition: background-color .15s; }
 .pick-box.on { background: var(--say); color: var(--sheet); animation: pop .22s var(--hop); } .pick-box svg { width: 17px; height: 17px; stroke-width: 3.2; }
-.body.gone { display: inline-flex; align-items: center; gap: 7px; font-size: calc(18px * var(--text)); line-height: 1.36; font-weight: 500; letter-spacing: 0; color: var(--soft); } .body.gone svg { flex: none; width: 17px; height: 17px; margin-top: -3px; }
+.body.gone { display: inline-flex; align-items: center; gap: 7px; color: var(--soft); } .body.gone svg { flex: none; width: 17px; height: 17px; margin-top: -3px; }
 .link-card { display: flex; align-items: center; gap: 12px; width: min(360px, 78vw); max-width: 100%; margin: 7px 0 6px; padding: 10px 14px 10px 10px; border-radius: 18px; background: var(--sheet); color: var(--ink); font-size: calc(17px * var(--text)); font-weight: 400; line-height: 1.3; letter-spacing: 0; text-decoration: none; transition: transform .16s var(--glide); }
 .link-card:active { transform: scale(.98); }
 .link-icon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--field); color: var(--accent); }
@@ -378,10 +378,17 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .message { position: relative; width: fit-content; max-width: 86%; margin-top: 5px; touch-action: pan-y; }
 .message.first { margin-top: 22px; }
 .message.grouped { margin-left: 44px; max-width: calc(94% - 44px); }
-.mine { margin-left: 24%; max-width: 76%; color: var(--say); }
-.bubble { position: relative; min-width: 60px; border-radius: 10px; overflow-wrap: anywhere; font-size: calc(18px * var(--text)); line-height: 1.36; transform-origin: 0 0; }
-.loud .bubble { font-size: calc(30px * var(--text)); line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
-.clear .bubble { font-size: calc(23px * var(--text)); line-height: 1.25; }
+.mine { margin-left: auto; max-width: 76%; }
+.message:not(.mine) + .mine, .mine + .message:not(.mine) { margin-top: 12px; }
+/* apne messages daayein, doosron ke baayein, waqt bubble ke andar */
+.bubble { position: relative; min-width: 60px; padding: 7px 12px 4px; border-radius: 16px; overflow-wrap: anywhere; font-size: calc(16.5px * var(--text)); line-height: 1.38; color: var(--ink); background: var(--sheet); box-shadow: 0 1px 1.5px color-mix(in oklab, var(--ink) 12%, transparent); transform-origin: 0 0; }
+.mine .bubble { background: var(--mine); transform-origin: 100% 0; }
+.theirs.first .bubble { border-top-left-radius: 5px; } .mine.first .bubble { border-top-right-radius: 5px; }
+/* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair */
+.bubble:has(> .sticker, > .body.big, > .poll) { padding: 0; background: none; box-shadow: none; }
+/* photo kinaron tak */
+.bubble:has(> .album, > .picture, > .parcel > .picture) { padding: 4px 4px 3px; border-radius: 20px; } .bubble > :is(.album, .picture, .parcel:has(> .picture)), .bubble > .parcel > .picture { margin: 0 0 4px; border-radius: 16px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > :not(.album, .picture, .parcel, .halt) { margin-inline: 8px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > .body { display: block; }
+.bubble .link-card { background: color-mix(in oklab, var(--ink) 6%, transparent); }
 .flash .bubble { animation: flash 1.2s; }
 @keyframes flash { 15%, 60% { background: var(--field); box-shadow: 0 0 0 8px var(--field); } }
 .sender { font-size: calc(15.5px * var(--text)); font-weight: 700; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
@@ -392,14 +399,11 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .body.big { margin-left: -6px; font-size: 76px; line-height: 1.1; letter-spacing: 0; }
 .broken { color: var(--soft); }
 .sticker { width: 168px; height: 170px; max-width: 100%; margin: 2px 0 2px -6px; stroke: none; fill: #1e2547; }
-.meta { display: flex; align-items: center; gap: 4px; margin-top: 1px; font-size: calc(13.5px * var(--text)); line-height: 18px; font-weight: 400; letter-spacing: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.meta { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 -2px 0 16px; font-size: calc(12.5px * var(--text)); line-height: 17px; white-space: nowrap; font-weight: 400; letter-spacing: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.mine .bubble :is(.meta, .quote, .body.gone) { color: color-mix(in oklab, var(--ink) 32%, var(--soft)); }
 .meta svg { width: 16px; height: 16px; margin-bottom: 3px; }
 .meta .read, .row-line .read { color: var(--accent); }
 .meta .fresh { stroke-dasharray: 1; animation: draw .4s var(--glide) backwards; }
-/* silsile ke beech wale messages ka waqt sirf dekhne par */
-.mine .meta.aside { left: auto; right: calc(100% + 78px); }
-.meta.aside { position: absolute; left: calc(100% + 74px); bottom: 2px; white-space: nowrap; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.message:hover .aside { opacity: 1; }
 .quote { display: grid; width: 100%; margin: 2px 0 7px; padding: 1px 0 0 12px; border-left: 4px solid currentColor; border-radius: 4px; font-size: calc(16px * var(--text)); font-weight: 400; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
 .quote strong { font-weight: 600; }
 .quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -458,7 +462,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .file.full .ring > span { color: var(--say); animation: rise .3s var(--glide); }
 .file .row-main { font-size: calc(17px * var(--text)); font-weight: 500; line-height: 1.3; } .file small { font-variant-numeric: tabular-nums; font-size: calc(14.5px * var(--text)); font-weight: 400; color: var(--soft); }
 
-.reactions { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 2px; }
+.reactions { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 2px; } .mine .reactions { justify-content: flex-end; }
 .reactions button { padding: 4px 9px 2px; background: var(--field); color: var(--ink); font-size: calc(17px * var(--text)); line-height: 22px; }
 .reactions .own { box-shadow: inset 0 0 0 2.5px var(--say); }
 .reactions .fresh { animation: react .32s var(--glide); }
@@ -568,7 +572,7 @@ legend { font-size: calc(15px * var(--text)); font-weight: 500; color: var(--sof
 .settings-page { animation: page-back .24s var(--glide); } .settings-page.inner { animation-name: page-in; } @keyframes page-in { from { opacity: 0; transform: translateX(26px); } } @keyframes page-back { from { opacity: 0; transform: translateX(-26px); } }
 .me-card { display: flex; align-items: center; gap: 18px; width: calc(100% - 28px); margin: 6px 14px 12px; padding: 14px 12px; border-radius: 24px; } .me-card:hover { background: var(--hover); } .me-card .avatar { width: 92px; height: 88px; }
 .me-card strong { font-size: calc(23px * var(--text)); line-height: 1.25; } .me-card small { color: var(--soft); font-size: calc(16px * var(--text)); } .me-edit { color: var(--accent); font-size: calc(15px * var(--text)); font-weight: 600; }
-.sample { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; margin: 6px 26px 12px; padding: 16px 18px; border-radius: 24px; background: var(--room); } [data-black] .sample { box-shadow: inset 0 0 0 2px var(--line); } .sample p { font-size: calc(18px * var(--text)); line-height: 1.36; } .sample .mine { grid-column: 1 / -1; justify-self: end; margin: 0; max-width: 100%; }
+.sample { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; margin: 6px 26px 12px; padding: 16px 18px; border-radius: 24px; background: var(--room); } [data-black] .sample { box-shadow: inset 0 0 0 2px var(--line); } .sample p { width: fit-content; padding: 7px 12px 5px; border-radius: 16px 16px 16px 5px; background: var(--sheet); font-size: calc(16.5px * var(--text)); line-height: 1.38; } .sample p.mine { border-radius: 16px 16px 5px; background: var(--mine); } .sample .mine { grid-column: 1 / -1; justify-self: end; margin: 0; max-width: 100%; }
 /* apna character */
 #character { width: min(480px, calc(100vw - 24px)); } @media (max-width: 760px) { #character { width: 100vw; } }
 .maker-stage { display: grid; place-items: center; padding: 4px 0 16px; } .maker-stage .avatar { width: 168px; height: 160px; transform-origin: 50% 100%; }
@@ -757,9 +761,9 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .row-chat.new { grid-template-columns: calc(50% - 8px) minmax(0, 1fr); gap: 16px; }
   .bar { padding: 0 8px; } .chat-head { gap: 11px; }
   .scroll { padding: 10px 20px 14px; }
-  .message { max-width: 90%; } .mine { margin-left: 15%; max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
+  .message { max-width: 90%; } .mine { max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll { padding: 16px 12px 12px; } .poll-q { font-size: calc(23px * var(--text)); } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: calc(17px * var(--text)); } .poll-share { min-width: 0; }
-  .loud .bubble { font-size: calc(27px * var(--text)); } .clear .bubble { font-size: calc(22px * var(--text)); }
+
   .composer, .context { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(19px * var(--text)); padding-inline: 3px; } .send { width: 58px; height: 55px; }
   .hero { inset: -10px -30px; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 80px; gap: 16px 18px; }
   .door { width: calc(100% - 44px); padding: 0 24px max(30px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 10px var(--lapis); }
@@ -857,6 +861,24 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .unread .row-last { color: var(--ink); font-weight: 600; } .compact .unread time { color: var(--ink); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
 @media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }
+
+/* bhejne se pehle: kitna chhota hoga, aur HD */
+.chosen-size { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; color: var(--soft); font-size: calc(16px * var(--text)); font-variant-numeric: tabular-nums; }
+.chosen-size .bad { color: var(--bad); font-weight: 600; } .chosen-size .once-switch { padding-inline: 16px; letter-spacing: .03em; }
+
+/* camera */
+.lens { cursor: auto; display: grid; place-items: center; } .lens video { width: 100%; height: 100%; object-fit: contain; } .lens .mirror { transform: scaleX(-1); }
+.lens-error { display: grid; justify-items: center; gap: 6px; max-width: 420px; padding: 24px; text-align: center; } .lens-error svg { width: 54px; height: 54px; stroke-width: 1.4; }
+.viewer .lens-foot { position: relative; display: flex; align-items: center; justify-content: center; min-height: 118px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+#shutter { width: 84px; height: 80px; padding: 8px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp); color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .22s var(--hop); }
+#shutter:hover { transform: scale(1.06); } #shutter:active { transform: scale(.92); } #shutter:focus-visible { background: var(--lapis); color: #fff; } #shutter:disabled { opacity: .45; } #shutter svg { width: 32px; height: 32px; }
+#camera-turn { position: absolute; right: 22px; }
+
+/* About */
+.about-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; } .about-picks button { padding: 8px 13px 5px; border-radius: 14px; background: var(--field); font-size: calc(16px * var(--text)); font-weight: 600; } .about-picks [aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
+.about-app { display: grid; justify-items: center; gap: 4px; padding: 26px 26px 18px; } .about-app .logo { width: 92px; height: 92px; margin-bottom: 8px; } .about-app strong { font-size: calc(27px * var(--text)); line-height: 1.1; } .about-app span { color: var(--soft); font-size: calc(17px * var(--text)); }
+.about-text { padding: 0 26px 18px; text-align: center; }
+a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); }
 
 /* Logged-in devices */
 .devices-note { padding: 0 26px 10px; margin: 0; }

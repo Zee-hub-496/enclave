@@ -1,35 +1,38 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
 import type { StickerId } from '../lib/stickers';
-import { fileBlob, preparePhoto, prepareVideo, rememberBlob } from '../lib/media';
+import { fileBlob, preparePhoto, prepareVideo, rememberBlob, shrinkVideo } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
+import { LARGEST_VIDEO } from '../lib/size';
 import { stopTransfer, track } from '../lib/transfers';
 import type { Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
-import { addMessage, eyes, fresh, signOut } from './sync';
+import { addMessage, eyes, fresh, roadOpen, signOut } from './sync';
 import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
 interface Waiting { chat: string; cid: string }
 const outbox: Record<Lane, Waiting[]> = { text: [], file: [] };
-const flushing: Record<Lane, boolean> = { text: false, file: false };
+const flying: Record<Lane, Set<Waiting>> = { text: new Set(), file: new Set() }; // raste mein
+const retry: Record<Lane, number> = { text: 0, file: 0 };
+let allQuick = false; // jo abhi raste mein hain woh khule connection se gaye?
 
 export const unsent = () => outbox.text.length + outbox.file.length;
-export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; };
+export const emptyOutbox = () => { outbox.text.length = outbox.file.length = 0; flying.text.clear(); flying.file.clear(); };
 const find = ({ chat, cid }: Waiting) => get().chats.get(chat)?.items.get(cid);
 const lineUp = (item: Item) => {
   const lane = item.blob ? 'file' : 'text';
   outbox[lane].push({ chat: item.chat, cid: item.cid });
-  void flush(lane);
+  flush(lane);
 };
 
-function queue(chat: string, content: Content, blob?: Blob) {
+function queue(chat: string, content: Content, blob?: Blob, squeeze?: Item['squeeze']) {
   if (get().hush[chat]) content = { ...content, silent: true };
-  const item: Item = { chat, cid: crypt.randomId(), from: myself().username, ts: Date.now(), content, blob, reactions: [] };
+  const item: Item = { chat, cid: crypt.randomId(), from: myself().username, ts: Date.now(), content, blob, squeeze, reactions: [] };
   const open = get().current === chat;
   if (open) fresh.add(item.cid);
   putItem(item);
@@ -38,39 +41,66 @@ function queue(chat: string, content: Content, blob?: Blob) {
   lineUp(item);
 }
 
-export async function flush(lane: Lane) {
-  if (flushing[lane] || !get().me) return;
-  flushing[lane] = true;
-  const list = outbox[lane];
-  try {
-    while (list[0]) {
-      const at = list[0];
-      try {
-        await deliver(at);
-        dropUnsent(at.cid);
-      } catch (e) {
-        const code = codeOf(e);
-        if (code === 'signed_out') return signOut();
-        if (code === 'offline') { setTimeout(() => void flush(lane), 3000); return; }
-        const item = find(at);
-        if (item) {
-          const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
-          putItem(failed);
-          keepUnsent(failed);
-        }
-      }
-      if (list[0] === at) list.shift();
-    }
-  } finally {
-    flushing[lane] = false;
+/**
+ * Khule connection par text messages aik doosre ke jawab ka intezar nahi karte: rasta wohi hai, is liye tarteeb nahi badalti.
+ * Warna sust internet par chhata message do second baad jata tha. Aam raste se, aur files, aik waqt mein aik.
+ */
+const AT_ONCE = 8;
+export function flush(lane: Lane) {
+  if (!get().me) return;
+  const out = flying[lane];
+  const quick = lane === 'text' && roadOpen();
+  for (const at of outbox[lane]) {
+    if (out.size && (!quick || !allQuick || out.size >= AT_ONCE)) return;
+    if (out.has(at)) continue;
+    if (lane === 'text' && !out.size) allQuick = quick;
+    out.add(at);
+    void fly(lane, at);
   }
+}
+async function fly(lane: Lane, at: Waiting) {
+  let later = false;
+  try {
+    await deliver(at);
+    dropUnsent(at.cid);
+  } catch (e) {
+    const code = codeOf(e);
+    if (code === 'signed_out') { flying[lane].delete(at); return signOut(); }
+    if (code === 'offline') later = true;
+    else {
+      const item = find(at);
+      if (item) {
+        const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
+        putItem(failed);
+        keepUnsent(failed);
+      }
+    }
+  }
+  flying[lane].delete(at);
+  if (later) { clearTimeout(retry[lane]); retry[lane] = window.setTimeout(flush, 3000, lane); return; } // connection wapas aate hi sync.ts is se pehle bhejta hai
+  const i = outbox[lane].indexOf(at);
+  if (i >= 0) outbox[lane].splice(i, 1);
+  flush(lane);
 }
 
 async function deliver(at: Waiting) {
-  let item = find(at);
-  if (!item?.content || item.id) return; // bhejne se pehle hi mita diya, ya pichhli dafa pohanch chuka tha
-  const { blob } = item;
-  const { file } = item.content;
+  const mine = find(at);
+  if (!mine?.content || mine.id) return; // bhejne se pehle hi mita diya, ya pichhli dafa pohanch chuka tha
+  let item: Item & { content: Content } = { ...mine, content: mine.content };
+  let { blob, content: { file } } = item;
+  if (blob && file && item.squeeze) {
+    const job = track(at.cid, 1);
+    let small;
+    try { small = await shrinkVideo(blob, item.squeeze === 'hd', get().server.maxFile, job); } finally { job.end(); }
+    if (!find(at)) return;
+    if (small) {
+      ({ blob } = small);
+      file = { ...file, name: file.name.replace(/\.\w{2,4}$/, '') + '.mp4', type: blob.type, size: blob.size, ...(file.thumb && { w: small.w, h: small.h }) };
+    }
+    item = { ...item, squeeze: undefined, blob, content: { ...item.content, file } };
+    putItem(item); // dobara koshish ho to video phir se na bane
+    keepUnsent(item);
+  }
   if (blob && file && !file.id) {
     const job = track(at.cid, blob.size);
     let id, key;
@@ -88,8 +118,8 @@ async function deliver(at: Waiting) {
   }
   const chat = get().chats.get(at.chat);
   if (!chat) throw failure('no_chat');
-  const sealed = crypt.seal(item.content!, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
-  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id, once: item.content!.once, closes: item.content!.closes, silent: !!item.content!.silent });
+  const sealed = crypt.seal(item.content, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
+  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content.file?.id, once: item.content.once, closes: item.content.closes, silent: !!item.content.silent });
   addMessage(chat.id, message);
 }
 
@@ -150,18 +180,18 @@ export async function sendText(text: string) {
 
 const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
 /** Chuni hui files. Ek se zyada photos aur videos ho to sab par ek hi album ka nishan, taake ek grid mein dikhein. */
-export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean) {
+export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean, hd = false) {
   const album = !once && files.filter((f) => f.type.startsWith('image/') || VIDEO.test(f.type)).length > 1 ? crypt.randomId() : undefined;
-  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, album);
+  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, hd, album);
 }
-async function sendFile(chat: string, f: File, text: string, once: boolean, album?: string) {
+async function sendFile(chat: string, f: File, text: string, once: boolean, hd: boolean, album?: string) {
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
   const base = { name: (f.name || 'file').slice(0, 120), type: f.type, size: f.size };
   if (f.type.startsWith('image/')) {
     try {
-      const { blob, ...shape } = await preparePhoto(f);
+      const { blob, ...shape } = await preparePhoto(f, hd);
       // Ek dafa wali ki dhundli jhalak bhi nahi jati.
       return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
     } catch {
@@ -169,10 +199,11 @@ async function sendFile(chat: string, f: File, text: string, once: boolean, albu
       /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */
     }
   }
-  if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
-  if (!VIDEO.test(f.type)) return queue(chat, { kind: 'file', text, reply, file: base }, f);
+  const video = VIDEO.test(f.type);
+  if (f.size > (video ? LARGEST_VIDEO : get().server.maxFile)) return toast(errorText(failure('too_big')));
+  if (!video) return queue(chat, { kind: 'file', text, reply, file: base }, f);
   const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
-  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f);
+  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, hd ? 'hd' : 'normal');
 }
 /** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
 export function sendTextTo(chat: string, text: string) {
@@ -229,7 +260,7 @@ export function offerFiles(list: Iterable<File>) {
   const files = [...list];
   if (!files.length || !canWrite()) return;
   const { maxFile } = get().server;
-  const small = files.filter((f) => f.type.startsWith('image/') || f.size <= maxFile);
+  const small = files.filter((f) => f.type.startsWith('image/') || f.size <= (VIDEO.test(f.type) ? LARGEST_VIDEO : maxFile)); // photos aur videos chhoti ho kar jati hain
   if (small.length < files.length) toast(`Files can be up to ${Math.floor(maxFile / 1048576)} MB.`);
   if (small.length) set({ preview: small });
 }
