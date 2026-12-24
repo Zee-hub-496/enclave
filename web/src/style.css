@@ -171,7 +171,7 @@ label input { color: var(--ink); font-weight: 500; }
 .filters button { padding: 5px 13px 2px; color: var(--soft); font-weight: 600; border-radius: 12px; }
 .filters button:hover { color: var(--ink); }
 .filters button[aria-pressed=true], .filters button[aria-pressed=true]:hover { color: var(--on-lamp); background: var(--lamp); }
-.folders { position: relative; z-index: 3; flex: none; align-items: center; margin: 2px 18px 0; overflow-x: auto; scrollbar-width: none; }
+.folders { align-items: center; }
 .folders button { flex: none; } .folders button:not(.icon) { display: flex; align-items: center; gap: 7px; } .folders button svg { width: 18px; height: 18px; } .plus svg { transform: rotate(45deg); } .folders .icon { width: 36px; height: 34px; padding: 0; }
 .offline { display: flex; align-items: center; gap: 9px; padding: 9px 22px 7px; background: var(--warn); font-size: calc(15.5px * var(--text)); }
 .offline i { width: 12px; height: 11px; background: #b87400; -webkit-mask: var(--pent); mask: var(--pent); animation: blink .9s infinite alternate; }
@@ -216,19 +216,23 @@ label input { color: var(--ink); font-weight: 500; }
 .badge.bump { position: absolute; right: -10px; bottom: -30px; width: 44px; height: 42px; padding-top: 14px; font-size: 17px; animation: pop .36s var(--hop); }
 .opening .avatar > svg { inset: 33% 31%; width: 38%; height: 38%; fill: none; stroke: var(--dark); stroke-width: 2; } .opening .row-name { flex: none; white-space: normal; line-height: 1.2; } .opening .row-last { flex: none; overflow: hidden; font-weight: 400; }
 .empty { grid-column: 1 / -1; padding: 12px 0 8px; color: var(--ink); font-size: calc(21px * var(--text)); line-height: 1.25; max-width: 26em; display: grid; gap: 16px; justify-items: start; }
-.ground { flex: none; display: flex; align-items: center; gap: 0; margin: 0 22px; margin-bottom: max(16px, env(safe-area-inset-bottom)); padding: 7px 10px; border-radius: 24px; background: var(--sheet); }
-.ground .badge { position: absolute; top: -3px; right: -2px; }
-.ground > .icon { width: 38px; }
-#me { margin: 0 -4px 0 4px; }
-.search { position: relative; flex: 1; min-width: 0; }
-.search svg { position: absolute; left: 6px; top: 10px; width: 20px; height: 20px; pointer-events: none; }
+.my-door { position: relative; z-index: 1; flex: none; margin: 4px -4px 0 auto; padding: 2px; border-radius: 16px; } .my-door .avatar { width: 46px; height: 44px; transition: transform .26s var(--hop); } .my-door:hover .avatar { transform: scale(1.07); }
+.gear { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--sheet); box-shadow: 0 0 0 2px var(--panel); } .gear svg { width: 15px; height: 15px; transition: transform .5s var(--glide); } .my-door:hover .gear svg { transform: rotate(90deg); }
+/* chhantna aur folders aik hi line mein */
+.sieve { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 2px; margin: 6px 0 8px; padding: 0 22px; overflow-x: auto; scrollbar-width: none; } .sieve > * { flex: none; }
+.sieve .filters button { padding: 5px 12px 2px; }
+/* message box jaisa hi: safed patti, sath paanch-kona button */
+.ground { flex: none; display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); max-width: 620px; margin: 0 auto max(14px, env(safe-area-inset-bottom)); }
+.search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 54px; padding: 0 16px; border-radius: 27px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); cursor: text; transition: box-shadow .16s; } [data-dark] .search { box-shadow: 0 6px 22px rgb(0 0 0 / .34); }
+.search > svg { flex: none; width: 21px; height: 21px; color: var(--soft); transition: color .16s, transform .26s var(--hop); }
+.search:focus-within { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2.5px var(--accent); } .search:focus-within > svg { color: var(--accent); transform: scale(1.1) rotate(-8deg); }
 .search input, .seek input { background: none !important; box-shadow: none !important; font-size: calc(18px * var(--text)) !important; }
-.search input { padding: 9px 6px 7px 36px !important; }
-.go-open { position: absolute; right: 10px; top: 8px; color: var(--soft); } .go-open:hover { color: var(--ink); }
-@media (max-width: 1360px) { .in-chat .go-open { display: none; } } /* tang list mein talash ki jagah pehle */
+.search input { flex: 1; min-width: 0; padding: 9px 4px 6px 11px !important; text-overflow: ellipsis; } .search input::placeholder { color: var(--soft); } .search input::-webkit-search-cancel-button { display: none; }
+.go-open { flex: none; margin-right: -4px; color: var(--soft); } .go-open:hover { color: var(--ink); } .search:focus-within .go-open { display: none; }
+.plus-spot { position: relative; flex: none; } .plus-spot svg { width: 27px; height: 27px; transform: rotate(45deg); transition: transform .3s var(--hop); } .plus-spot .turned svg { transform: none; }
+.plus-spot .badge { position: absolute; top: -7px; right: -6px; background: var(--ink); color: var(--panel); pointer-events: none; animation: pop .36s var(--hop); }
+.new-menu .badge { margin-left: auto; }
 kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inherit; font-size: calc(14px * var(--text)); line-height: 1.3; text-align: center; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line); }
-.search:focus-within .go-open { display: none; }
-.search:focus-within { border-radius: 16px; box-shadow: inset 0 0 0 2.5px var(--accent); }
 
 /* kamra */
 .chat { contain: strict; min-width: 0; min-height: 0; overflow: hidden; }
@@ -752,7 +756,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 
 /* computer par koi chat na khuli ho to imarat poori screen par */
 @media (min-width: 761px) {
-  .app:not(.in-chat) .side-head { padding-top: 22px; padding-inline: 40px; } .app:not(.in-chat) .wordmark { font-size: 38px; } .app:not(.in-chat) .ground { margin-inline: 40px; }
+  .app:not(.in-chat) .side-head { padding-top: 22px; padding-inline: 40px; } .app:not(.in-chat) .wordmark { font-size: 38px; } .app:not(.in-chat) .sieve { padding-inline: 40px; }
   .app:not(.in-chat) .chats { --high: 200px; padding: 20px 40px 26px; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 26px 26px; }
   .app:not(.in-chat) .new { gap: 24px; grid-template-columns: calc(50% - 13px) minmax(0, 1fr); }
   .app:not(.in-chat) .new .row-last { font-size: calc(21px * var(--text)); -webkit-line-clamp: 3; } .app:not(.in-chat) .new .row-name { font-size: calc(20px * var(--text)); }
@@ -769,11 +773,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* neechi screen: chhat ka kuch hissa upar chala jaye, khane foran samne hon */
 @media (min-width: 761px) and (max-height: 700px) { .door { margin-top: calc(var(--p) * -.1); } }
 @media (max-width: 760px) {
-  .chat.waiting { left: 0; } .opening .row-last { display: none; } .tally:has(+ .filters:not([hidden])) { visibility: hidden; }
+  .chat.waiting { left: 0; } .opening .row-last { display: none; }
   .app.in-chat { grid-template-columns: minmax(0, 1fr); }
   .in-chat .side { display: none; }
-  .side-head { padding: 4px 18px 0; min-height: 60px; } .chats { padding: 12px 18px 26px; gap: 22px 16px; } .ground { margin-inline: 12px; padding-inline: 6px; } .ground > .icon { width: 37px; } .search input { padding-left: 33px !important; }
-  .ground:has(#search:focus) > .icon { display: none; } /* likhte waqt poori patti talash ki */
+  .side-head { padding: 4px 18px 0; min-height: 60px; } .chats { padding: 12px 18px 26px; gap: 22px 16px; } .sieve { padding-inline: 18px; } .ground { width: calc(100% - 20px); gap: 8px; }
   .chats { --high: 142px; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42%), 1fr)); }
   .row-chat.new { grid-template-columns: calc(50% - 8px) minmax(0, 1fr); gap: 16px; }
   .bar { padding: 0 8px; } .chat-head { gap: 11px; }

@@ -18,7 +18,7 @@ export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' |
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
-  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' }) & { at: Spot | null } | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' } | { menu: 'new' }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null } | null;
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
