@@ -1,7 +1,7 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
-import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, verified as checkedKeys, wallpapers } from '../lib/local';
+import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -49,6 +49,14 @@ export function openMenu(item: Item, at: Spot | null) {
 export function setCompact(on: boolean) {
   compactList.set(on);
   set({ compact: on });
+}
+export function setSnow(on: boolean) {
+  snowfall.set(on);
+  set({ snow: on, snowAt: performance.now() });
+}
+export function setStars(on: boolean) {
+  starry.set(on);
+  set({ starry: on });
 }
 /** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
 export function editLast(chat: Chat) {

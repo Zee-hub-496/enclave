@@ -1,9 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
+import { isWinter } from '../lib/snow';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS, setCompact } from '../state/actions';
+import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -12,6 +13,8 @@ import { get, set, useApp, useMe } from '../state/store';
 import { Stories } from './Stories';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 import { MoodSign } from '../ui/Mood';
+import { Night, useNight } from '../ui/Night';
+import { SnowCap, useWinter, Winter } from '../ui/Winter';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
 type View = Filter | 'archived' | `folder:${string}`;
@@ -33,12 +36,15 @@ function Rooms() {
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
   const compact = useApp((s) => s.compact);
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const winter = useApp((s) => !s.current && isWinter(s.today));
+  const snow = useApp((s) => s.snow);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
   return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
-    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</div>;
+    <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
+    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
 function rowsOf(spans: number[], columns: number) {
@@ -84,8 +90,12 @@ export function Sidebar() {
       if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
     } finally { setBusy(false); }
   };
+  const winter = useWinter();
+  const night = useNight();
   return (
-    <aside className="side">
+    <aside className={`side${winter.shown || night ? ' scenic' : ''}`}>
+      {night && <Night />}
+      {winter.shown && <Winter people={!stories && !search.trim()} on={winter.on} />}
       <header className="side-head">
         <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
@@ -128,6 +138,7 @@ function Ground({ search, setSearch }: { search: string; setSearch(s: string): v
   const waiting = useApp((s) => s.server.requests.length);
   const open = useApp((s) => s.sheet?.menu === 'new');
   const box = useRef<HTMLInputElement>(null);
+  const winter = useWinter();
   const plus = (e: React.MouseEvent<HTMLElement>) => {
     if (search) { setSearch(''); box.current!.focus(); return; }
     const r = e.currentTarget.getBoundingClientRect();
@@ -141,6 +152,7 @@ function Ground({ search, setSearch }: { search: string; setSearch(s: string): v
       <div className="plus-spot">
         <Button id="new" className={`primary send${search || open ? ' turned' : ''}`} aria-haspopup={search ? undefined : 'dialog'} title={search ? 'Clear search' : 'Add contact, new group and more'}
           aria-label={search ? 'Clear search' : waiting ? `New, ${waiting} contact ${waiting === 1 ? 'request' : 'requests'} waiting` : 'New'} onClick={plus}><Icon name="close" /></Button>
+        {winter.shown && <SnowCap on={winter.on} />}
         {waiting > 0 && !search && <b id="requests-count" className="badge" aria-hidden="true">{waiting}</b>}
       </div>
     </div>

@@ -5,7 +5,8 @@ import { appLock, lessData, photoQuality } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
+import { isWinter } from '../lib/snow';
+import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
@@ -192,6 +193,9 @@ function AboutMe({ onChange }: { onChange(): void }) {
 function Appearance() {
   const { theme, paint, black, text } = useApp((s) => s.skin);
   const compact = useApp((s) => s.compact);
+  const snow = useApp((s) => s.snow);
+  const stars = useApp((s) => s.starry);
+  const winter = useApp((s) => isWinter(s.today));
   const me = useMe();
   return (
     <>
@@ -215,6 +219,8 @@ function Appearance() {
           <label key={label}><input type="radio" name="list-size" value={label} checked={compact === value} onChange={() => setCompact(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
+      <Button id="stars" className="line" role="switch" aria-checked={stars} disabled={theme === 'light'} onClick={() => setStars(!stars)}><Icon name="star" /><span>Stars on the home screen when dark</span><i className="switch" /></Button>
+      {winter && <Button id="snow" className="line" role="switch" aria-checked={snow} onClick={() => setSnow(!snow)}><Icon name="snow" /><span>Winter snow on the home screen</span><i className="switch" /></Button>}
       <p className="hint privacy-note">Appearance is saved on this device only.</p>
     </>
   );
