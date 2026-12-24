@@ -5,12 +5,12 @@ import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { stopTransfer, track } from '../lib/transfers';
-import type { Content, Item, Quote, RawMessage } from '../types';
+import type { Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
 import { addMessage, eyes, fresh, signOut } from './sync';
-import { blockedBy, membersOf, named, onlyAdmins, previewIn } from './select';
+import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
@@ -171,6 +171,13 @@ export function sendTextTo(chat: string, text: string) {
   const to = get().chats.get(chat);
   if (!text.trim() || !to || blockedBy(get(), to)) return;
   queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
+}
+/** Story ka jawab aam message hai: chat mein jata hai, story ke hawale ke sath. false: likh nahi sakte. */
+export function answerStory(story: Story, text: string) {
+  const chat = get().chats.get(directId(myself().username, story.from));
+  if (!text.trim() || !chat || blockedBy(get(), chat)) return false;
+  queue(chat.id, { kind: 'text', text: text.trim(), reply: { cid: story.cid, from: story.from, text: `Story: ${storyLabel(story).slice(0, 100)}` } });
+  return true;
 }
 export function sendPoll(chat: string, question: string, options: string[], multi = false, closes?: number) {
   queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat), ...(multi && { multi }), ...(closes && { closes }) });

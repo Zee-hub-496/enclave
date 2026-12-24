@@ -2,7 +2,7 @@
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
 import type { GroupInfo, Star } from '../lib/local';
-import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed, Vote } from '../types';
+import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
 const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll', 'sticker']);
@@ -18,6 +18,7 @@ export function sharedWith({ me, people }: Eyes, username: string): Uint8Array |
 }
 
 export const MAX_OPTIONS = 10;
+export const MAX_STORY = 300; // harf
 export function checked(c: unknown): Content | null {
   if (!isObject(c) || !KINDS.has(c.kind as string)) return null;
   const kind = c.kind as Kind;
@@ -74,6 +75,22 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     for (const choice of new Set(chosen)) if (Number.isSafeInteger(choice) && (choice as number) >= 0) votes.push({ from: v.from, choice: choice as number });
   }
   return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, expires: raw.expires ?? null, content: good, reactions, votes, ...(raw.opened && { opened: raw.opened }) };
+}
+
+/** Story kholna. Adhuri ya kisi aur ke naam ki ho to null: aisi khirki dikhti hi nahi. */
+export function readStory(eyes: Eyes, raw: RawStory): Story | null {
+  const shared = sharedWith(eyes, raw.from);
+  const c = shared && crypt.unseal(raw, { from: raw.from, chat: 'stories' }, shared);
+  if (!c || c.kind !== 'story') return null;
+  const kind = c.form;
+  if (kind !== 'text' && kind !== 'image' && kind !== 'video') return null;
+  const inside = checked({ kind, text: text(c.text), file: c.file });
+  if (!inside || (kind === 'text' && !inside.text.trim())) return null;
+  const tint = number(c.tint);
+  return {
+    id: raw.id, cid: raw.cid, from: raw.from, ts: raw.ts, expires: raw.expires, seen: raw.seen, views: raw.views ?? [],
+    kind, text: inside.text.slice(0, MAX_STORY), tint: Number.isInteger(tint) && tint >= 0 && tint < 8 ? tint : 0, preview: text(c.preview), ...(inside.file && { file: inside.file }),
+  };
 }
 
 /** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */

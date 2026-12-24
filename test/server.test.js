@@ -388,7 +388,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 11);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 12);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -475,6 +475,58 @@ test('group admin: naam aur members badal sakta hai, malik ya doosre admin ko na
   assert.equal((await sara.call('leave', { chat: id })).status, 200);
   assert.deepEqual((await chatOf(ali, id)).admins, ['omar']);
   await ali.call('leave', { chat: id });
+});
+
+test('stories: sirf chune hue contacts, dekhne walon ki list sirf malik ko, aur muddat par sab kuch mit jata hai', async () => {
+  const mk = async (n) => { const c = new Client(); assert.equal((await c.signup(n, app.firstInvite)).status, 200); return c; };
+  const [st_a, st_b, st_c, st_d] = [await mk('st_a'), await mk('st_b'), await mk('st_c'), await mk('st_d')];
+  for (const [c, n] of [[st_b, 'st_b'], [st_c, 'st_c']]) { await st_a.call('request', { username: n }); await c.call('accept', { username: 'st_a' }); }
+  const list = async (c) => (await c.call('stories')).stories;
+  const put = async (chat, c = st_a) => fetch(`${base}/api/file?chat=${chat}`, { method: 'POST', body: 'band photo', headers: { cookie: c.cookie, origin: base } });
+  const file = (await (await put('stories')).json()).id;
+  const down = async (c) => (await fetch(`${base}/api/file?id=${file}`, { headers: { cookie: c.cookie } })).status;
+  assert.equal(await down(st_b), 404); // jab tak story nahi, file kisi ko nahi
+
+  assert.equal((await st_a.call('story', sealed('st_a', 'st_d'))).error, 'not_contact');
+  assert.equal((await st_a.call('story', sealed('st_b'))).error, 'not_contact'); // apni chaabi lazmi
+  assert.equal((await st_b.call('story', { ...sealed('st_b'), file })).error, 'no_file'); // kisi aur ki file
+  const live = await st_b.listen();
+  const body = { ...sealed('st_a', 'st_b'), file };
+  assert.equal((await st_a.call('story', body)).status, 200);
+  assert.equal((await st_a.call('story', body)).status, 200); // dobara koshish: ek hi rehti hai
+  await until(() => live.events.some((e) => e.type === 'stories'));
+  const [seen] = await list(st_b);
+  assert.deepEqual([(await list(st_a)).length, seen.from, seen.key, seen.seen, 'views' in seen], [1, 'st_a', body.keys.st_b, false, false]);
+  assert.deepEqual([await list(st_c), await list(st_d)], [[], []]); // st_c contact hai magar us se chhupayi
+  assert.deepEqual([await down(st_a), await down(st_b), await down(st_c), await down(st_d)], [200, 200, 404, 404]);
+
+  for (const c of [st_c, st_d]) assert.equal((await c.call('story-seen', { id: seen.id })).error, 'no_story');
+  assert.equal((await st_b.call('story-delete', { id: seen.id })).error, 'no_story');
+  const mine = await st_a.listen();
+  await st_b.call('story-seen', { id: seen.id });
+  await st_b.call('story-seen', { id: seen.id });
+  await until(() => mine.events.some((e) => e.type === 'stories'));
+  assert.deepEqual([(await list(st_a))[0].views.map((v) => v.username), (await list(st_b))[0].seen], [['st_b'], true]);
+
+  // Contact na rahe to story aur file foran band
+  await st_a.call('unlink', { username: 'st_b' });
+  assert.deepEqual([await list(st_b), await down(st_b)], [[], 404]);
+
+  app.db.prepare('UPDATE stories SET expires = 1 WHERE id = ?').run(seen.id);
+  assert.deepEqual([await list(st_a), await down(st_a)], [[], 404]);
+  app.sweep();
+  const count = (table, col) => app.db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE ${col} = ?`).get(table === 'files' ? file : seen.id).n;
+  assert.deepEqual([count('stories', 'id'), count('story_views', 'story'), count('files', 'id'), existsSync(join(dir, 'files', file))], [0, 0, 0, false]);
+
+  // Khud mitana, aur ek waqt mein hadd
+  const again = (await (await put('stories')).json()).id;
+  await st_a.call('story', { ...sealed('st_a'), file: again });
+  const [{ id }] = await list(st_a);
+  assert.equal((await st_a.call('story-delete', { id })).status, 200);
+  assert.deepEqual([await list(st_a), existsSync(join(dir, 'files', again))], [[], false]);
+  for (let i = 0; i < 30; i++) assert.equal((await st_a.call('story', sealed('st_a'))).status, 200);
+  assert.equal((await st_a.call('story', sealed('st_a'))).error, 'too_many_stories');
+  live.ws.close(); mine.ws.close();
 });
 
 test('baad mein bhejna: waqt par jata hai, sirf bhejne wala dekhta aur rok sakta hai', async () => {
@@ -640,7 +692,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 11);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 12);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -805,7 +857,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 11);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 12);
   await b2.close();
 });
 

@@ -105,6 +105,13 @@ export interface Me {
   hideTyping: boolean;
 }
 export interface Scheduled { id: number; chat: string; cid: string; due: number; content: Content | null }
+/** 24 ghante wali story. tint: likhai wali ke peeche ka rang (0-7). preview: khirki mein dikhne wali chhoti tasveer. */
+export interface Story {
+  id: number; cid: string; from: string; ts: number; expires: number; seen: boolean;
+  views: { username: string; ts: number }[]; // sirf apni story par
+  kind: 'text' | 'image' | 'video'; text: string; tint: number; file?: FileInfo; preview: string;
+}
+export interface RawStory extends Sealed { id: number; from: string; ts: number; expires: number; seen: boolean; views?: { username: string; ts: number }[] }
 export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
@@ -145,6 +152,7 @@ export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
 };
 export type ServerEvent =
   | { type: 'members' }
+  | { type: 'stories' }
   | { type: 'chats' }
   | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
   | { type: 'message'; message: RawMessage }

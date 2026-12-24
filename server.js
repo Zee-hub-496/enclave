@@ -19,6 +19,7 @@ const INVITE_MS = 7 * DAY;
 const MAX_BOX = 90_000; // base64 characters
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_GROUP = 64;
+const MAX_STORIES = 30; // ek waqt mein har shakhs ki
 const MAX_CONTACTS = 500;
 const PAGE = 50;
 
@@ -109,6 +110,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('DELETE FROM msgs WHERE expires IS NOT NULL AND expires < ?').run(now);
       dropFiles(gone.filter((m) => m.file).map((m) => ({ id: m.file })));
       for (const m of gone) tellGone(m);
+    }
+    const old = q('SELECT id, file FROM stories WHERE expires <= ?').all(now);
+    if (old.length) {
+      q('DELETE FROM stories WHERE expires <= ?').run(now);
+      dropFiles(old.filter((s) => s.file).map((s) => ({ id: s.file })));
     }
     if (ttlDays) {
       q('DELETE FROM msgs WHERE ts < ?').run(now - ttlDays * DAY);
@@ -353,6 +359,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!no) post(s.sender, chat, s, { silent: !!s.silent }); // warna ab chat nahi, ya sirf admin bol sakte hain
     }
   };
+  // Story kaun dekh sakta hai: bhejne wala khud, ya woh jis ke liye lock hui aur jo ab bhi contact hai (block ya hataya hua nahi).
+  const mayWatch = (s, username) => s.owner === username || (Object.hasOwn(JSON.parse(s.keys), username) && areFriends(s.owner, username));
+  const storyById = (me, id) => {
+    const s = Number.isSafeInteger(id) && q('SELECT * FROM stories WHERE id = ? AND expires > ?').get(id, Date.now());
+    return s && mayWatch(s, me.username) ? s : fail(404, 'no_story');
+  };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
@@ -523,6 +535,54 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       // Retry par wohi message: paabandi dobara na lage.
       if (!q('SELECT 1 FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid)) mayPost(chat, me.username);
       return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, { file: file && String(file), once, closes, silent })) };
+    },
+
+    // ---------- stories ----------
+    'GET /api/stories'({ me }) {
+      const mine = friendsOf(me.username);
+      const rows = [me.username, ...mine].flatMap((u) => q('SELECT * FROM stories WHERE owner = ? AND expires > ? ORDER BY id').all(u, Date.now()));
+      return {
+        stories: rows.filter((s) => mayWatch(s, me.username)).map((s) => ({
+          id: s.id, from: s.owner, ts: s.ts, expires: s.expires, ...sealedFor(me.username, s),
+          ...(s.owner === me.username
+            ? { seen: true, views: q('SELECT username, ts FROM story_views WHERE story = ? ORDER BY ts DESC').all(s.id).filter((v) => readSeenBy(me.username, v.username)) }
+            : { seen: !!q('SELECT 1 FROM story_views WHERE story = ? AND username = ?').get(s.id, me.username) }),
+        })),
+      };
+    },
+    'POST /api/story'({ me, body }) {
+      limit(`story|${me.username}`, 60, 3_600_000);
+      const { cid, box, keys } = checkSealed(body);
+      const readers = Object.keys(body.keys).filter((u) => u !== me.username);
+      if (!Object.hasOwn(body.keys, me.username) || readers.some((u) => !areFriends(me.username, u))) fail(403, 'not_contact');
+      const file = body.file ?? null;
+      if (file !== null && !q("SELECT 1 FROM files WHERE id = ? AND chat = 'stories' AND owner = ?").get(String(file), me.username)) fail(400, 'no_file');
+      const now = Date.now();
+      // Wohi cid dobara aaye (network retry) to story double nahi hoti.
+      if (!q('SELECT 1 FROM stories WHERE owner = ? AND cid = ?').get(me.username, cid)) {
+        if (q('SELECT COUNT(*) n FROM stories WHERE owner = ? AND expires > ?').get(me.username, now).n >= MAX_STORIES) fail(400, 'too_many_stories');
+        q('INSERT INTO stories (owner, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?)').run(me.username, cid, box, keys, file && String(file), now, now + DAY);
+        pushAll([me.username, ...readers], { type: 'stories' });
+      }
+      return { ok: true };
+    },
+    'POST /api/story-seen'({ me, body }) {
+      const s = storyById(me, body.id);
+      if (s.owner === me.username) return { ok: true };
+      const { changes } = q('INSERT OR IGNORE INTO story_views VALUES (?, ?, ?)').run(s.id, me.username, Date.now());
+      if (changes) {
+        push(me.username, { type: 'stories' }); // mere doosre devices par bhi dekhi hui
+        if (readSeenBy(s.owner, me.username)) push(s.owner, { type: 'stories' });
+      }
+      return { ok: true };
+    },
+    'POST /api/story-delete'({ me, body }) {
+      const s = storyById(me, body.id);
+      if (s.owner !== me.username) fail(404, 'no_story');
+      q('DELETE FROM stories WHERE id = ?').run(s.id);
+      if (s.file) dropFiles([{ id: s.file }]);
+      pushAll(Object.keys(JSON.parse(s.keys)), { type: 'stories' });
+      return { ok: true };
     },
 
     'POST /api/schedule'({ me, body }) {
@@ -961,7 +1021,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- photos, voice notes, files (pehle se lock shuda) ----------
   const upload = async (req, me, url) => {
     limit(`file|${me.username}`, 60, 60_000);
-    const chat = chatFor(me, url.searchParams.get('chat'));
+    const to = url.searchParams.get('chat');
+    const chat = to === 'stories' ? { id: 'stories' } : chatFor(me, to);
     if (Number(req.headers['content-length'] ?? 0) > MAX_FILE + 100) fail(413, 'too_big');
     if (q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n > maxStorageMb * 1024 * 1024) fail(507, 'storage_full');
     if (q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n > maxUserMb * 1048576) fail(507, 'quota_full');
@@ -983,7 +1044,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const download = (res, me, url) => {
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
-    requireChat(me, f.chat);
+    if (f.chat === 'stories') {
+      const s = q('SELECT * FROM stories WHERE file = ? AND expires > ?').get(f.id, Date.now());
+      if (!s || !mayWatch(s, me.username)) fail(404, 'no_file');
+    } else requireChat(me, f.chat);
     const shot = q('SELECT id, sender FROM msgs WHERE file = ? AND once = 1').get(f.id);
     // once=1: app khud batati hai ke woh aisi photo ko samajhti hai. Purani app isay aam photo ki tarah hamesha dikhati rehti.
     if (shot && (url.searchParams.get('once') !== '1' || shot.sender === me.username || q('SELECT 1 FROM opened WHERE message = ? AND username = ?').get(shot.id, me.username))) fail(404, 'no_file');

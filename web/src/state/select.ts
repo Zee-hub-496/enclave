@@ -2,7 +2,7 @@
 import type { Folder } from '../lib/local';
 import { lastSeen, previewOf } from '../lib/format';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
-import type { Chat, Content, Item, Me, Person, Relation } from '../types';
+import type { Chat, Content, Item, Me, Person, Relation, Story } from '../types';
 import type { State } from './store';
 
 export type Known = Pick<State, 'people'> & { me: Me | null };
@@ -87,6 +87,16 @@ export function relationOf(s: Pick<State, 'people' | 'server'>, username: string
 export const isRemoved = (s: Pick<State, 'removed' | 'current'>, chat: Chat) =>
   chat.id in s.removed && chat.id !== s.current && (chat.last?.id ?? 0) <= s.removed[chat.id]!;
 export const folderList = (folders: Readonly<Record<string, Folder>>) => Object.entries(folders).sort((a, b) => a[1].at - b[1].at);
+
+export interface Teller { who: string; list: Story[]; fresh: number }
+/** Har shakhs ki stories aik sath. Jin ki nayi hain woh pehle, phir jis ne sab se haal mein lagayi. Meri apni yahan nahi. */
+export function tellers(stories: readonly Story[], me: string, now = Date.now()): Teller[] {
+  const by = new Map<string, Story[]>();
+  for (const s of stories) if (s.from !== me && s.expires > now) by.set(s.from, [...(by.get(s.from) ?? []), s]);
+  return [...by].map(([who, list]) => ({ who, list, fresh: list.filter((s) => !s.seen).length }))
+    .sort((a, b) => Number(!!b.fresh) - Number(!!a.fresh) || b.list.at(-1)!.ts - a.list.at(-1)!.ts);
+}
+export const storyLabel = (s: Story) => s.text.trim() || (s.kind === 'video' ? 'Video' : 'Photo');
 
 export type Filter = 'all' | 'unread' | 'groups';
 export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'> & { marked?: State['marked'] }, filter: Filter, search: string) {

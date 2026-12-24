@@ -166,6 +166,20 @@ function fillGaps(db) {
   // Version 11. Khamosh message ki notification na server ke ishare se banti hai, na us ginti se jo app band hone par li jati hai.
   add('msgs', 'silent', 'INTEGER NOT NULL DEFAULT 0');
   add('scheduled', 'silent', 'INTEGER NOT NULL DEFAULT 0');
+  // Version 12. Stories: 24 ghante, sirf un contacts ke liye jin ki chaabi keys mein hai. story_views: kis ne dekhi.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS stories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, file TEXT, ts INTEGER NOT NULL, expires INTEGER NOT NULL,
+      UNIQUE (owner, cid));
+    CREATE INDEX IF NOT EXISTS stories_expires ON stories (expires);
+    CREATE INDEX IF NOT EXISTS stories_file ON stories (file) WHERE file IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS story_views (
+      story INTEGER NOT NULL REFERENCES stories ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      ts INTEGER NOT NULL, PRIMARY KEY (story, username));
+  `);
 }
 
 export function openDb(path) {
@@ -174,7 +188,7 @@ export function openDb(path) {
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 11) return db;
+  if (version >= 12) return db;
 
   db.exec('BEGIN');
   try {
@@ -187,7 +201,7 @@ export function openDb(path) {
     if (version < 5) db.exec(V5);
     if (version < 6) db.exec(V6);
     fillGaps(db);
-    db.exec('PRAGMA user_version = 11; COMMIT');
+    db.exec('PRAGMA user_version = 12; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
