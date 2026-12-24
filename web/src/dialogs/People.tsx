@@ -11,6 +11,7 @@ import { set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
+import { QR } from '../ui/QR';
 import { PersonButtons } from './Info';
 
 export function AddContact() {
@@ -69,6 +70,8 @@ function Invite() {
       {!made ? <Button id="invite" className="quiet" onClick={() => void make()}>Create invite link</Button> : (
         <div id="invite-ready" className="invite-ready">
           <input id="invite-link" ref={input} readOnly aria-label="Invite link" value={made.link} />
+          <QR text={made.link} label="QR code for your invite link" />
+          <p className="hint">Show this to a friend: their phone camera opens the link.</p>
           <p className="hint">For one person only. It expires after one use, or in <span id="invite-days">{made.days}</span> days.</p>
           <Button id="copy" className="primary" onClick={() => void copy(made.link)}>{label}</Button>
         </div>

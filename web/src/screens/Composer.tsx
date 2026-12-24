@@ -3,7 +3,7 @@ import { minutes } from '../lib/format';
 import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
-import { editLast, sendTyping, stoppedTyping } from '../state/actions';
+import { editLast, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/actions';
 import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
 import { offerFiles, sendSticker, sendText } from '../state/outbox';
@@ -28,6 +28,9 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const recording = useApp((s) => !!s.recording);
   const title = useApp((s) => titleOf(s, chat));
   const emoji = useApp((s) => s.emoji);
+  const hushed = useApp((s) => !!s.hush[chat.id]);
+  const me = useApp((s) => s.me?.username);
+  const slowed = chat.kind === 'group' && chat.slow > 0 && chat.owner !== me && !chat.admins.includes(me ?? '');
   const box = useRef<HTMLTextAreaElement>(null);
   const group = chat.kind === 'group';
   // @ ke baad jo likha ja raha hai; null = koi naam nahi likha ja raha
@@ -105,6 +108,12 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
         <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
       </div>
+      {(hushed || slowed) && (
+        <div id="send-notes" className="send-notes">
+          {hushed && <span className="chip">🔕 Sending without sound<IconButton icon="close" label="Turn off silent sending" onClick={() => toggleHush(chat.id)} /></span>}
+          {slowed && <span className="chip">⏱ Slow mode: one message every {SLOW.find(([s]) => s === chat.slow)?.[1] ?? `${chat.slow} s`}</span>}
+        </div>
+      )}
       {emoji && <Tray onPick={insert} onSticker={(id) => { set({ emoji: false }); if (!blocked) sendSticker(chat.id, id); }} />}
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
       <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
