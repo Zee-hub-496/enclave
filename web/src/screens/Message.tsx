@@ -14,6 +14,8 @@ import { autoOn } from '../lib/auto';
 import { useAutoFetch } from '../state/auto';
 import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
+import { TttCard } from '../ui/Game';
+import { LudoTable } from '../ui/Ludo';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -86,9 +88,10 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
           : c.kind === 'poll' ? <Poll item={item} />
+          : c.game ? (c.game.type === 'ttt' ? <TttCard item={item} /> : <LudoTable item={item} inline />)
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
-        {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
+        {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
         <span className="meta">{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>

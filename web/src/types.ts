@@ -1,8 +1,9 @@
+import type { Game, Play } from './lib/games';
 import type { Look } from './lib/look';
 import type { Birthday, Mood } from './lib/mood';
 import type { StickerId } from './lib/stickers';
 
-export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker' | 'game';
 
 export interface FileInfo {
   id?: string;
@@ -30,6 +31,7 @@ export interface Content {
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
+  game?: Game;
   album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
@@ -46,6 +48,7 @@ export interface Item {
   content: Content | null; // null: khul nahi saka
   reactions: Reaction[];
   votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
+  plays?: Record<string, Play>; // sirf game: har khiladi ka hissa
   opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
   squeeze?: 'normal' | 'hd'; // video abhi chhoti honi hai

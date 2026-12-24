@@ -3,6 +3,7 @@ import { Camera } from './dialogs/Camera';
 import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
+import { GameMaker, LudoRoom } from './dialogs/Game';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
 import { OnceViewer, Preview } from './dialogs/Media';
@@ -60,6 +61,8 @@ function Main() {
       <Camera />
       <GroupEditor />
       <PollMaker />
+      <GameMaker />
+      <LudoRoom />
       <FolderPicker />
       <FolderEditor />
       <ScheduleMaker />

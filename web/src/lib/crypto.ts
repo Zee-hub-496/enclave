@@ -154,3 +154,10 @@ export function safetyNumber(a: Named, b: Named) {
   }
   return groups;
 }
+
+// ---------- games ke dice ----------
+const DIGEST = 16;
+/** Chhota mohar: likhai se wapas nahi jaya ja sakta. */
+export const digest = (text: string) => b64(s.crypto_generichash(DIGEST, text, null));
+/** Apni secret key se nikla hua raaz, sirf is label ke liye. Mehfooz nahi rakhna parta: har device par wohi nikalta hai. */
+export const secretFor = (secretKey: string, label: string) => b64(s.crypto_generichash(DIGEST, `baithak-game-v1:${label}`, unb64(secretKey)));

@@ -31,6 +31,8 @@ export interface Ui {
   add: boolean;
   deleting: boolean;
   emoji: boolean;
+  game: { chat: string; cid: string } | null; // khuli hui Ludo
+  gameMaker: string | null; // nayi game kis chat ke liye
   poll: string | null; // naya poll kis chat ke liye
   password: boolean;
   folder: { id: string | null; chat?: string } | null; // null id = naya folder
@@ -79,7 +81,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,
