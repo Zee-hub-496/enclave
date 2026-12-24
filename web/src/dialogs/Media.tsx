@@ -1,8 +1,9 @@
 // Bhejne se pehle dekhna, aur ek dafa wali photo.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sizeText } from '../lib/format';
 import { photoQuality, type Quality } from '../lib/local';
 import { readyPhoto } from '../lib/media';
+import { hasMouse } from '../lib/motion';
 import { whenText } from '../screens/Message';
 import { closeOnce } from '../state/actions';
 import { sendFiles } from '../state/outbox';
@@ -10,6 +11,7 @@ import { personName, tintOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { openCamera } from './Camera';
 import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
 
 export function Preview() {
@@ -32,6 +34,17 @@ function Chosen({ files: given }: { files: File[] }) {
   const photos = files.every((f) => f.type.startsWith('image/')); // ek dafa sirf photos ke liye
   const [chat] = useState(() => { const s = get(); return s.chats.get(s.current!)!; });
   const title = useApp((s) => titleOf(s, chat));
+  const words = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (hasMouse()) words.current!.focus(); }, []); // phone par keyboard photo ko dhaanp leta
+  // Dabba khula hai aur camera se aik aur photo aayi: caption aur baqi chunao apni jagah rahein.
+  const had = useRef(given);
+  useEffect(() => {
+    const more = given.filter((f) => !had.current.includes(f));
+    had.current = given;
+    if (!more.length) return;
+    setFiles([...files, ...more]);
+    setAt(files.length);
+  }, [given]);
   const [urls, setUrls] = useState<ReadonlyMap<File, string>>(new Map());
   useEffect(() => {
     const made = new Map(given.filter((f) => /^(image|video)\//.test(f.type)).map((f) => [f, URL.createObjectURL(f)]));
@@ -51,7 +64,7 @@ function Chosen({ files: given }: { files: File[] }) {
   };
   return (
     <div className={`chosen k${tintOf(get(), chat.id)}`}>
-      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2><IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
+      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={openCamera} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
         {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls />
           : <p><Icon name="file" /><strong>{shown.name}</strong>{sizeText(shown.size)}</p>}
@@ -73,8 +86,8 @@ function Chosen({ files: given }: { files: File[] }) {
         {picking && <QualityPicker value={quality} onPick={setQuality} />}
       </>}
       <div className="chosen-foot">
-        <input id="caption" maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" autoFocus value={caption} onChange={(e) => setCaption(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send(); }} />
+        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) void send(); }} />
         {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>
       </div>

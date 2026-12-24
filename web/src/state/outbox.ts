@@ -234,7 +234,7 @@ export function offerFiles(list: Iterable<File>) {
   const { maxFile } = get().server;
   const small = files.filter((f) => f.type.startsWith('image/') || f.size <= maxFile);
   if (small.length < files.length) toast(`Files can be up to ${Math.floor(maxFile / 1048576)} MB.`);
-  if (small.length) set({ preview: small });
+  if (small.length) set((s) => ({ preview: [...s.preview ?? [], ...small] })); // dabba khula ho to usi mein aur
 }
 
 export async function forward(item: Item, chat: string) {

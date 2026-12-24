@@ -9,6 +9,7 @@ import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
 import { findEmoji, parseEmoji } from '../src/lib/emoji-find';
 import { photoName, safeType, squeeze } from '../src/lib/media';
+import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
 import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
@@ -447,4 +448,17 @@ describe('asli photo se chhupi baatein nikalna', () => {
 
 it('version waise hi jaise GitHub par', () => {
   expect(['5.3.0', '5.3.1', '5.10.0', '5.3'].map(shortVersion)).toEqual(['5.3', '5.3.1', '5.10', '5.3']);
+});
+
+describe('message box ka camera', () => {
+  it('zoom par beech ka hissa leta hai, hadd ke andar', () => {
+    expect(cropOf(1920, 1080, 1)).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });
+    expect(cropOf(1920, 1080, 2)).toEqual({ x: 480, y: 270, w: 960, h: 540 });
+    expect([0.2, 2.5, 9].map(zoomIn)).toEqual([1, 2.5, 4]);
+  });
+  it('agla camera, file ka naam aur ghalti ki wajah', () => {
+    expect([nextOf(['a', 'b'], 'a'), nextOf(['a', 'b'], 'b'), nextOf(['a', 'b'], undefined)]).toEqual(['b', 'a', 'a']);
+    expect(shotName(new Date(2026, 0, 5, 9, 7, 3))).toBe('photo-20260105-090703.jpg');
+    expect(['NotAllowedError', 'NotFoundError', 'NotReadableError'].map((name) => troubleOf({ name }))).toEqual(['blocked', 'missing', 'busy']);
+  });
 });

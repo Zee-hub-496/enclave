@@ -53,6 +53,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
 - React with any of 1,849 emoji, and find them by name
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
+- Take a photo from the message box: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
 - Choose the photo quality: data saver, standard, high or original. The size is shown before sending, and the location inside a photo is always removed
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
 - Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x

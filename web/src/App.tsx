@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { Camera } from './dialogs/Camera';
 import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
@@ -56,6 +57,7 @@ function Main() {
       <Viewer />
       <OnceViewer />
       <Preview />
+      <Camera />
       <GroupEditor />
       <PollMaker />
       <FolderPicker />

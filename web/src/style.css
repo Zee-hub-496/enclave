@@ -867,3 +867,15 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .unread .row-last { color: var(--ink); font-weight: 600; } .compact .unread time { color: var(--ink); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
 @media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }
+#preview-more { margin-left: auto; }
+/* message box ka camera. Frame ki shakal camera wali hai: jo nazar aata hai bilkul wohi photo mein aata hai */
+.lens .bar { padding-top: max(10px, env(safe-area-inset-top)); } .lens .icon[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
+.lens-stage { display: grid; place-items: center; cursor: default; container-type: size; touch-action: none; }
+.lens-frame { position: relative; grid-area: 1 / 1; width: min(100cqw, 100cqh * var(--wide)); aspect-ratio: var(--wide); border-radius: 22px; overflow: hidden; opacity: 0; } .lens-frame.on { opacity: 1; transition: opacity .22s; }
+.lens-frame video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.lens-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.lens-wait, .lens-note { grid-area: 1 / 1; } .lens-note { display: grid; justify-items: center; gap: 10px; width: min(420px, 100% - 40px); max-height: 100%; overflow-y: auto; text-align: center; } .lens-note > svg { width: 48px; height: 48px; } .lens-note strong { font-size: calc(23px * var(--text)); line-height: 1.2; } .lens-note span { margin-bottom: 8px; color: rgb(255 255 255 / .8); }
+.viewer .lens-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 16px 22px max(22px, env(safe-area-inset-bottom)); }
+.lens-zoom { display: grid; place-items: center; min-width: 54px; height: 44px; padding: 0 10px; border-radius: 22px; background: rgb(255 255 255 / .14); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; } .lens-foot .icon { width: 54px; height: 54px; background: rgb(255 255 255 / .14); }
+.shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
+@media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */

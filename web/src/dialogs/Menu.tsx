@@ -42,7 +42,7 @@ export function Menu({ picks }: { picks: Picks }) {
       {sheet?.menu === 'attach' && (
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
-          {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Camera</Act>}
+          {matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => picks.camera()}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
           <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}

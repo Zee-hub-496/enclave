@@ -21,6 +21,7 @@ export interface Ui {
   viewer: { item: Item; url: string; from: Element | null } | null;
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
+  camera: boolean; // message box ka camera
   group: { chat: string | null } | null;
   confirm: { text: string; yes: string; danger: boolean } | null;
   settings: SettingsPage | null;
@@ -76,7 +77,7 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: false, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,
