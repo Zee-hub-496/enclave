@@ -11,19 +11,22 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 **Talk**
 - Direct chats and groups, with replies, reactions, edit and forward (with a note, if you like)
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
-- Voice notes: pause, listen back, then continue or send
+- View-once photos: each person can open the photo one time, and the server deletes it once everyone has. A screenshot cannot be prevented
+- Stickers: sixteen Enclave characters, one for each mood
+- Voice notes: pause, listen back, then continue or send; play at 1x, 1.5x or 2x
 - Scheduled messages: write now, send at a chosen time
 - Typing, online, last seen, and sent, delivered and seen ticks. Message info shows who has read a message and who it has reached
 
 **Groups**
 - `@name` or `@everyone`, and a button that jumps to the message that mentions you
-- Polls with up to ten answers, and results that update live
+- Polls with up to ten answers, and results that update live. You can allow more than one answer and set a closing time
 - Admins chosen by the owner, who can change the name, photo and members
 - Pinned messages (up to three per chat, in direct chats too) and a group description
 
 **Find and keep order**
 - Search inside one chat, or through every chat at once
 - `Ctrl K` to go anywhere, and a button that jumps to the first unread message
+- Your own folders, such as Family, Uni or Work, kept on your device
 - Starred messages, an archive, and chats kept at the front
 - Export a chat as a text file
 

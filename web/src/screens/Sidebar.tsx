@@ -2,14 +2,15 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything } from '../state/actions';
+import { goToMessage, loadEverything, MAX_FOLDERS } from '../state/actions';
 import { openChat, warmUp } from '../state/open';
-import { chatList, contacts, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, contacts, folderList, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
-import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
+import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 
-const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file' };
-type View = Filter | 'archived';
+const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
+type View = Filter | 'archived' | `folder:${string}`;
+const folderIn = (view: View) => (view.startsWith('folder:') ? view.slice(7) : null);
 const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
 
 const MAC = /Mac|iP/.test(navigator.platform);
@@ -38,7 +39,10 @@ function rowsOf(spans: number[], columns: number) {
 
 export function Sidebar() {
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<View>('all');
+  const [chosen, setFilter] = useState<View>('all');
+  const folders = useApp((s) => s.folders);
+  const open = folderIn(chosen);
+  const filter = open && !folders[open] ? 'all' : chosen; // folder mit gaya
   const offline = useApp((s) => s.offline);
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
@@ -51,6 +55,13 @@ export function Sidebar() {
           {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
         </div>
       </header>
+      {Object.keys(folders).length > 0 && (
+        <div id="folders" className="filters folders" role="group" aria-label="Folders">
+          {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
+          {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
+          {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+        </div>
+      )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
       <ChatList search={search} filter={filter} />
       {search.trim().length >= 2 && <Hits search={search} />}
@@ -86,10 +97,11 @@ function Ground({ children }: { children: ReactNode }) {
 }
 
 function ChatList({ search, filter }: { search: string; filter: View }) {
-  const { me, people, chats, current, front, archived } = useApp();
+  const { me, people, chats, current, front, archived, folders } = useApp();
+  const folder = folders[folderIn(filter) ?? ''];
   // Archive ki chats list mein nahi, sirf apne khane mein. Talash mein sab.
-  const list = useMemo(() => chatList({ me, people, chats, current, front }, filter === 'archived' ? 'all' : filter, search)
-    .filter((c) => search.trim() || (filter === 'archived' ? !!archived[c.id] : !archived[c.id])), [me, people, chats, current, front, archived, filter, search]);
+  const list = useMemo(() => chatList({ me, people, chats, current, front }, folder || filter === 'archived' ? 'all' : filter as Filter, search)
+    .filter((c) => search.trim() || (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id)))), [me, people, chats, current, front, archived, folder, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
@@ -115,7 +127,7 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
   return (
     <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
-      {!list.length && <Empty text={search.trim() ? 'No chats found.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter]} />}
+      {!list.length && <Empty text={search.trim() ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived']} />}
     </nav>
   );
 }

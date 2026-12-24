@@ -1,5 +1,6 @@
 // Baad mein bhejna: abhi likho aur lock karo, server waqt par bhejta hai.
 import { useEffect, useState } from 'react';
+import { dueText, localTime } from '../lib/format';
 import { toast } from '../lib/motion';
 import { errorText, failure } from '../lib/net';
 import type { Scheduled as Waiting } from '../types';
@@ -10,10 +11,6 @@ import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 
 const close = () => set({ schedule: null });
-const pad = (n: number) => String(n).padStart(2, '0');
-/** <input type="datetime-local"> apne hi waqt mein likhta hai. */
-const local = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 export function ScheduleMaker() {
   const chat = useApp((s) => s.schedule);
@@ -39,7 +36,7 @@ function ScheduleForm({ chat }: { chat: string }) {
     <form id="schedule-form" className="poll-form" noValidate onSubmit={onSubmit}>
       <h2 id="schedule-title">Schedule a message</h2>
       <label>Message <textarea name="text" rows={3} maxLength={4000} dir="auto" defaultValue={draft} /></label>
-      <label>Send at <input name="when" type="datetime-local" defaultValue={local(soon)} min={local(Date.now())} /></label>
+      <label>Send at <input name="when" type="datetime-local" defaultValue={localTime(soon)} min={localTime(Date.now())} /></label>
       <p className="hint">It is locked now and sent at this time, even if your device is off. People who join a group after now cannot read it.</p>
       {error}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Scheduling…' : 'Schedule'}</button><Button className="quiet" onClick={close}>Cancel</Button></div>

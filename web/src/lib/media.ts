@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import type { FileInfo } from '../types';
 import { decryptFile } from './crypto';
+import { SPEEDS, voiceSpeed } from './local';
 import { codeOf, download, failure } from './net';
 import { stopTransfers, track } from './transfers';
 
@@ -36,6 +37,11 @@ async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opene
 }
 export const rememberBlob = (id: string, blob: Blob) => urls.set(id, Promise.resolve({ blob, url: URL.createObjectURL(blob) }));
 
+/** Ek dafa wali photo band hote hi is device ki yaad se bhi nikal jati hai. */
+export function forgetFile(id: string) {
+  urls.get(id)?.then((f) => URL.revokeObjectURL(f.url), () => {});
+  urls.delete(id);
+}
 export function forgetFiles() {
   stopTransfers();
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
@@ -168,7 +174,7 @@ export function squeeze(levels: number[], count: number) {
 }
 
 // ---------- player: ek waqt mein ek hi awaz ----------
-export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: 1 }));
+export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: voiceSpeed.get() }));
 let audio: HTMLAudioElement | null = null;
 function speaker() {
   if (audio) return audio;
@@ -192,8 +198,9 @@ export function seekVoice(cid: string, seconds: number) {
   if (usePlayer.getState().cid === cid) speaker().currentTime = seconds;
 }
 export function nextSpeed() {
-  const speed = ({ 1: 1.5, 1.5: 2 } as Record<number, number>)[usePlayer.getState().speed] ?? 1;
+  const speed = SPEEDS[SPEEDS.indexOf(usePlayer.getState().speed) + 1] ?? 1;
   speaker().playbackRate = speed;
+  voiceSpeed.set(speed); // agle voice notes bhi isi raftar se
   usePlayer.setState({ speed });
 }
 export function stopPlayer() {

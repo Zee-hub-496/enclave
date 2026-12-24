@@ -110,7 +110,7 @@ const V6 = `
 `;
 
 // Version 6 ki kuch pehli shaklein (jo kisi ne beech mein chalayin) mein sab kuch nahi tha.
-// Yeh qadam sirf woh daalta hai jo maujood nahi, is liye kisi bhi version 6 par chal sakta hai.
+// Yeh qadam sirf woh daalta hai jo maujood nahi, is liye version 6 ya 7 ki kisi bhi shakal par chal sakta hai.
 function fillGaps(db) {
   const has = (table, column) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
   const add = (table, column, type) => { if (!has(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); };
@@ -119,6 +119,9 @@ function fillGaps(db) {
   add('chats', 'ttl', 'INTEGER');
   add('chats', 'admins', 'TEXT');
   add('msgs', 'expires', 'INTEGER');
+  // Version 8. once: photo jo har shakhs sirf ek dafa khol sakta hai, aur opened: kis ne khol li. closes: poll band hone ka waqt.
+  add('msgs', 'once', 'INTEGER NOT NULL DEFAULT 0');
+  add('msgs', 'closes', 'INTEGER');
   db.exec(`
     CREATE TABLE IF NOT EXISTS votes (
       message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
@@ -133,6 +136,11 @@ function fillGaps(db) {
       cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, due INTEGER NOT NULL,
       UNIQUE (sender, cid));
     CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled (due);
+    CREATE INDEX IF NOT EXISTS msgs_once ON msgs (file) WHERE once = 1;
+    CREATE TABLE IF NOT EXISTS opened (
+      message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      PRIMARY KEY (message, username));
   `);
 }
 
@@ -142,7 +150,7 @@ export function openDb(path) {
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 7) return db;
+  if (version >= 8) return db;
 
   db.exec('BEGIN');
   try {
@@ -155,7 +163,7 @@ export function openDb(path) {
     if (version < 5) db.exec(V5);
     if (version < 6) db.exec(V6);
     fillGaps(db);
-    db.exec('PRAGMA user_version = 7; COMMIT');
+    db.exec('PRAGMA user_version = 8; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

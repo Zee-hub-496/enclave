@@ -80,6 +80,33 @@ describe('badla hua app jo bhi bheje', () => {
     expect(seen.content?.options).toEqual(['a', 'b']);
     expect(seen.votes).toEqual([{ from: 'omar', choice: 1 }]);
   });
+  it('poll: kayi jawab sirf wahan jahan ijazat ho, aur dohraye hue nahi', () => {
+    const ballot = (target: string, vote: object) => {
+      const s = crypt.seal({ kind: 'vote', target, ...vote }, { from: 'omar', chat: 'g:x', cid: crypt.randomId() }, lock('omar', ['sara']));
+      return { from: 'omar', cid: s.cid, box: s.box, key: s.keys.sara };
+    };
+    const votes = (poll: object, vote: object) => {
+      const raw = message('ali', 'g:x', { kind: 'poll', text: 'Kab?', options: ['a', 'b', 'c'], ...poll }, 'sara');
+      return readMessage(eyesOf('sara'), { ...raw, votes: [ballot(raw.cid, vote)] }).votes!.map((v) => v.choice);
+    };
+    expect(votes({ multi: true }, { choices: [2, 0, 2, -1, 'x', 1.5] })).toEqual([2, 0]);
+    expect(votes({ multi: true }, { choices: 'x' })).toEqual([]);
+    expect(votes({}, { choices: [0, 1] })).toEqual([]);
+    expect(votes({}, { choice: 1, choices: [0, 1] })).toEqual([1]);
+    expect(checked({ kind: 'poll', text: 'Kab?', options: ['a', 'b'], multi: 'haan', closes: 'kal' })).not.toHaveProperty('multi');
+    expect(checked({ kind: 'poll', text: 'Kab?', options: ['a', 'b'], closes: 'kal' })).not.toHaveProperty('closes');
+    expect(checked({ kind: 'poll', text: 'Kab?', options: ['a', 'b'], closes: 99 })?.closes).toBe(99);
+  });
+  it('sticker sirf woh jo app mein hai, aur ek dafa sirf photo', () => {
+    expect(checked({ kind: 'sticker', sticker: 'chai' })?.sticker).toBe('chai');
+    for (const sticker of ['koi_aur', 'toString', 5, null]) expect(checked({ kind: 'sticker', sticker })).toBeNull();
+    const file = { id: 'x', key: 'y' };
+    expect(checked({ kind: 'image', file, once: true })?.once).toBe(true);
+    expect(checked({ kind: 'image', file, once: 'haan' })).not.toHaveProperty('once');
+    expect(checked({ kind: 'file', file, once: true })).not.toHaveProperty('once');
+    expect(previewOf(checked({ kind: 'image', text: 'raaz', file, once: true }))).toBe('View-once photo');
+    expect(previewOf(checked({ kind: 'sticker', sticker: 'chai' }))).toBe('Chai sticker');
+  });
   it('ghalat shakal rad hoti hai', () => {
     for (const c of [null, 5, 'x', {}, { kind: 'naya' }, { kind: 'text', text: { a: 1 } }, { kind: 'image' }, { kind: 'file', file: { id: 'x' } }]) expect(checked(c)).toBeNull();
   });

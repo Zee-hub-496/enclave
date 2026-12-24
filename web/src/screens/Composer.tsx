@@ -4,7 +4,9 @@ import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, stoppedTyping } from '../state/actions';
-import { offerFiles, sendText } from '../state/outbox';
+import { STICKERS, type StickerId } from '../lib/stickers';
+import { Sticker } from '../ui/Sticker';
+import { offerFiles, sendSticker, sendText } from '../state/outbox';
 import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
@@ -103,11 +105,11 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
         <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
       </div>
-      <div id="emoji" className="emoji" hidden={!emoji}>{emoji && <Emoji onPick={insert} />}</div>
+      {emoji && <Tray onPick={insert} onSticker={(id) => { set({ emoji: false }); if (!blocked) sendSticker(chat.id, id); }} />}
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
       <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
-          <IconButton id="emoji-open" icon="smile" label="Emoji" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
+          <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
             aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
             onSelect={listen} onBlur={() => setWord(null)}
@@ -140,6 +142,23 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       </form>
       {recording && <Recording />}
     </>
+  );
+}
+
+/** Likhne ke khane ke upar: emoji likhai mein jata hai, sticker seedha chala jata hai. */
+let tab: 'emoji' | 'stickers' = 'emoji'; // agli dafa wohi khule
+function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: StickerId): void }) {
+  const [now, setNow] = useState(tab);
+  const go = (to: typeof tab) => { tab = to; setNow(to); };
+  return (
+    <div id="emoji" className="tray">
+      <div className="filters" role="group" aria-label="Emoji or stickers">
+        <Button aria-pressed={now === 'emoji'} onClick={() => go('emoji')}>Emoji</Button>
+        <Button id="stickers-open" aria-pressed={now === 'stickers'} onClick={() => go('stickers')}>Stickers</Button>
+      </div>
+      {now === 'emoji' ? <div className="emoji"><Emoji onPick={onPick} /></div>
+        : <div className="emoji stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
+    </div>
   );
 }
 

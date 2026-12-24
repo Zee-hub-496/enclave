@@ -1,10 +1,11 @@
 // Server se aaya hua band data kholna. Dost ka app badla hua bhi ho sakta hai: har cheez ki shakal jaanchte hain.
 import * as crypt from '../lib/crypto';
+import { isSticker } from '../lib/stickers';
 import type { GroupInfo, Star } from '../lib/local';
 import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
-const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll']);
+const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll', 'sticker']);
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose => !!v && typeof v === 'object';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -24,6 +25,8 @@ export function checked(c: unknown): Content | null {
   let options: string[] | undefined;
   if (kind === 'text') {
     if (typeof c.text !== 'string') return null;
+  } else if (kind === 'sticker') {
+    if (!isSticker(c.sticker)) return null;
   } else if (kind === 'poll') {
     if (typeof c.text !== 'string' || !Array.isArray(c.options)) return null;
     options = c.options.slice(0, MAX_OPTIONS).map((o) => text(o).slice(0, 100));
@@ -38,7 +41,9 @@ export function checked(c: unknown): Content | null {
     };
   }
   const reply = isObject(c.reply) ? { cid: text(c.reply.cid), from: text(c.reply.from), text: text(c.reply.text) } : null;
-  return { kind, text: kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }) };
+  return { kind, text: kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }),
+    ...(kind === 'poll' && c.multi === true && { multi: true }), ...(kind === 'poll' && number(c.closes) > 0 && { closes: number(c.closes) }),
+    ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }) };
 }
 
 export function readMessage(eyes: Eyes, raw: RawMessage): Item {
@@ -58,13 +63,17 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
     const c = shared && crypt.unseal(r, { from: r.from, chat: raw.chat }, shared);
     if (c?.kind === 'react' && c.target === raw.cid && typeof c.emoji === 'string') reactions.push({ from: r.from, emoji: c.emoji.slice(0, 16) });
   }
+  const good = checked(content);
   const votes: Vote[] = [];
   for (const v of raw.votes ?? []) {
     const shared = sharedWith(eyes, v.from);
     const c = shared && crypt.unseal(v, { from: v.from, chat: raw.chat }, shared);
-    if (c?.kind === 'vote' && c.target === raw.cid && Number.isSafeInteger(c.choice) && (c.choice as number) >= 0) votes.push({ from: v.from, choice: c.choice as number });
+    if (c?.kind !== 'vote' || c.target !== raw.cid) continue;
+    // Kayi jawab sirf us poll mein maante hain jis mein ijazat ho; ek hi jawab do dafa nahi ginte.
+    const chosen: unknown[] = good?.multi ? (Array.isArray(c.choices) ? c.choices.slice(0, MAX_OPTIONS) : []) : [c.choice];
+    for (const choice of new Set(chosen)) if (Number.isSafeInteger(choice) && (choice as number) >= 0) votes.push({ from: v.from, choice: choice as number });
   }
-  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, expires: raw.expires ?? null, content: checked(content), reactions, votes };
+  return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, expires: raw.expires ?? null, content: good, reactions, votes, ...(raw.opened && { opened: raw.opened }) };
 }
 
 /** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */
