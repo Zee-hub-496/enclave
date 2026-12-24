@@ -364,7 +364,7 @@ function Contacts() {
           </Button>
         ))}
       </div>
-      {!all.length && <p className="hint info-hint">No contacts yet. Add someone with the add contact button.</p>}
+      {!all.length && <p className="hint info-hint">No contacts yet. Close this and tap + to add someone.</p>}
       {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
     </Sheet>
   );
