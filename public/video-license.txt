@@ -1,0 +1,3 @@
+Videos are made smaller with Mediabunny (https://mediabunny.dev), Copyright (c) Vanilagy and contributors.
+It is used unchanged under the Mozilla Public License 2.0: https://www.mozilla.org/MPL/2.0/
+Its source code: https://github.com/Vanilagy/mediabunny

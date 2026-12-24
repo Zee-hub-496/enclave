@@ -163,7 +163,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   );
 }
 
-type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; now: boolean; status: Status | null };
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; status: Status | null };
 
 const ORDER: Status[] = ['clock', 'one', 'two', 'read'];
 function layOut(chat: Chat, me: string): Row[] {
@@ -182,17 +182,10 @@ function layOut(chat: Chat, me: string): Row[] {
       if (status && ORDER.indexOf(status) < ORDER.indexOf(before.status!)) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
       continue;
     }
-    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, now: false, status });
+    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, status });
     previous = item.from;
   }
-  // Waqt sirf silsile ke aakhri message ke sath; aur abhi jo kaha gaya woh sab se bara dikhta hai.
   list.forEach((r, i) => { const next = list[i + 1]; if ('item' in r) r.last = !next || !('item' in next) || next.first; });
-  for (let i = list.length - 1, n = 0; i >= 0 && n < 3; i--, n++) {
-    const r = list[i]!;
-    if (!('item' in r)) break;
-    r.now = true;
-    if (r.first) break;
-  }
   return list;
 }
 
@@ -219,7 +212,7 @@ function Messages({ chat }: { chat: Chat }) {
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
-            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
+            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
