@@ -476,9 +476,11 @@ test('naya password: purana kaam nahi karta, baqi devices log out, key wohi reht
   assert.equal((await new Client().call('salt', { username: 'zed_pw' })).salt, fresh.salt);
 });
 
+let zedKey; // agle tests bhi isi account se login karte hain
 test('login ki fehrist: apna device pehchana jata hai, aik ya baqi sab se log out, doosre ka login nahi chhua jata', async () => {
   const zed = new Client();
   assert.equal((await zed.signup('zed_dev', (await ali.call('invite', {})).code)).status, 200);
+  zedKey = zed.authKey;
   const phone = new Client(), laptop = new Client();
   assert.equal((await phone.call('login', { username: 'zed_dev', authKey: zed.authKey }, { 'user-agent': 'Phone-UA Android 14' })).status, 200);
   assert.equal((await laptop.call('login', { username: 'zed_dev', authKey: zed.authKey }, { 'user-agent': 'Laptop-UA' })).status, 200);
@@ -1073,9 +1075,9 @@ test('khule connection par wohi requests, wohi hadein', async () => {
   for (const [path, b1] of [['admin'], ['file?id=x'], ['password', {}], ['logout', {}], ['../api/admin'], ['constructor'], ['//evil/x']]) assert.equal((await ask(path, b1)).status, 404, path);
   // Logout ke baad khula connection bhi kuch nahi deta.
   const c = new Client();
-  assert.equal((await c.signup('khatam')).status, 200);
+  assert.equal((await c.call('login', { username: 'zed_dev', authKey: zedKey })).status, 200); // naya account nahi: aik ghante mein 10 ki hadd sab tests ki mushtarka hai
   const l2 = await c.listen();
-  app.db.prepare("DELETE FROM sessions WHERE username = 'khatam'").run();
+  app.db.prepare("DELETE FROM sessions WHERE username = 'zed_dev'").run();
   l2.ws.send(JSON.stringify({ id: 1, path: 'me' }));
   await until(() => l2.events.some((e) => e.type === 'answer'));
   assert.equal(l2.events.find((e) => e.type === 'answer').status, 401);
