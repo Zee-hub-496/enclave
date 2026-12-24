@@ -177,6 +177,7 @@ label input { color: var(--ink); font-weight: 500; }
 .offline i { width: 12px; height: 11px; background: #b87400; -webkit-mask: var(--pent); mask: var(--pent); animation: blink .9s infinite alternate; }
 .chats { --high: 158px; position: relative; isolation: isolate; flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 14px 22px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: calc(var(--high) + 56px * var(--text)); grid-auto-flow: dense; align-content: start; gap: 22px 18px; }
 .row-chat { position: relative; min-width: 0; transform-origin: 0 0; display: grid; align-content: start; gap: 9px; border-radius: 0; }
+.row-chat:focus-visible { border-radius: 20px; outline-offset: 5px; }
 .row-chat .avatar, .niche { width: 100%; height: var(--high); }
 .row-chat .avatar > svg, .row-chat .avatar img { transition: transform .32s var(--hop); }
 .row-chat:hover .avatar > svg { transform: translateY(-7px); } .row-chat:active .avatar > svg { transform: scale(.95, .9); transform-origin: 50% 100%; } .row-chat:hover img { transform: scale(.94); }
@@ -391,19 +392,23 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 /* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair */
 .bubble:has(> .sticker, > .body.big, > .poll, > .game) { padding: 0; background: none; box-shadow: none; }
 /* photo kinaron tak */
-.bubble:has(> .album, > .picture, > .parcel > .picture) { padding: 4px 4px 3px; border-radius: 20px; } .bubble > :is(.album, .picture, .parcel:has(> .picture)), .bubble > .parcel > .picture { margin: 0 0 4px; border-radius: 16px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > :not(.album, .picture, .parcel, .halt) { margin-inline: 8px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > .body { display: block; }
+.bubble:has(> .album, > .picture, > .parcel > .picture) { padding: 4px 4px 3px; border-radius: 20px; } .bubble > :is(.album, .picture, .parcel:has(> .picture)), .bubble > .parcel > .picture { margin: 0 0 4px; border-radius: 16px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > :not(.album, .picture, .parcel, .halt) { margin-inline: 8px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > .body { display: inline-block; max-width: calc(100% - 16px); }
 .bubble .link-card { background: color-mix(in oklab, var(--ink) 6%, transparent); }
 .flash .bubble { animation: flash 1.2s; }
 @keyframes flash { 15%, 60% { background: var(--field); box-shadow: 0 0 0 8px var(--field); } }
 .sender { font-size: calc(15.5px * var(--text)); font-weight: 700; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
 .tag { font-size: calc(15px * var(--text)); font-weight: 400; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
 .body { white-space: pre-wrap; }
+/* Urdu aur Arabi: har line daayin taraf se */
+.bubble.rtl { text-align: right; } .bubble.rtl > :not(.body, .room) { text-align: left; }
 .body code { border-radius: 6px; padding: 2px 6px 0; font: 500 .86em/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--field); } .body strong { font-weight: 750; }
 .body a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .body.big { margin-left: -6px; font-size: 76px; line-height: 1.1; letter-spacing: 0; }
 .broken { color: var(--soft); }
 .sticker { width: 168px; height: 170px; max-width: 100%; margin: 2px 0 2px -6px; stroke: none; fill: #1e2547; }
 .meta { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 -2px 0 16px; font-size: calc(12.5px * var(--text)); line-height: 17px; white-space: nowrap; font-weight: 400; letter-spacing: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.meta.room { display: inline-flex; visibility: hidden; margin-left: 10px; height: 1px; vertical-align: baseline; user-select: none; } .meta.snug { position: absolute; right: 12px; bottom: 5px; margin-left: 0; }
+.bubble:has(> .link-card) > .room { display: none; } .bubble:has(> .link-card) > .snug { position: static; margin-left: 16px; }
 .mine .bubble :is(.meta, .quote, .body.gone) { color: color-mix(in oklab, var(--ink) 32%, var(--soft)); }
 .meta svg { width: 16px; height: 16px; margin-bottom: 3px; }
 .meta .read, .row-line .read { color: var(--accent); }
