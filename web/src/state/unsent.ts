@@ -1,24 +1,13 @@
 // Jo message abhi server tak nahi pohancha woh is device par, meri apni key se lock. App band ho jaye to agli dafa khulte hi chala jata hai.
 import * as crypt from '../lib/crypto';
 import type { Content, Item } from '../types';
-import { NAME } from './keep';
+import { inLine } from './keep';
 import { get, myself } from './store';
 
 const KEY = '/local/unsent/';
 const FILE = '/local/unsent-file/';
 interface Kept { user: string; chat: string; cid: string; ts: number; box: string; key: string; failed?: string | null }
 
-let queue: Promise<unknown> = Promise.resolve();
-function inLine<T>(work: (store: Cache) => Promise<T>): Promise<T> {
-  const job = queue.then(async () => {
-    if (!get().me) throw new Error('signed out');
-    const out = await work(await caches.open(NAME));
-    if (!get().me) await caches.delete(NAME);
-    return out;
-  });
-  queue = job.catch(() => {});
-  return job;
-}
 const waiting = (item: Item) => get().chats.get(item.chat)?.items.get(item.cid)?.id === undefined && !!get().chats.get(item.chat)?.items.has(item.cid);
 
 export function keepUnsent(item: Item) {

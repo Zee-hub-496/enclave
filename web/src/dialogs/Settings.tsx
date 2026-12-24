@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { appLock, lessData, native } from '../lib/local';
 import { toast } from '../lib/motion';
@@ -219,10 +219,11 @@ function PinForm() {
   );
 }
 
-/** Taale ka parda: app ke upar, PIN ke baghair kuch nazar nahi aata. */
+/** Taale ka parda. Modal dialog, taake khule hue dabbon ke bhi upar aaye aur peeche keyboard se bhi kuch na chale. */
 export function LockScreen() {
   const locked = useApp((s) => s.locked && s.phase === 'app');
   const [error, setError] = useState('');
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     let away = 0;
     const watch = () => {
@@ -232,22 +233,26 @@ export function LockScreen() {
     document.addEventListener('visibilitychange', watch);
     return () => document.removeEventListener('visibilitychange', watch);
   }, []);
-  if (!locked) return null;
+  useLayoutEffect(() => {
+    if (locked) ref.current!.showModal(); else ref.current!.close();
+  }, [locked]);
   const unlock = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const box = e.currentTarget.elements.namedItem('pin') as HTMLInputElement;
     if (checkPin(box.value)) { setError(''); set({ locked: false }); } else { setError('That PIN is not correct.'); box.value = ''; }
   };
-  return (
-    <div id="lock" className="lock" role="dialog" aria-modal="true" aria-labelledby="lock-title">
-      <form className="lock-box" onSubmit={unlock}>
-        <h2 id="lock-title">Enclave is locked</h2>
-        <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus /></label>
-        <p className="error" role="alert">{error}</p>
-        <button className="primary">Unlock</button>
-        <Button className="quiet" onClick={() => signOut()}>Forgot PIN? Log out</Button>
-      </form>
-    </div>
+  return ( // do dafa Escape par browser poochhe baghair band kar deta hai: foran wapas
+    <dialog id="lock" ref={ref} className="lock" aria-labelledby="lock-title" onCancel={(e) => e.preventDefault()} onClose={() => { if (get().locked && !ref.current?.open) ref.current?.showModal(); }}>
+      {locked && (
+        <form className="lock-box" onSubmit={unlock}>
+          <h2 id="lock-title">Enclave is locked</h2>
+          <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus /></label>
+          <p className="error" role="alert">{error}</p>
+          <button className="primary">Unlock</button>
+          <Button className="quiet" onClick={() => signOut()}>Forgot PIN? Log out</Button>
+        </form>
+      )}
+    </dialog>
   );
 }
 

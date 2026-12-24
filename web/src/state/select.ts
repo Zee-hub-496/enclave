@@ -17,6 +17,9 @@ export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.fri
 // Jis dost ki key badal jaye us se baat tab tak band jab tak user tasdeeq na kare.
 export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? peer(s, chat)! : null);
 
+/** Sirf admin bolen wale group mein baqi log nahi likh sakte. */
+export const onlyAdmins = (s: Pick<State, 'me'>, chat: Chat) => chat.announce && chat.owner !== s.me?.username && !chat.admins.includes(s.me?.username ?? '');
+
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
 export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && !i.content.once && i.content.file?.id);
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);

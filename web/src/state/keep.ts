@@ -4,7 +4,7 @@ import type { Chat, FreshList, MeResponse, RawMessage } from '../types';
 import { merge } from './delta';
 import { get } from './store';
 
-export const NAME = 'enclave-data';
+const NAME = 'enclave-data';
 const KEY = '/local/me';
 const PAGE = '/local/chat/';
 const TOKEN = 'enclave.token'; // app khulte hi pehli request isi se jati hai, list parhne se pehle
@@ -17,12 +17,14 @@ let timer = 0;
 
 // Saara likhna parhna ek qataar mein: warna purana safha naye ke baad likha ja sakta hai.
 let queue: Promise<unknown> = Promise.resolve();
-function inLine<T>(work: (store: Cache) => Promise<T>): Promise<T> {
+export function inLine<T>(work: (store: Cache) => Promise<T>): Promise<T> {
   const job = queue.then(async () => {
     if (!get().me) throw new Error('signed out');
-    const out = await work(await caches.open(NAME));
-    if (!get().me) await caches.delete(NAME); // isi dauran log out ho gaya
-    return out;
+    try {
+      return await work(await caches.open(NAME));
+    } finally { // kaam ghalat ho jaye tab bhi
+      if (!get().me) await caches.delete(NAME); // isi dauran log out ho gaya
+    }
   });
   queue = job.catch(() => {});
   return job;

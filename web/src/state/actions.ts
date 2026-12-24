@@ -316,8 +316,9 @@ export async function scheduleMessage(chatId: string, text: string, due: number)
   const chat = get().chats.get(chatId);
   if (!chat) return;
   const { username } = myself();
-  const content = { kind: 'text', text: toUsernamesIn(chat, text) };
-  await api('schedule', { chat: chat.id, due, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
+  const content = { kind: 'text', text: toUsernamesIn(chat, text), ...(get().hush[chat.id] && { silent: true }) };
+  const silent = !!get().hush[chat.id];
+  await api('schedule', { chat: chat.id, due, silent, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
 }
 const toUsernamesIn = (chat: Chat, text: string) => (chat.kind === 'group' ? toUsernames(text, membersOf(get(), chat)) : text);
 export async function loadScheduled(chatId: string): Promise<Scheduled[]> {

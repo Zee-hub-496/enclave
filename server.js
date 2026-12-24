@@ -320,9 +320,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     // Wohi cid dobara aaye (network retry) to message double nahi hota.
     const now = Date.now();
     const { m, users, arrived } = together(() => {
-      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires, once, closes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires, once, closes, silent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                              ON CONFLICT DO NOTHING`)
-        .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null, Number(once), closes);
+        .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null, Number(once), closes, Number(silent));
       const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(sender, cid);
       const users = changes ? usersIn(chat.id) : [];
       return { m, users, arrived: users.filter((u) => sockets.has(u) && setDelivered(chat.id, u, m.id)) };
@@ -345,11 +345,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
   const releaseDue = () => {
     for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) {
-      q('DELETE FROM scheduled WHERE id = ?').run(s.id);
       const chat = findChat(s.sender, s.chat);
-      if (!chat) continue;
-      try { mayPost(chat, s.sender); } catch { continue; } // ab sirf admin bol sakte hain
-      post(s.sender, chat, s);
+      let no = !chat && 'no_chat';
+      try { if (chat) mayPost(chat, s.sender); } catch (e) { no = e.code; }
+      if (no === 'slow_mode') continue; // apni bari ka intezar: message rakha rehta hai
+      q('DELETE FROM scheduled WHERE id = ?').run(s.id);
+      if (!no) post(s.sender, chat, s, { silent: !!s.silent }); // warna ab chat nahi, ya sirf admin bol sakte hain
     }
   };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
@@ -444,9 +445,15 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const since = asked?.[1] === run ? Number(asked[2]) : null;
       const same = (key) => since !== null && !q('SELECT 1 FROM changed WHERE key = ? AND n > ?').get(key, since);
       const arrived = [];
+      // Notification sirf un messages ki jo khamosh nahi bheje gaye.
+      const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
+      const asking = (chat) => {
+        const list = q('SELECT username, ts FROM group_requests WHERE chat = ? ORDER BY ts').all(chat);
+        return { asking: list.map((r) => r.username), askedAt: list.at(-1)?.ts ?? 0 };
+      };
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
-        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}`)
+        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
           .get(c.id, me.username, c.read_id, c.since, me.username).n;
         if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
         const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
@@ -454,13 +461,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         const info = c.info && JSON.parse(c.info);
         return {
           id: c.id, kind: c.kind, owner: c.owner, ttl: c.ttl ?? 0, admins: adminsOf(c), announce: !!c.announce, slow: c.slow ?? 0,
-          ...(c.kind === 'group' && runsGroup(c, me.username) ? { asking: q('SELECT username FROM group_requests WHERE chat = ? ORDER BY ts').all(c.id).map((r) => r.username) } : {}),
+          ...(c.kind === 'group' && runsGroup(c, me.username) ? asking(c.id) : {}),
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
             .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
           unread,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
-          last: !newest ? null : brief ? { id: newest.id, from: newest.sender, ts: newest.ts } : messageFor(me.username, newest),
+          last: brief ? loudest(c) : newest ? messageFor(me.username, newest) : null,
         };
       }));
       for (const [chat, id] of arrived) tellDelivered(chat, me.username, id);
@@ -526,7 +533,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!Number.isSafeInteger(body.due) || body.due < now + 30_000 || body.due > now + 30 * DAY) fail(400, 'bad_time');
       if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only');
       if (q('SELECT COUNT(*) n FROM scheduled WHERE sender = ?').get(me.username).n >= 100) fail(400, 'too_many_scheduled');
-      q('INSERT OR IGNORE INTO scheduled (chat, sender, cid, box, keys, due) VALUES (?, ?, ?, ?, ?, ?)').run(chat.id, me.username, cid, box, keys, body.due);
+      q('INSERT OR IGNORE INTO scheduled (chat, sender, cid, box, keys, due, silent) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(chat.id, me.username, cid, box, keys, body.due, Number(body.silent === true));
       return { ok: true };
     },
     'GET /api/scheduled'({ me, url }) {

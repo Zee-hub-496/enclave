@@ -130,7 +130,7 @@ function show(p: Piece, i: number, group: boolean): React.ReactNode {
 /** ||chhupi baat||: dabane tak dhundli. Ek dafa khuli to khuli. */
 function Spoiler({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  return open ? <span className="spoiler open">{children}</span>
+  return open ? <span className="spoiler shown">{children}</span>
     : <span className="spoiler" role="button" tabIndex={0} aria-label="Hidden text, tap to show" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}>{children}</span>;
 }

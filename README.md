@@ -23,7 +23,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - `@name` or `@everyone`, and a button that jumps to the message that mentions you
 - Polls with up to ten answers, and results that update live. You can allow more than one answer and set a closing time
 - Admins chosen by the owner, who can change the name, photo and members
-- Group invite links with a QR code: whoever opens one asks to join, and an admin approves
+- Group invite links with a QR code: whoever opens one asks to join, and the admins get a notification and approve
 - Announcement groups where only admins send, and slow mode
 - Pinned messages (up to three per chat, in direct chats too) and a group description
 

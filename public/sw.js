@@ -54,6 +54,10 @@ async function describe() {
       body: c.unread > 1 ? `${c.unread} new messages` : group ? `${sender}: new message` : 'New message',
     };
   });
+  for (const c of data.chats) {
+    if (!c.asking?.length || known.get(c.id)?.muted) continue;
+    list.push({ at: c.askedAt, tag: `join:${c.id}`, title: known.get(c.id)?.name ?? 'Group', body: c.asking.length > 1 ? `${c.asking.length} people want to join` : `${names.get(c.asking[0]) ?? 'Someone'} wants to join` });
+  }
   for (const r of data.requests) list.push({ at: r.ts, tag: 'requests', title: 'Enclave', body: `${r.name} wants to add you as a contact` });
   return list.sort((a, b) => b.at - a.at)[0];
 }
