@@ -33,5 +33,7 @@ Known limits:
 - Anyone holding an unlocked phone or a logged-in browser can read the chats there.
 - **In a browser**, the app's code comes from the server (not so in the Android app). Someone who takes over the server could change that code to capture **future** messages.
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
+- Disappearing messages are cleared from the server every 10 minutes, so one can stay up to 10 minutes longer than its timer. Someone may also have copied, exported or starred it before then.
+- Hiding your online status does not hide everything: contacts still see when you are typing, and a message they send you still turns to "delivered" when it reaches your device.
 - Backups keep (encrypted) messages for some days after they were deleted. See [Backups](server.md#backups).
 - This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.

@@ -8,33 +8,44 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 ## Features
 
-- **Chats:** direct and group, with replies, reactions, edit, forward, delete for me or for everyone, select several messages at once, and clear chat
-- **Polls:** a question with up to ten answers in a group. Votes are encrypted, and everyone sees the results live
-- **Privacy:** hide your online and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
-- **Disappearing messages:** a timer per chat (1 hour, 1 day or 7 days) for new messages
-- **Group admins:** the owner can make members admins, who can rename the group, change its photo and add or remove members
-- **Search everywhere:** search the messages of every chat at once, on your own device
-- **Archive:** move a chat out of the list without deleting it
-- **Scheduled messages:** write now, send at a chosen time
-- **Unread jump:** a button that goes to the first new message in a long chat
-- **Group description:** a short text about the group in its info
-- **Export:** save a chat as a text file, put together on your own device
-- **Message info:** see who has read your message, and who it has reached
-- **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
-- **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
-- **Starred messages:** keep messages in a list under Settings. Stars stay on your device, locked with your own key
-- **Media:** photos, videos, voice notes (pause, listen back, then continue or send) and files up to 25 MB, with progress, time left and cancel
-- **People:** contacts by username or invite link, requests, block and report. There is no public member list
-- **At a glance:** typing, online, last seen, and sent, delivered and seen ticks
-- **On a computer:** `Ctrl K` to go anywhere, search inside a chat, files dropped straight into it, light and dark mode
-- **On a phone:** an installable web app for iPhone and Android with notifications, and a separate Android app
-- **For whoever runs it:** an admin page, daily backups with restore, automatic message deletion, one command to update
+**Talk**
+- Direct chats and groups, with replies, reactions, edit and forward (with a note, if you like)
+- Photos, videos and files up to 25 MB, with progress, time left and cancel
+- Voice notes: pause, listen back, then continue or send
+- Scheduled messages: write now, send at a chosen time
+- Typing, online, last seen, and sent, delivered and seen ticks. Message info shows who has read a message and who it has reached
+
+**Groups**
+- `@name` or `@everyone`, and a button that jumps to the message that mentions you
+- Polls with up to ten answers, and results that update live
+- Admins chosen by the owner, who can change the name, photo and members
+- Pinned messages (up to three per chat, in direct chats too) and a group description
+
+**Find and keep order**
+- Search inside one chat, or through every chat at once
+- `Ctrl K` to go anywhere, and a button that jumps to the first unread message
+- Starred messages, an archive, and chats kept at the front
+- Export a chat as a text file
+
+**Privacy**
+- Disappearing messages per chat: 1 hour, 1 day or 7 days
+- Hide your online status and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
+- Delete for me or for everyone, one message or several at once, and clear a whole chat
+- Contacts by username or invite link, with requests, block and report. There is no public member list
+
+**Every device**
+- Computers and phones in the browser, installable, with notifications, in light and dark mode
+- On a computer, drop files straight into a chat
+- A separate Android app
+
+**For whoever runs it**
+- An admin page, daily backups with restore, automatic message deletion, and one command to update
 
 There are no voice or video calls. You can change your password, but a forgotten one cannot be reset.
 
 | A group chat | Dark mode |
 |---|---|
-| ![A group chat with a photo and a mention](docs/images/chat.webp) | ![The same chat in dark mode](docs/images/dark.webp) |
+| ![A group chat with a pinned message, a photo, a poll and a mention](docs/images/chat.webp) | ![The same chat in dark mode](docs/images/dark.webp) |
 
 | Login | On a phone |
 |---|---|
