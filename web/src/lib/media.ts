@@ -20,6 +20,8 @@ export function fileBlob(file: FileInfo): Promise<Opened> {
   }
   return job;
 }
+/** File pehle se utri hui hai (ya utar rahi hai): dikhane mein koi data nahi lagta. */
+export const hasFile = (id: string) => urls.has(id);
 async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opened> {
   const job = track(id, file.size);
   try {

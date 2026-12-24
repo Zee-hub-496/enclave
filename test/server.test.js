@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -380,13 +380,13 @@ test('ek dafa wali photo: har shakhs ek dafa, bhejne wala kabhi nahi, aur sab de
   await ali.call('leave', { chat: group });
 });
 
-test('version 7 ka database version 8 ban jata hai, messages samet', () => {
+test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   const path = join(dir, 'seven.db');
   const db = openDb(path);
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -560,7 +560,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -725,7 +725,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 9);
   await b2.close();
 });
 
@@ -774,4 +774,50 @@ test('sodium.js mein libsodium ka WebAssembly harf-ba-harf wohi hai', () => {
   const wasm = (t) => t.match(/AGFzb[\w+/=]{1000,}/)[0];
   assert.equal(wasm(read('../public/sodium.js')), wasm(read('../node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js')));
   assert(read('../public/sodium.js').endsWith(read('../node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js')));
+});
+
+test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak pohanchta hai', async () => {
+  const o = { dbPath: ':memory:', filesPath: join(dir, 'tez'), ttlDays: 0, log: () => {} };
+  const own = createApp(o);
+  const users = Array.from({ length: 12 }, (_, i) => `log_${i}`);
+  const heard = new Map(users.map((u) => [u, []]));
+  try {
+    await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+    const at = `http://127.0.0.1:${own.server.address().port}`;
+    const sid = b(32);
+    const chat = `g:${b(16)}`;
+    for (const u of users) own.db.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, 0, '', x'00', '', '')").run(u);
+    own.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
+    own.db.prepare("INSERT INTO chats (id, kind, owner) VALUES (?, 'group', ?)").run(chat, users[0]);
+    for (const u of users) own.db.prepare('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(chat, u);
+    // Aakhri shakhs offline hai.
+    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: Buffer.alloc(32) }]));
+    const post = async (path, body) => {
+      const res = await fetch(`${at}/api/${path}`, { method: 'POST', headers: { cookie: `sid=${sid}`, origin: at, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const first = sealed(...users);
+    const { message } = await post('send', { chat, ...first });
+    const vote = sealed(...users);
+    assert.equal((await post('vote', { id: message.id, ...vote })).status, 200);
+    for (const u of users.slice(0, -1)) {
+      const events = heard.get(u);
+      assert.equal(events[0].type, 'message');
+      assert.equal(events[0].message.key, first.keys[u]);
+      assert.deepEqual(events.filter((e) => e.type === 'receipt').map((e) => e.username).sort(), users.slice(0, -1).sort());
+      assert.deepEqual(events.at(-1).message.votes, [{ from: users[0], cid: vote.cid, box: vote.box, key: vote.keys[u] }]);
+      assert.equal('keys' in events[0].message, false);
+    }
+    assert.equal(own.db.prepare('SELECT delivered_id d FROM chat_members WHERE username = ?').get(users.at(-1)).d, 0);
+    // Kharab vote pehle wale vote ko nahi mitata.
+    assert.equal((await post('vote', { id: message.id, box: 'x' })).status, 400);
+    assert.equal(own.db.prepare('SELECT COUNT(*) n FROM votes').get().n, 1);
+    // Wohi message dobara aaye to kisi ko dobara khabar nahi.
+    const before = heard.get(users[1]).length;
+    assert.equal((await post('send', { chat, ...first })).message.id, message.id);
+    assert.equal(heard.get(users[1]).length, before);
+  } finally {
+    own.sockets.clear();
+    await own.close();
+  }
 });

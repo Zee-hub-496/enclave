@@ -46,6 +46,13 @@ export const voiceSpeed = {
   set: (speed: number) => write(SPEED, speed),
 };
 
+const LESS = 'baithak.lessData';
+/** Kam data: photos dabane par hi aati hain. Khud na chuna ho to browser ki apni "save data" setting. */
+export const lessData = {
+  get: () => typeof window !== 'undefined' && read<boolean>(LESS, !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData),
+  set: (on: boolean) => write(LESS, on),
+};
+
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),

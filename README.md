@@ -38,6 +38,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 **Every device**
 - Computers and phones in the browser, installable, with notifications, in light and dark mode
+- Use less data: a setting for slow or paid internet. Photos load only when you tap them
 - On a computer, drop files straight into a chat
 - A separate Android app
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { native } from '../lib/local';
+import { lessData, native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Theme } from '../types';
@@ -25,6 +25,7 @@ export function Settings() {
         <header className="page-head"><Button className="icon" aria-label="Close" data-close onClick={close}><Icon name="back" /></Button><h2 id="settings-title">Settings</h2></header>
         <Profile />
         <Appearance />
+        <DataUse />
         <Privacy />
         <Rest />
       </>}
@@ -65,6 +66,18 @@ function Appearance() {
           <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
+    </div>
+  );
+}
+
+/** Dheeme ya mehnge internet ke liye. Sirf is device par. */
+function DataUse() {
+  const on = useApp((s) => s.lessData);
+  return (
+    <div id="data-use" className="lines">
+      <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
+        <Icon name="save" /><span>Use less data</span><i className="switch" /></Button>
+      <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
     </div>
   );
 }
