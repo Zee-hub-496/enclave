@@ -695,7 +695,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .strip button:focus-visible { background: var(--lamp); }
 .strip-out { position: absolute; right: -5px; top: -3px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 9px; background: #fff; color: var(--dark); opacity: 0; } .strip-out svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .strip li:hover .strip-out, .strip-out:focus-visible { opacity: 1; } @media (hover: none) { .strip-out { opacity: 1; } }
-.segments.quality { grid-template-columns: repeat(auto-fit, minmax(calc(84px * var(--text)), 1fr)); gap: 6px; } .segments.quality span { font-size: calc(16px * var(--text)); }
+.segments.quality { grid-template-columns: repeat(2, 1fr); gap: 6px; } .segments.quality span { font-size: calc(16px * var(--text)); }  @media (min-width: 761px) { .segments.quality { grid-template-columns: repeat(4, 1fr); } }
 .quality-open { flex: none; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; margin-top: 10px; padding: 5px 12px 3px; border-radius: 14px; font-weight: 600; } .quality-open:hover { background: var(--hover); } .quality-open small { flex: 1; color: var(--soft); font-size: calc(15px * var(--text)); font-variant-numeric: tabular-nums; } .quality-open svg { width: 20px; height: 20px; margin-top: -3px; }
 .chosen .quality, .chosen .privacy-note { flex: none; padding-inline: 0; } .chosen:has(.quality) .preview-body { min-height: 60px; }
 .chosen-foot { flex: none; display: flex; align-items: flex-end; gap: 18px; margin-top: 12px; }
