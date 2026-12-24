@@ -33,6 +33,21 @@ function message(from: string, chat: string, content: object, reader: string, cl
   return { id: 1, chat, cid, from: claimed, ts: 1, box: s.box, key: s.keys[reader], reactions: [] };
 }
 
+describe('khud utarna', () => {
+  it('shuru mein sab on, aur jo band kiya woh band', () => {
+    expect(autoFrom(null)).toEqual({ photos: true, videos: true, voice: true, files: true });
+    expect(autoFrom('{"videos":false}')).toEqual({ photos: true, videos: false, voice: true, files: true });
+    expect(autoFrom('kharab')).toEqual({ photos: true, videos: true, voice: true, files: true });
+    expect(autoFrom('[1]').files).toBe(true);
+  });
+  it('"kam data" on ho to kuch bhi khud nahi utarta', () => {
+    const auto = autoFrom(null);
+    expect(autoOn({ auto, lessData: false }, 'voice')).toBe(true);
+    expect(autoOn({ auto, lessData: true }, 'voice')).toBe(false);
+    expect(autoOn({ auto: { ...auto, files: false }, lessData: false }, 'files')).toBe(false);
+  });
+});
+
 describe('encryption', () => {
   it('password se wohi key wapas milti hai, ghalat password se nahi', () => {
     const { secretKey, upload } = keys.ali!;
@@ -406,20 +421,5 @@ describe('apna character', () => {
     expect(tintOf({ ...s, people }, 'ali:sara')).toBe(other);
     expect(tintOf({ ...s, people }, 'g:sara')).toBe(tintOf(s, 'g:sara'));
     expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
-  });
-});
-
-describe('khud utarna', () => {
-  it('shuru mein sab on, aur jo band kiya woh band', () => {
-    expect(autoFrom(null)).toEqual({ photos: true, videos: true, voice: true, files: true });
-    expect(autoFrom('{"videos":false}')).toEqual({ photos: true, videos: false, voice: true, files: true });
-    expect(autoFrom('kharab')).toEqual({ photos: true, videos: true, voice: true, files: true });
-    expect(autoFrom('[1]').files).toBe(true);
-  });
-  it('"kam data" on ho to kuch bhi khud nahi utarta', () => {
-    const auto = autoFrom(null);
-    expect(autoOn({ auto, lessData: false }, 'voice')).toBe(true);
-    expect(autoOn({ auto, lessData: true }, 'voice')).toBe(false);
-    expect(autoOn({ auto: { ...auto, files: false }, lessData: false }, 'files')).toBe(false);
   });
 });

@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { hue, sizeText } from '../lib/format';
 import { appLock, lessData } from '../lib/local';
-import { AutoDownload } from './AutoDownload';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
@@ -17,6 +16,7 @@ import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
+import { AutoDownload } from './AutoDownload';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
