@@ -12,7 +12,7 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it like this: sudo bash auto-update.sh on"; exit 1; }
 REPO=sananmalik/enclave
 BRANCH=main
-API=https://api.github.com
+GIT=https://github.com
 FILES=https://codeload.github.com
 SCRIPTS=/usr/local/lib/enclave
 STATE=/var/lib/enclave-update
@@ -20,22 +20,30 @@ UNIT=/etc/systemd/system/enclave-update
 NEXT=baithak-next
 
 say() { echo "$*"; echo "$(date '+%Y-%m-%d %H:%M') $*" > "$STATE/last"; }
+# Nothing to do this time. "status" shows when that was.
+quiet() { echo "$*"; echo "Last look: $(date '+%Y-%m-%d %H:%M') $*" > "$STATE/looked"; }
+
+# The newest commit, asked the way "git" does. GitHub's API allows only 60 questions an hour for everyone behind the same
+# internet address, and home connections often share one.
+newest() {
+  curl -fsS -m 30 "$GIT/$REPO.git/info/refs?service=git-upload-pack" | tr -d '\0' | sed -nE "s#^.{4}([0-9a-f]{40}) refs/heads/$BRANCH\$#\1#p"
+}
 
 look() {
   local dir=$1 sha work new image tries
   mkdir -p "$STATE"
-  sha=$(curl -fsS -m 30 -H 'Accept: application/vnd.github.sha' "$API/repos/$REPO/commits/$BRANCH") || { echo "GitHub does not answer. Trying again later."; return 0; }
-  [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "GitHub sent something unexpected. Trying again later."; return 0; }
-  [ "$sha" != "$(cat "$STATE/installed" 2>/dev/null)" ] || { echo "Already up to date (${sha:0:7})."; return 0; }
+  sha=$(newest) || { quiet "GitHub does not answer. Trying again later."; return 0; }
+  [[ $sha =~ ^[0-9a-f]{40}$ ]] || { quiet "GitHub sent something unexpected. Trying again later."; return 0; }
+  [ "$sha" != "$(cat "$STATE/installed" 2>/dev/null)" ] || { quiet "Already up to date (${sha:0:7})."; return 0; }
   # A version that failed twice is left alone until the next push.
   tries=$(grep -c "^$sha$" "$STATE/failed" 2>/dev/null || true)
-  [ "${tries:-0}" -lt 2 ] || { echo "Version ${sha:0:7} did not work. Waiting for the next push."; return 0; }
+  [ "${tries:-0}" -lt 2 ] || { quiet "Version ${sha:0:7} did not work. Waiting for the next push."; return 0; }
 
   work=$(mktemp -d "$STATE/new.XXXXXX")
   trap 'rm -rf "'"$work"'"; docker rm -f '"$NEXT"' >/dev/null 2>&1 || true' EXIT
   new=$work/enclave
   mkdir "$new"
-  curl -fsS -m 300 --retry 2 -o "$work/new.tar.gz" "$FILES/$REPO/tar.gz/$sha" || { echo "The download stopped. Trying again later."; return 0; }
+  curl -fsS -m 300 --retry 2 -o "$work/new.tar.gz" "$FILES/$REPO/tar.gz/$sha" || { quiet "The download stopped. Trying again later."; return 0; }
   tar -xzf "$work/new.tar.gz" -C "$new" --strip-components=1 --no-same-owner
   fail() { echo "$sha" >> "$STATE/failed"; say "Version ${sha:0:7} was not installed: $1"; exit 1; }
   [ -f "$new/Dockerfile" ] && [ -f "$new/server.js" ] && [ -f "$new/public/index.html" ] || fail "files are missing"
@@ -105,7 +113,9 @@ U
     ;;
   status)
     if systemctl is-active -q enclave-update.timer; then echo "Automatic updates are on."; else echo "Automatic updates are off."; fi
+    [ "$(systemctl is-active enclave-update.service)" != activating ] || echo "A new version is being looked for or installed right now."
     cat "$STATE/last" 2>/dev/null || echo "Nothing installed yet."
+    cat "$STATE/looked" 2>/dev/null || true
     ;;
   *) echo "Use: sudo bash auto-update.sh on | off | status | now"; exit 1 ;;
 esac
