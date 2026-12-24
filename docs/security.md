@@ -19,6 +19,7 @@
 | Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |
 | View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
 | Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
+| Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
 | Scheduled messages | Locked on your device when you schedule them. The server cannot open them, but sees **when** they will be sent |
 | Disappearing message timers, group admins | **Visible to the server**, which enforces them |
@@ -26,7 +27,6 @@
 | Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
-| Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
