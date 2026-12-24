@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { native, session } from '../lib/local';
 import { calm, toast } from '../lib/motion';
-import { api, failure } from '../lib/net';
+import { api, codeOf, errorText, failure } from '../lib/net';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
@@ -34,45 +34,120 @@ function Hero() {
   return <div id="hero" className={`hero${shy ? ' shy' : ''}`} aria-hidden="true">{Array.from({ length: CROWD }, (_, i) => <Avatar key={i} seed={`saathi ${i * 5}`} asleep={asleep.has(i)} />)}</div>;
 }
 
-function Password({ current }: { current: boolean }) {
-  const [shown, setShown] = useState(false);
+/** Ghalti kis khane ki hai: usi ke neeche likhi jati hai aur wahin le jaya jata hai. */
+type Field = 'name' | 'username' | 'password' | 'invite';
+class Wrong extends Error { constructor(readonly field: Field, message: string) { super(message); } }
+const FIELD_OF: Record<string, Field> = { bad_name: 'name', bad_username: 'username', username_taken: 'username', bad_login: 'password', bad_invite: 'invite' };
+const MIN = 10;
+
+/** Aik khana: naam, input, aur neeche ya ghalti ya mashwara. */
+function Row({ name, label, wrong, hint, side, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'name'> & { name: Field; label: string; wrong?: string; hint?: ReactNode; side?: ReactNode }) {
+  const id = useId();
   return (
-    <label>Password <span className="secret">
-      <input name="password" type={shown ? 'text' : 'password'} autoComplete={current ? 'current-password' : 'new-password'} aria-describedby={current ? undefined : 'phint'} required />
-      <Button className="icon peek" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onClick={() => setShown(!shown)}><Icon name="eye" /></Button>
-    </span></label>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <span className="secret">
+        <input id={id} name={name} aria-invalid={!!wrong} aria-describedby={`${id}h`} required autoCapitalize="none" spellCheck={false} {...rest} />{side}
+      </span>
+      <p id={`${id}h`} className={wrong ? 'error' : 'hint'} role={wrong ? 'alert' : undefined}>{wrong || hint}</p>
+    </div>
   );
 }
-const Username = (props: { 'aria-describedby'?: string }) => (
-  <label>Username <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} required {...props} /></label>
-);
+function Username({ wrong, fresh, value, onValue }: { wrong?: string; fresh?: boolean; value: string; onValue(v: string): void }) {
+  const ok = isUsername(value);
+  return (
+    <Row name="username" label="Username" wrong={wrong} autoComplete="username" maxLength={20} enterKeyHint="next" value={value}
+      // Phone khud bara harf ya akhir mein khali jagah laga deta hai: username mein dono nahi hote.
+      onChange={(e) => onValue(e.target.value.toLowerCase().replace(/\s/g, ''))}
+      hint={fresh && (ok ? <>Friends add you as <b>{value}</b></> : /[^a-z0-9_]/.test(value) ? 'Use only a-z, 0-9 and _' : '3 to 20 characters: a-z, 0-9 and _')}
+      side={fresh && value && <Avatar key={ok ? value : 'nap'} seed={value} asleep={!ok} className="tiny mine-to-be" />} />
+  );
+}
+function Password({ wrong, fresh }: { wrong?: string; fresh?: boolean }) {
+  const [shown, setShown] = useState(false);
+  const [caps, setCaps] = useState(false);
+  const [size, setSize] = useState(0);
+  const left = MIN - size;
+  const watch = (e: KeyboardEvent) => setCaps(e.getModifierState('CapsLock'));
+  return (
+    <Row name="password" label="Password" wrong={wrong} type={shown ? 'text' : 'password'} autoComplete={fresh ? 'new-password' : 'current-password'} enterKeyHint={fresh ? 'done' : 'go'}
+      onChange={(e) => setSize(e.target.value.length)} onKeyUp={watch} onKeyDown={watch} onBlur={() => setCaps(false)}
+      hint={caps ? 'Caps Lock is on' : fresh && <>
+        <span className="long" aria-hidden="true"><i style={{ transform: `scaleX(${Math.min(1, size / MIN)})` }} /></span>
+        {left <= 0 ? 'Long enough' : size ? `${left} more ${left === 1 ? 'character' : 'characters'}` : `At least ${MIN} characters`}
+      </>}
+      side={<Button className="icon peek" aria-label={shown ? 'Hide password' : 'Show password'} aria-pressed={shown} onMouseDown={(e) => e.preventDefault()} onClick={() => setShown(!shown)}><Icon name="eye" /></Button>} />
+  );
+}
+/** Link se aaye to code dikhane ki zaroorat nahi; khula server ho to khana sirf maangne par. */
+function Invite({ wrong }: { wrong?: string }) {
+  const code = useApp((s) => s.inviteCode);
+  const joinOpen = useApp((s) => s.joinOpen);
+  const [open, setOpen] = useState(false);
+  if (code && !open && !wrong) {
+    return (
+      <p id="invited" className="invited"><Icon name="one" /><span>Your invite is added</span><input type="hidden" name="invite" value={code} />
+        <Button className="link" onClick={() => setOpen(true)}>Change</Button></p>
+    );
+  }
+  if (!code && joinOpen && !open && !wrong) return <Button id="invite-open" className="link" onClick={() => setOpen(true)}>I have an invite link</Button>;
+  return <Row key={code} name="invite" label={joinOpen ? 'Invite link (optional)' : 'Invite link or code'} wrong={wrong} defaultValue={code} required={!joinOpen} autoComplete="off" enterKeyHint="done" autoFocus={open} hint={!joinOpen && 'Ask the person who runs this server for one'} />;
+}
 
+type Wrongs = Partial<Record<Field, string>>;
+const mouse = () => matchMedia('(pointer: fine)').matches;
 /** Dono forms saath rehte hain taake ek se doosre par jane se likha hua na mite. */
-function AuthForm({ id, title, action, label, busyLabel, children, other }: {
-  id: 'login' | 'signup'; title: string; label: string; busyLabel: string; children: ReactNode; other: string;
+function AuthForm({ id, title, label, busyLabel, children, action }: {
+  id: 'login' | 'signup'; title: string; label: string; busyLabel: string; children(wrongs: Wrongs): ReactNode;
   action(values: Record<string, string>): Promise<void>;
 }) {
   const shown = useApp((s) => s.auth === id);
-  const next = id === 'login' ? 'signup' : 'login';
   const form = useRef<HTMLFormElement>(null);
-  const { busy, error, onSubmit } = useForm(action);
+  const [wrongs, setWrongs] = useState<Wrongs>({});
+  const { busy, error, onSubmit } = useForm(async (values) => {
+    setWrongs({});
+    try { await action(values); } catch (e) {
+      const field = e instanceof Wrong ? e.field : FIELD_OF[codeOf(e) ?? ''];
+      if (!field) throw e;
+      setWrongs({ [field]: e instanceof Wrong ? e.message : errorText(e) });
+      requestAnimationFrame(() => { const box = form.current?.querySelector<HTMLInputElement>(`input[name=${field}]:not([type=hidden])`); box?.focus(); box?.select(); });
+    }
+  });
+  // Phone par khud focus karne se keyboard safha dhaanp leta hai: wahan user khud khana chunta hai.
   useEffect(() => {
-    if (shown) [...form.current!.querySelectorAll('input')].find((i) => !i.value)?.focus();
+    if (shown && mouse()) [...form.current!.querySelectorAll('input')].find((i) => !i.value)?.focus();
   }, [shown]);
   return (
-    <form id={id} ref={form} noValidate hidden={!shown} onSubmit={onSubmit}>
-      <h2>{title}</h2>
-      {children}
+    <form id={id} ref={form} aria-label={title} noValidate hidden={!shown} onSubmit={onSubmit}
+      onInput={(e) => { const { name } = e.target as HTMLInputElement; if (wrongs[name as Field]) setWrongs({}); }}
+      onKeyDown={(e) => {
+        // Enter: agla khana khali ho to wahan jao, warna bhejo.
+        if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement) || !e.target.value) return;
+        const all = [...form.current!.querySelectorAll<HTMLInputElement>('input:not([type=hidden])')];
+        const next = all.slice(all.indexOf(e.target) + 1).find((i) => i.required && !i.value);
+        if (next) { e.preventDefault(); next.focus(); }
+      }}>
+      {children(wrongs)}
       {error}
       <button className="primary" disabled={busy}>{busy ? busyLabel : label}</button>
-      <Button className="link" data-show={next} onClick={() => set({ auth: next })}>{other}</Button>
     </form>
+  );
+}
+function Forgot() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="forgot">
+      <Button id="forgot" className="link" aria-expanded={open} onClick={() => setOpen(!open)}>Forgot your password?</Button>
+      {open && <p className="hint">Nobody can reset it, because it is also the key to your messages. The person who runs this server can remove your account so you can start again, but your old messages will be gone. First check any device where you are still logged in.</p>}
+    </div>
   );
 }
 
 async function login({ username = '', password = '' }) {
   username = username.trim().toLowerCase();
-  if (!username || !password) throw failure('local', 'Enter your username and password.');
+  if (!username) throw new Wrong('username', 'Enter your username.');
+  if (!password) throw new Wrong('password', 'Enter your password.');
+  if (!isUsername(username)) throw failure('bad_login'); // aisa username kisi ka ho hi nahi sakta
   const { salt } = await api<{ salt: string }>('salt', { username });
   await crypt.ready;
   const { authKey, wrapKey } = crypt.loginKeys(password, salt);
@@ -84,8 +159,10 @@ async function login({ username = '', password = '' }) {
 }
 async function signup({ invite = '', name = '', username = '', password = '' }) {
   username = username.trim().toLowerCase();
+  if (!name.trim()) throw new Wrong('name', 'Enter your name.');
   if (!isUsername(username)) throw failure('bad_username');
-  if (password.length < 10) throw failure('local', 'Use a password of at least 10 characters.');
+  if (password.length < MIN) throw new Wrong('password', `Use a password of at least ${MIN} characters.`);
+  if (!invite.trim() && !get().joinOpen) throw new Wrong('invite', 'An invite is needed to join this server.');
   await crypt.ready;
   const { secretKey, upload: keys } = crypt.createAccount(password);
   const code = codeFrom(invite);
@@ -112,30 +189,37 @@ function AndroidApp() {
   );
 }
 
+const VIEWS = [['login', 'Log in'], ['signup', 'Create account']] as const;
 export function Auth() {
-  const { auth, waiting, inviteCode, joinOpen } = useApp();
+  const auth = useApp((s) => s.auth);
+  const waiting = useApp((s) => s.waiting);
+  const [username, setUsername] = useState(''); // dono forms ka aik hi: dobara na likhna pare
   return (
     <main id="auth" className="auth">
       <Hero />
       <div id="door" className="door"><div className="auth-card">
         <h1 className="brand"><Wordmark /></h1>
-        {auth === 'wait' && <p id="wait" className="hint" role="status">{waiting}</p>}
-        <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" other="New here? Create an account" action={login}>
-          <Username />
-          <Password current />
-        </AuthForm>
-        <AuthForm id="signup" title="Create your account" label="Create account" busyLabel="Creating account…" other="Already have an account? Log in" action={signup}>
-          <label>Your name <input name="name" autoComplete="name" maxLength={40} required /></label>
-          <Username aria-describedby="uhint" />
-          <p className="hint" id="uhint">3 to 20 characters: a-z, 0-9 and _</p>
-          <Password current={false} />
-          <p className="hint" id="phint">At least 10 characters. Keep it safe: if you forget it, your messages cannot be recovered.</p>
-          <label><span id="invite-label">{joinOpen ? 'Invite link (optional)' : 'Invite link or code'}</span>{' '}
-            <input key={inviteCode} name="invite" defaultValue={inviteCode} autoComplete="off" autoCapitalize="none" spellCheck={false} /></label>
-        </AuthForm>
+        {auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : (
+          <div className="views" role="group" aria-label="Log in or create an account">
+            {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
+          </div>
+        )}
+        <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" action={login}>{(wrongs) => <>
+          <Username wrong={wrongs.username} value={username} onValue={setUsername} />
+          <Password wrong={wrongs.password} />
+        </>}</AuthForm>
+        {auth === 'login' && <Forgot />}
+        <AuthForm id="signup" title="Create your account" label="Create account" busyLabel="Creating account…" action={signup}>{(wrongs) => <>
+          <Row name="name" label="Your name" wrong={wrongs.name} autoComplete="name" autoCapitalize="words" maxLength={40} enterKeyHint="next" dir="auto" />
+          <Username fresh wrong={wrongs.username} value={username} onValue={setUsername} />
+          <Password fresh wrong={wrongs.password} />
+          <Invite wrong={wrongs.invite} />
+        </>}</AuthForm>
+        <p className="hint promise">{auth === 'signup'
+          ? 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
+          : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>
         <AndroidApp />
         <Install className="apk" />
-        <p className="hint promise">Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.</p>
       </div></div>
     </main>
   );
