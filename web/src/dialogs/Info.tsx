@@ -5,7 +5,7 @@ import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
@@ -136,17 +136,34 @@ function Nickname({ person }: { person: Person }) {
   );
 }
 
+/** Dost ki key sahi hone ki jaanch: number ya QR milao, phir "verified" ka nishan lagao. */
+function Verify({ person }: { person: Person }) {
+  const me = useMe();
+  const groups = useMemo(() => safetyNumber(me, person), [me, person]);
+  return (
+    <details className="lines verify">
+      <summary className="line"><Icon name="shield" /><span>Verify security code</span>{person.verified && <small className="verified-tag"><Icon name="lock" />Verified</small>}</summary>
+      <p className="hint">Compare this code with the one on their phone, in person or on a call. If it is the same, no one is intercepting your messages.</p>
+      <p id="safety" className="safety">{groups.map((g, i) => <span key={i}>{g}</span>)}</p>
+      <div className="verify-qr"><QR text={groups.join('')} label="QR code of your security code with this contact" /></div>
+      <p className="hint">The other person sees the same code. Only the two of you can match it.</p>
+      {person.wasVerified && <p id="was-verified" className="hint verify-lost">You had verified this contact, but their key has changed. Compare the new code before you trust it.</p>}
+      <div className="verify-buttons">
+        {person.verified
+          ? <Button id="unverify" className="quiet" onClick={() => setVerified(person, false)}>Remove verified mark</Button>
+          : <Button id="verify" onClick={() => setVerified(person, true)} disabled={person.keyChanged}>The codes match: mark as verified</Button>}
+      </div>
+    </details>
+  );
+}
+
 function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
   const me = useMe();
   return (
     <>
       <Nickname person={person} />
       <section className="lines">{mute}</section>
-      <details className="lines verify">
-        <summary className="line"><Icon name="lock" /><span>Security number</span></summary>
-        <p className="hint">Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.</p>
-        <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
-      </details>
+      <Verify person={person} />
       <section className="lines">
         <Line icon="save" onClick={() => void exportChat(directId(me.username, person.username))}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>

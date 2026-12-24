@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { appLock, archived, folders, marked, nicknames, reminders, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
@@ -78,14 +78,17 @@ function apply(data: MeResponse) {
 
   let known = pins.all(username);
   const nick = nicknames.all(username);
+  const checkedBy = checkedKeys.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
     if (!known[p.username]) known = pins.set(username, p.username, p.publicKey);
     const keyChanged = known[p.username] !== p.publicKey;
+    const milaya = !!checkedBy[p.username];
+    const verified = milaya && !keyChanged && checkedBy[p.username] === p.publicKey;
     const was = same ? s.people.get(p.username) : undefined;
     const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
     const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
     const own = nick[p.username];
-    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null }];
+    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, verified, wasVerified: milaya && !verified, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null }];
   }));
 
   const see: Eyes = { me, people };

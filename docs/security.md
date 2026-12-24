@@ -26,6 +26,7 @@
 | Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
+| Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |

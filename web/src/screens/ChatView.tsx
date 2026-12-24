@@ -43,7 +43,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
       {changed && (
         <div id="warning" className="warning" role="alert">
-          <p><strong id="warning-who">{changed.name} has a new security key.</strong> Check with them by phone or in person that they created a new account.</p>
+          <p><strong id="warning-who">{changed.name} has a new security key.</strong> {changed.wasVerified ? 'You had verified this contact, so this is unusual. ' : ''}Check with them by phone or in person that they created a new account.</p>
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
         </div>
       )}
@@ -149,12 +149,13 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const state = useApp((s) => stateText(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
   const online = useApp((s) => !!peer(s, chat)?.online);
+  const proved = useApp((s) => !!peer(s, chat)?.verified);
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
         <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}`} />
-        <span className="row-main"><strong className="cut">{title}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
+        <span className="row-main"><strong className="cut">{title}{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
       <IconButton id="chat-more" icon="dots" label="Chat options" title="More" aria-haspopup="menu"
