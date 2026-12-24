@@ -1,5 +1,6 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
+import { autoDownload, type Auto } from '../lib/auto';
 import { appLock, compactList, lessData, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
@@ -71,7 +72,8 @@ export interface State extends Ui {
   recording: string | null; // jis chat ke liye awaz record ho rahi hai
   toEnd: number; // barhe to khuli chat neeche tak chali jati hai
   skin: Skin;
-  lessData: boolean; // photos khud nahi utartin, dabane par aati hain
+  lessData: boolean; // kuch bhi khud nahi utarta, aur chats pehle se nahi aatin
+  auto: Auto; // kaun si cheezein chat mein khud utarti hain
   compact: boolean; // chat list chhoti qataaron mein
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
@@ -84,7 +86,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

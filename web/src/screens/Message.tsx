@@ -10,6 +10,8 @@ import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
+import { autoOn } from '../lib/auto';
+import { useAutoFetch } from '../state/auto';
 import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
@@ -279,9 +281,9 @@ export function Picture(p: FileProps) {
   const [broken, setBroken] = useState(false);
   const [tries, setTries] = useState(0);
   const { blob } = item;
-  const less = useApp((s) => s.lessData);
+  const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
-  const waiting = less && !asked && !url && !!file.id && !hasFile(file.id);
+  const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -330,6 +332,7 @@ function Clip(p: FileProps) {
   const { item, file, fill } = p;
   const now = useProgress(p);
   const sending = isSending(item);
+  useAutoFetch('videos', file, sending);
   const long = file.seconds ? minutes(Math.max(1, file.seconds)) : '';
   const note = now.text ?? [long, hasFile(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
   return (
@@ -348,6 +351,7 @@ function Clip(p: FileProps) {
 function PlainVideo(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
+  useAutoFetch('videos', file, isSending(item));
   const [url, setUrl] = useState<string>();
   if (url) return <div className="picture" style={{ width: 380, maxWidth: '100%' }}><video src={url} controls autoPlay playsInline /></div>;
   const play = async () => {
@@ -361,6 +365,7 @@ const STILL = { cid: null, playing: false, at: 0 };
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
+  useAutoFetch('voice', file, isSending(item));
   const player = usePlayer((p) => (p.cid === item.cid ? p : STILL)); // sirf bajne wala note dobara banta hai
   const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
@@ -382,6 +387,7 @@ function Voice(p: FileProps) {
 
 function Download(p: FileProps) {
   const now = useProgress(p);
+  useAutoFetch('files', p.file, isSending(p.item));
   const { kept, word } = now;
   return <Parcel {...now} name={p.file.name} icon={kept ? 'one' : word ? 'file' : 'save'} full={kept} idle={kept ? 'Downloaded' : word ?? 'Download'} sending={isSending(p.item)} onClick={() => { if (!now.busy) void saveFile(p.file, true); }} />;
 }

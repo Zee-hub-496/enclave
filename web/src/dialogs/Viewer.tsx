@@ -14,6 +14,7 @@ import { rows } from '../state/sync';
 import type { Item } from '../types';
 import { Button, Icon, IconButton, Ring } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { autoOn } from '../lib/auto';
 
 const GAP = 16; // do photos ke beech
 const isVideo = (item: Item) => item.content!.kind === 'video';
@@ -221,7 +222,7 @@ function Slide({ item, side, given, shut }: { item: Item; side: number; given: s
   const [broken, setBroken] = useState(false);
   const moving = useTransfers((s) => s[file.id!]);
   const now = side === 0;
-  const wanted = video ? asked : now || !get().lessData;
+  const wanted = video ? asked : now || autoOn(get(), 'photos');
   useEffect(() => {
     if (url || !wanted) return;
     let gone = false;

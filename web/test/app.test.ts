@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
@@ -405,5 +406,20 @@ describe('apna character', () => {
     expect(tintOf({ ...s, people }, 'ali:sara')).toBe(other);
     expect(tintOf({ ...s, people }, 'g:sara')).toBe(tintOf(s, 'g:sara'));
     expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
+  });
+});
+
+describe('khud utarna', () => {
+  it('shuru mein sab on, aur jo band kiya woh band', () => {
+    expect(autoFrom(null)).toEqual({ photos: true, videos: true, voice: true, files: true });
+    expect(autoFrom('{"videos":false}')).toEqual({ photos: true, videos: false, voice: true, files: true });
+    expect(autoFrom('kharab')).toEqual({ photos: true, videos: true, voice: true, files: true });
+    expect(autoFrom('[1]').files).toBe(true);
+  });
+  it('"kam data" on ho to kuch bhi khud nahi utarta', () => {
+    const auto = autoFrom(null);
+    expect(autoOn({ auto, lessData: false }, 'voice')).toBe(true);
+    expect(autoOn({ auto, lessData: true }, 'voice')).toBe(false);
+    expect(autoOn({ auto: { ...auto, files: false }, lessData: false }, 'files')).toBe(false);
   });
 });
