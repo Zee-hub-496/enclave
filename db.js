@@ -180,6 +180,11 @@ function fillGaps(db) {
       username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
       ts INTEGER NOT NULL, PRIMARY KEY (story, username));
   `);
+  // Version 13. Event log (keepLog) aur server ki har dafa (openLog).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS events (n INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE);
+    CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, start INTEGER NOT NULL, shape INTEGER NOT NULL);
+  `);
 }
 
 export function openDb(path) {
@@ -188,66 +193,97 @@ export function openDb(path) {
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 12) return db;
-
   db.exec('BEGIN');
   try {
-    if (version < 2) {
-      db.exec(BASE + V2);
-      if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
-    }
-    if (version < 3) db.exec(V3);
-    if (version < 4) db.exec(V4);
-    if (version < 5) db.exec(V5);
-    if (version < 6) db.exec(V6);
-    fillGaps(db);
-    db.exec('PRAGMA user_version = 12; COMMIT');
+    if (version < 13) upgrade(db, version);
+    keepLog(db); // har dafa: triggers hamesha isi code wale hon
+    db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
   }
   return db;
 }
+function upgrade(db, version) {
+  if (version < 2) {
+    db.exec(BASE + V2);
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'messages'").get()) fromV1(db);
+  }
+  if (version < 3) db.exec(V3);
+  if (version < 4) db.exec(V4);
+  if (version < 5) db.exec(V5);
+  if (version < 6) db.exec(V6);
+  fillGaps(db);
+  db.exec('DELETE FROM runs; PRAGMA user_version = 13'); // database ki shakal badli: sab ko ek dafa poori list
+}
 
 /**
- * Kaunsi chat ya shakhs kab badla, taake wapas aane wale ko sirf nayi cheezein bhejni paren.
- * Database khud (triggers) likhta hai: code ki koi bhi tabdeeli, ya kisi ke mitne se khud mitne wali cheez, is se chhoot nahi sakti.
- * Sirf memory mein (TEMP): disk par kuch nahi barhta. Server dobara chale to ginti nayi, aur sab ko ek dafa poori list milti hai.
+ * Event log: kaunsi chat ya shakhs kis number par badla, taake wapas aane wale ko sirf nayi cheezein bhejni paren.
+ * Number hamesha barhta hai (AUTOINCREMENT). Har cheez ka sirf aakhri number rehta hai, is liye log kabhi be-hadd nahi barhta.
+ * Database khud (triggers) likhta hai, usi transaction mein jis mein tabdeeli hui: na code ki koi tabdeeli is se chhoot sakti hai,
+ * na kisi ke mitne se khud mitne wali cheez, aur na bijli jane par log aur data alag alag reh sakte hain.
  */
-export function watchChanges(db) {
-  db.exec(`
-    PRAGMA temp_store = MEMORY;
-    CREATE TEMP TABLE clock (n INTEGER NOT NULL);
-    INSERT INTO clock VALUES (0);
-    CREATE TEMP TABLE changed (key TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID;`);
+function keepLog(db) {
+  const old = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name GLOB 'log_*'").all();
+  db.exec(old.map((t) => `DROP TRIGGER ${t.name};`).join(''));
   let id = 0;
-  // DELETE phir INSERT, "OR REPLACE" nahi: bahar wala hukm OR IGNORE ho to SQLite andar bhi wohi lagata hai aur nayi ginti reh jati.
-  const on = (events, table, rows, when = '') => {
+  // DELETE phir INSERT, "OR REPLACE" nahi: bahar wala hukm OR IGNORE ho to SQLite andar bhi wohi lagata hai aur naya number reh jata.
+  const on = (events, table, rows) => {
     for (const event of events) {
-      db.exec(`CREATE TEMP TRIGGER changed_${++id} AFTER ${event} ON main.${table} ${when} BEGIN
-        UPDATE clock SET n = n + 1;
+      db.exec(`CREATE TRIGGER log_${++id} AFTER ${event} ON ${table} BEGIN
         ${rows(event.startsWith('DELETE') ? 'OLD' : 'NEW').map((keys) => `
-          DELETE FROM changed WHERE key IN (${keys});
-          INSERT INTO changed SELECT k.key, clock.n FROM (${keys}) k, clock;`).join('')}
+          DELETE FROM events WHERE key IN (${keys});
+          INSERT INTO events (key) ${keys};`).join('')}
       END`);
     }
   };
   const all = ['INSERT', 'UPDATE', 'DELETE'];
-  const chat = (value) => `SELECT 'chat ' || ${value} AS key`;
-  const user = (value) => `SELECT 'user ' || ${value} AS key`;
+  const chat = (value) => `SELECT 'chat ' || ${value}`;
+  const user = (value) => `SELECT 'user ' || ${value}`;
   on(all, 'chats', (r) => [chat(`${r}.id`)]);
   on(all, 'chat_members', (r) => [chat(`${r}.chat`)]);
   on(all, 'msgs', (r) => [chat(`${r}.chat`)]);
   on(all, 'pins', (r) => [chat(`${r}.chat`)]);
   // Message mitne se yeh khud mit-te hain; tab message ki apni khabar kaafi hai.
-  for (const table of ['reactions', 'votes', 'opened', 'hidden']) on(all, table, (r) => [`SELECT 'chat ' || chat AS key FROM msgs WHERE id = ${r}.message`]);
+  for (const table of ['reactions', 'votes', 'opened', 'hidden']) on(all, table, (r) => [`SELECT 'chat ' || chat FROM msgs WHERE id = ${r}.message`]);
   on(['INSERT', 'UPDATE OF name, public_key, profile'], 'users', (r) => [user(`${r}.username`)]);
   // "Parh liya" chhupana us ki har chat mein doosron ko dikhne wali list badalta hai.
-  on(['UPDATE OF no_receipts'], 'users', (r) => [`SELECT 'chat ' || chat AS key FROM chat_members WHERE username = ${r}.username`]);
+  on(['UPDATE OF no_receipts'], 'users', (r) => [`SELECT 'chat ' || chat FROM chat_members WHERE username = ${r}.username`]);
   // Link se aane wala: group chalane walon ko us ka naam aur key bhi chahiye.
   on(all, 'group_requests', (r) => [chat(`${r}.chat`), user(`${r}.username`)]);
   on(all, 'links', (r) => [user(`${r}.a`), user(`${r}.b`)]);
 }
+
+/**
+ * Log ko nishan (token) ki shakal mein parhna: "run.number".
+ * Backup wapas lagne par number peeche chale jate hain aur wohi number dobara kisi aur cheez ko milte hain. Is liye server har dafa
+ * chalne par apna naam aur us waqt ka number likhta hai. Nishan tabhi maante hain jab us dafa ka naam yahan ho aur number us se
+ * agli dafa ke shuru hone se pehle ka ho. Purani database mein baad ki dafa ka naam hota hi nahi.
+ * shape: list ki shakal ka number. Badal jaye to purane nishan kisi kaam ke nahi: un ke paas nayi cheez hoti hi nahi.
+ */
+export function openLog(db, run, shape) {
+  const last = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'events'");
+  const now = () => last.get()?.seq ?? 0;
+  db.prepare('DELETE FROM runs WHERE shape != ?').run(shape);
+  db.prepare('INSERT INTO runs (name, start, shape) VALUES (?, ?, ?)').run(run, now(), shape);
+  db.exec('DELETE FROM runs WHERE id NOT IN (SELECT id FROM runs ORDER BY id DESC LIMIT 200)');
+  const find = db.prepare('SELECT id FROM runs WHERE name = ?');
+  const next = db.prepare('SELECT start FROM runs WHERE id > ? ORDER BY id LIMIT 1');
+  const later = db.prepare('SELECT 1 FROM events WHERE key = ? AND n > ?');
+  return {
+    token: () => `${run}.${now()}`,
+    /** Is nishan ka number, ya null: tab poori list bhejni hai. */
+    since(token) {
+      const [, name, n] = /^([\w-]+)\.(\d{1,15})$/.exec(token ?? '') ?? [];
+      const known = name && find.get(name);
+      return known && Number(n) <= (next.get(known.id)?.start ?? now()) ? Number(n) : null;
+    },
+    changed: (key, since) => !!later.get(key, since),
+  };
+}
+/** Jo chats aur log ab hain hi nahi un ke naam log mein bhi na rahen. */
+export const tidyLog = (db) => db.exec(`DELETE FROM events WHERE (key GLOB 'chat *' AND substr(key, 6) NOT IN (SELECT id FROM chats))
+  OR (key GLOB 'user *' AND substr(key, 6) NOT IN (SELECT username FROM users))`);
 
 // Purane messages waise hi rehte hain; keys khali hone se app unhein purane tareeqe se kholti hai.
 function fromV1(db) {

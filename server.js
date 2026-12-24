@@ -9,7 +9,7 @@ import { brotliCompress, gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
-import { directId, openDb, watchChanges } from './db.js';
+import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +19,8 @@ const INVITE_MS = 7 * DAY;
 const MAX_BOX = 90_000; // base64 characters
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_GROUP = 64;
+/** /api/me mein chat, shakhs ya profile ki shakal badle to yeh barhayein: warna app ke paas purani shakal wali cheez "wohi hai" keh kar reh jati hai. */
+const LIST_SHAPE = 1;
 const MAX_STORIES = 30; // ek waqt mein har shakhs ki
 const MAX_CONTACTS = 500;
 const PAGE = 50;
@@ -45,8 +47,10 @@ const checkSealed = (v) => {
   return { cid: v.cid, box: v.box, keys: JSON.stringify(v.keys) };
 };
 
+const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
 export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, backupPath, backupDays = 3 }) {
   const db = openDb(dbPath);
+  const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
 
   const cache = new Map();
@@ -123,6 +127,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     q('DELETE FROM sessions WHERE expires < ?').run(now);
     q('DELETE FROM invites WHERE expires < ?').run(now);
     q('DELETE FROM group_links WHERE expires < ?').run(now);
+    tidyLog(db);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     // WAL file mein delete kiya hua data para rehta hai: use khali karein.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -135,8 +140,6 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
-  watchChanges(db);
-  const run = token(9); // server ki yeh dafa: doosri dafa ki ginti ka yahan koi matlab nahi
 
   // ---------- roz ka backup ----------
   let backup = null;
@@ -466,9 +469,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       // brief: sirf notification banane ke liye, photos aur messages ke baghair.
       const brief = url.searchParams.has('brief');
       // since: app ke paas is nishan tak ki list hai. Jo tab se nahi badla us ki sirf khabar jati hai ke wohi hai.
-      const asked = brief ? null : /^([\w-]+)\.(\d{1,15})$/.exec(url.searchParams.get('since') ?? '');
-      const since = asked?.[1] === run ? Number(asked[2]) : null;
-      const same = (key) => since !== null && !q('SELECT 1 FROM changed WHERE key = ? AND n > ?').get(key, since);
+      const base = url.searchParams.get('since');
+      const since = brief ? null : events.since(base);
+      const same = (key) => since !== null && !events.changed(key, since);
       const arrived = [];
       // Notification sirf un messages ki jo khamosh nahi bheje gaye.
       const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
@@ -504,7 +507,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const pending = (mine) => links.filter((l) => l.state === 'pending' && (l.by === me.username) === mine).map(nameOf);
       const sameMe = same(`user ${me.username}`);
       return {
-        ...(!brief && { token: `${run}.${q('SELECT n FROM clock').get().n}` }), ...(since !== null && { base: asked[0] }),
+        ...(!brief && { token: events.token() }), ...(since !== null && { base }),
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
           ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
@@ -1096,9 +1099,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const f = { type, body, etag: `"${hash}"`, v: hash.slice(0, 12), gzip: null, br: null };
     files.set(url, f);
     if (['.png', '.apk', '.woff2'].includes(extname(path))) return;
-    f.gzip = gzipSync(body);
-    // Brotli aur chhoti hoti hai magar banane mein waqt leti hai: server ka shuru hona us ke liye nahi rukta.
-    brotliCompress(body, (e, small) => { if (!e) f.br = small; });
+    if (!squeezed.has(hash)) {
+      // Brotli aur chhoti hoti hai magar banane mein waqt leti hai: server ka shuru hona us ke liye nahi rukta.
+      squeezed.set(hash, { gzip: gzipSync(body), br: new Promise((ok) => { brotliCompress(body, (e, small) => ok(e ? null : small)); }) });
+    }
+    const small = squeezed.get(hash);
+    f.gzip = small.gzip;
+    small.br.then((br) => { f.br = br; });
   };
   // Har file ke pate mein us ki pehchan (?v=...) hoti hai. Is liye browser use hamesha rakh sakta hai aur dobara poochta nahi;
   // file badle to pata bhi badal jata hai.
