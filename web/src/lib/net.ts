@@ -24,6 +24,8 @@ const ERRORS: Record<string, string> = {
   bad_group_link: 'This group link is not valid or has expired.',
   group_full: 'This group is full.',
   too_many_requests: 'This group has too many join requests right now.',
+  too_many_stories: 'You can have up to 30 stories at a time. Delete one first.',
+  no_story: 'This story is no longer available.',
   poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
   admin_stays: 'The admin account cannot be deleted.',

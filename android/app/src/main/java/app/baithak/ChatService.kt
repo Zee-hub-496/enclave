@@ -174,7 +174,7 @@ class ChatService : Service() {
 
     companion object {
         /** In khabron se notification nahi badalti. */
-        private val QUIET = listOf("presence", "typing", "receipt", "update", "pins")
+        private val QUIET = listOf("presence", "typing", "receipt", "update", "pins", "stories")
         private const val MIN_RETRY = 2_000L
         private const val MAX_RETRY = 5 * 60_000L
         private const val CHECK_EVERY = 15 * 60_000L

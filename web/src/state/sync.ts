@@ -12,6 +12,7 @@ import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
+import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
@@ -42,6 +43,7 @@ async function refresh(early?: Promise<FreshList>) {
   apply(data);
   shown = turn;
   if (!get().me) return;
+  void loadStories();
   keepList(data, changed);
   for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
   // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
@@ -386,6 +388,7 @@ export function watchConnection() {
 function onEvent(e: ServerEvent) {
   const s = get();
   if (!s.me) return;
+  if (e.type === 'stories') return void loadStories();
   if (loading) { held.push(e); return; }
   if (e.type === 'members' || e.type === 'chats') return resyncSoon();
   if (e.type === 'presence') {

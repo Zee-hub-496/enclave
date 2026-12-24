@@ -18,6 +18,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Links show a small card with the site and title. It is made from the link itself, so no website is contacted
 - Scheduled messages: write now, send at a chosen time
 - Typing, online, last seen, and sent, delivered and seen ticks. Message info shows who has read a message and who it has reached
+- Stories in a place of their own, next to your chats: text on a colour, a photo or a video, for 24 hours. Choose who can see them, see who has watched, and reply or react in the chat
 
 **Groups**
 - `@name` or `@everyone`, and a button that jumps to the message that mentions you

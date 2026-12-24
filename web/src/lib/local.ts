@@ -38,6 +38,7 @@ export const removed = perUser<number>('removed');   // mitayi hui chats: us waq
 export const marked = perUser<number>('marked');     // "na parha" ka nishan, aur kab
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
+export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
 /** Kisi message ki yaad dihani. Sirf is device par, aur app khuli ho tab. */
 export interface Reminder { chat: string; at: number; text: string }
 export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se

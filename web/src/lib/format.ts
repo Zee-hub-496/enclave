@@ -21,6 +21,11 @@ export function lastSeen(ts: number, now = Date.now()) {
   const day = dayName(ts, now);
   return `Last seen ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : `on ${day}`} at ${clock(ts)}`;
 }
+/** Story kitni purani hai. 24 ghante se zyada kabhi nahi hoti. */
+export function ageText(ts: number, now = Date.now()) {
+  const m = Math.floor((now - ts) / 60_000);
+  return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
+}
 
 export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 /** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */

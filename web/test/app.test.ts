@@ -3,12 +3,12 @@ import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
-import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, recipients, type Eyes } from '../src/state/read';
+import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, statusOf } from '../src/state/select';
+import { chatList, statusOf, tellers } from '../src/state/select';
 import { newChat } from '../src/state/store';
-import type { Chat, FreshList, Me, MeResponse, Person, RawChat, RawMessage } from '../src/types';
+import type { Chat, FreshList, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
 
 // Teen log, asli keys ke sath
 const keys = Object.fromEntries(['ali', 'sara', 'omar'].map((u) => [u, crypt.createAccount('lamba password 1')]));
@@ -59,6 +59,21 @@ describe('encryption', () => {
     expect(keptProfile(null, 'ali', key)).toBeNull();
     forgetProfiles();
     expect(keptProfile(old, 'ali', key)).not.toBe(first);
+  });
+  it('story sirf chuna hua contact kholta hai; naqli naam, message ya ghalat shakal nahi', () => {
+    const make = (content: object, chat = 'stories'): RawStory => {
+      const cid = crypt.randomId();
+      const s = crypt.seal(content, { from: 'ali', chat, cid }, lock('ali', ['ali', 'sara']));
+      return { id: 1, cid, from: 'ali', ts: 1, expires: 2, seen: false, box: s.box, key: s.keys.sara! };
+    };
+    const good = make({ kind: 'story', form: 'text', text: 'Eid Mubarak', tint: 3 });
+    expect(readStory(eyesOf('sara'), good)).toMatchObject({ kind: 'text', text: 'Eid Mubarak', tint: 3, preview: '', views: [] });
+    expect(readStory(eyesOf('omar'), good)).toBeNull();
+    expect(readStory(eyesOf('sara'), { ...good, from: 'omar' })).toBeNull();
+    expect(readStory(eyesOf('sara', ['ali']), good)).toBeNull();
+    expect(readStory(eyesOf('sara'), make({ kind: 'story', form: 'text', text: 'x' }, 'ali:sara'))).toBeNull(); // chat ka message story nahi ban sakta
+    for (const bad of [{ kind: 'text', text: 'x' }, { kind: 'story', form: 'poll', text: 'x' }, { kind: 'story', form: 'text', text: '  ' }, { kind: 'story', form: 'image', text: '' }]) expect(readStory(eyesOf('sara'), make(bad))).toBeNull();
+    expect(readStory(eyesOf('sara'), make({ kind: 'story', form: 'text', text: 'y'.repeat(900), tint: 99 }))).toMatchObject({ tint: 0, text: 'y'.repeat(300) });
   });
   it('sitara lagi nakal sirf meri apni key se khulti hai', () => {
     const { me } = eyesOf('ali');
@@ -284,5 +299,13 @@ describe('link ka card', () => {
     expect(linkInfo('https://github.com@bura.example/a/b')).toBeNull();
     expect(linkInfo('https://youtube.com.bura.example/watch-this-video-now')?.host).toBe('youtube.com.bura.example');
     expect(linkInfo('https://a.example/one-two-%E2%80%AEthree')?.title).toBe('One two three');
+  });
+});
+
+describe('stories ki dewar', () => {
+  it('nayi pehle, phir taaza; meri aur muddat guzri hui nahi', () => {
+    const story = (id: number, from: string, seen: boolean, expires = 100) => ({ id, from, ts: id, seen, expires }) as Story;
+    const got = tellers([story(1, 'omar', false), story(2, 'sara', true), story(3, 'ali', false), story(4, 'sara', true), story(5, 'zoya', true), story(6, 'hina', false, 5)], 'ali', 10);
+    expect(got.map((t) => [t.who, t.list.length, t.fresh])).toEqual([['omar', 1, 1], ['zoya', 1, 0], ['sara', 2, 0]]);
   });
 });
