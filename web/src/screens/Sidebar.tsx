@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
@@ -64,6 +64,8 @@ export function Sidebar() {
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
   const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
+  const sieve = many || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
+  const hasFolders = Object.keys(folders).length > 0;
   const [busy, setBusy] = useState(false);
   /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
   const refresh = async () => {
@@ -86,50 +88,60 @@ export function Sidebar() {
       <header className="side-head">
         <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
-        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={stories || (!many && !stored && filter === 'all')}>
-          {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
-        </div>
+        <MyDoor />
       </header>
       <Rooms />
-      {!stories && Object.keys(folders).length > 0 && (
-        <div id="folders" className="filters folders" role="group" aria-label="Folders">
-          {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
-          {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
-          {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+      {!stories && (sieve || hasFolders) && (
+        <div className="sieve">
+          {sieve && <div id="filters" className="filters" role="group" aria-label="Filter chats">
+            {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
+          </div>}
+          {hasFolders && (
+            <div id="folders" className="filters folders" role="group" aria-label="Folders">
+              {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
+              {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
+              {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+            </div>
+          )}
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
       {!offline && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
       {stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
-      <Ground>
-        <div className="search"><Icon name="search" />
-          <input id="search" type="search" placeholder="Search" aria-label="Search chats" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {!search && hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
-      </Ground>
+      <Ground search={search} setSearch={setSearch} />
     </aside>
   );
 }
 
-/** Imarat ka farsh: saare kaam angoothe ke paas. */
-function Ground({ children }: { children: ReactNode }) {
+/** Upar kone mein apna kirdaar: Settings ka darwaza. */
+function MyDoor() {
   const me = useMe();
+  return (
+    <Button id="me" className="my-door" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
+      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
+  );
+}
+/** Imarat ka farsh: talash aur nayi baat, angoothe ke paas. Talash likhte hi + ghoom kar × ban jata hai. */
+function Ground({ search, setSearch }: { search: string; setSearch(s: string): void }) {
   const waiting = useApp((s) => s.server.requests.length);
-  const newGroup = () => {
-    if (contacts(get()).length) return set({ group: { chat: null } });
-    set({ add: true });
-    setTimeout(() => toast('Add a contact first, then you can start a group.')); // dialog khulne ke baad, us ke upar
+  const open = useApp((s) => s.sheet?.menu === 'new');
+  const box = useRef<HTMLInputElement>(null);
+  const plus = (e: React.MouseEvent<HTMLElement>) => {
+    if (search) { setSearch(''); box.current!.focus(); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    set({ sheet: { menu: 'new', at: { x: r.right, y: r.top } } });
   };
   return (
     <div className="ground">
-      {children}
-      <Button id="requests" className="icon" title="Contact requests" aria-label="Contact requests" onClick={() => set({ info: { view: 'requests' } })}>
-        <Icon name="inbox" /><b id="requests-count" className="badge" hidden={!waiting}>{waiting}</b></Button>
-      <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
-      <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
-      <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
-      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
-        <Avatar photo={me.photo} seed={me.username} className="tiny" /></Button>
+      <div className="search" onClick={() => box.current!.focus()}><Icon name="search" />
+        <input id="search" ref={box} type="search" placeholder="Search chats" aria-label="Search chats and messages" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {!search && hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
+      <div className="plus-spot">
+        <Button id="new" className={`primary send${search || open ? ' turned' : ''}`} aria-haspopup={search ? undefined : 'dialog'} title={search ? 'Clear search' : 'Add contact, new group and more'}
+          aria-label={search ? 'Clear search' : waiting ? `New, ${waiting} contact ${waiting === 1 ? 'request' : 'requests'} waiting` : 'New'} onClick={plus}><Icon name="close" /></Button>
+        {waiting > 0 && !search && <b id="requests-count" className="badge" aria-hidden="true">{waiting}</b>}
+      </div>
     </div>
   );
 }
