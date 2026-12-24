@@ -81,7 +81,7 @@ export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track
   });
 }
 
-export async function download(id: string, { moved, signal }: Track) {
+export async function download(id: string, { moved, signal }: Track, once = false) {
   const parts: Uint8Array[] = [];
   let got = 0;
   const still = new AbortController(); // 30 second kuch na aaye to rasta band samjhein
@@ -90,7 +90,7 @@ export async function download(id: string, { moved, signal }: Track) {
   signal.addEventListener('abort', () => still.abort());
   alive();
   try {
-    const res = await fetch(`/api/file?id=${id}`, { signal: still.signal });
+    const res = await fetch(`/api/file?id=${id}${once ? '&once=1' : ''}`, { signal: still.signal });
     if (!res.ok) throw failure(res.status === 404 ? 'no_file' : 'server');
     const all = Number(res.headers.get('Content-Length'));
     const reader = res.body!.getReader();

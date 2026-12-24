@@ -861,7 +861,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
     requireChat(me, f.chat);
     const shot = q('SELECT id, sender FROM msgs WHERE file = ? AND once = 1').get(f.id);
-    if (shot && (shot.sender === me.username || q('SELECT 1 FROM opened WHERE message = ? AND username = ?').get(shot.id, me.username))) fail(404, 'no_file');
+    // once=1: app khud batati hai ke woh aisi photo ko samajhti hai. Purani app isay aam photo ki tarah hamesha dikhati rehti.
+    if (shot && (url.searchParams.get('once') !== '1' || shot.sender === me.username || q('SELECT 1 FROM opened WHERE message = ? AND username = ?').get(shot.id, me.username))) fail(404, 'no_file');
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'Cache-Control': 'no-store' });
     pipeline(createReadStream(filePath(f.id)), res).catch(() => res.destroy());
   };

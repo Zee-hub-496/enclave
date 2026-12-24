@@ -50,6 +50,10 @@ There are no voice or video calls. You can change your password, but a forgotten
 |---|---|
 | ![A group chat with a pinned message, a photo, a poll and a mention](docs/images/chat.webp) | ![The same chat in dark mode](docs/images/dark.webp) |
 
+| Stickers | A photo that opens once |
+|---|---|
+| ![The sticker tray with sixteen characters](docs/images/stickers.webp) | ![A chat with a mention, a sticker and a view-once photo](docs/images/once.webp) |
+
 | Login | On a phone |
 |---|---|
 | ![The login page](docs/images/login.webp) | <img src="docs/images/phone.webp" width="49%" alt="A chat on a phone"> <img src="docs/images/phone-home.webp" width="49%" alt="The home screen on a phone"> |
