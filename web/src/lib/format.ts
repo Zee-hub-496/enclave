@@ -13,7 +13,7 @@ export const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 export function deviceName(agent: string | null) {
   if (!agent) return 'Unknown device';
   const os = /Android/i.test(agent) ? 'Android' : /iPhone|iPad|iPod/i.test(agent) ? 'iOS' : /Windows/i.test(agent) ? 'Windows' : /Mac OS X|Macintosh/i.test(agent) ? 'macOS' : /CrOS/i.test(agent) ? 'ChromeOS' : /Linux/i.test(agent) ? 'Linux' : '';
-  const app = /Baithak|Enclave/i.test(agent) ? 'Enclave app' : /Edg\//i.test(agent) ? 'Edge' : /OPR\/|Opera/i.test(agent) ? 'Opera' : /Firefox\/|FxiOS/i.test(agent) ? 'Firefox' : /Chrome\/|CriOS/i.test(agent) ? 'Chrome' : /Safari\//i.test(agent) ? 'Safari' : '';
+  const app = /Baithak|Enclave|; wv\)/i.test(agent) ? 'Enclave app' : /Edg\//i.test(agent) ? 'Edge' : /OPR\/|Opera/i.test(agent) ? 'Opera' : /Firefox\/|FxiOS/i.test(agent) ? 'Firefox' : /Chrome\/|CriOS/i.test(agent) ? 'Chrome' : /Safari\//i.test(agent) ? 'Safari' : '';
   return app && os ? `${app} on ${os}` : app || os || 'Unknown device';
 }
 
@@ -34,6 +34,9 @@ export function ageText(ts: number, now = Date.now()) {
   const m = Math.floor((now - ts) / 60_000);
   return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
 }
+
+/** 5.3.0 ki jagah 5.3, jaise GitHub par likha hota hai. */
+export const shortVersion = (v: string) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
 
 export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 /** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */

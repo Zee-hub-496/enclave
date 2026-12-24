@@ -1,5 +1,4 @@
-// Photo aur video ko kitna chhota karna hai.
-export const PHOTO = { normal: { side: 1600, quality: 0.82 }, hd: { side: 3200, quality: 0.9 } } as const;
+// Video ko kitna chhota karna hai.
 
 export interface Shape { w: number; h: number; seconds: number; size: number }
 /** same: video pehle hi chhoti hai, sirf naqal hogi. */

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar, copyMessageLink } from '../state/actions';
+import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, phoneCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar, copyMessageLink } from '../state/actions';
+import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named, peer } from '../state/select';
@@ -43,6 +44,7 @@ export function Menu({ picks }: { picks: Picks }) {
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
           <Act icon="camera" onClick={() => openCamera('chat')}>Camera</Act>
+          {!native && matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => phoneCamera('chat')}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
           <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}

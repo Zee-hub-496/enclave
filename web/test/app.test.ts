@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, deviceName, messageLinkOf, readMessageLink, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
 import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
 import { findEmoji, parseEmoji } from '../src/lib/emoji-find';
-import { safeType, squeeze } from '../src/lib/media';
+import { photoName, safeType, squeeze } from '../src/lib/media';
+import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
+import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
@@ -427,6 +429,7 @@ describe('login ki fehrist', () => {
     expect(deviceName('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36')).toBe('Chrome on Android');
     expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1')).toBe('Safari on iOS');
     expect(deviceName('Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0')).toBe('Firefox on Linux');
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UQ1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/120.0 Mobile Safari/537.36')).toBe('Enclave app on Android');
     expect(deviceName(null)).toBe('Unknown device');
     expect(deviceName('curl/8')).toBe('Unknown device');
   });
@@ -449,5 +452,58 @@ describe('message ka link', () => {
     expect(readMessageLink(`${origin}/#open=ali%3Asara&message=short`, origin)).toBeNull();
     expect(readMessageLink(`${origin}/#open=${encodeURIComponent('<script>')}&message=${cid}`, origin)).toBeNull();
     expect(readMessageLink('not a link', origin)).toBeNull();
+  });
+});
+
+describe('asli photo se chhupi baatein nikalna', () => {
+  const bytes = (...p: (string | number[])[]) => Uint8Array.from(p.flatMap((x) => (typeof x === 'string' ? [...x].map((c) => c.charCodeAt(0)) : x)));
+  const has = (b: Uint8Array | undefined, word: string) => !!b && String.fromCharCode(...b).includes(word);
+  const part = (kind: number, inside: Uint8Array) => [0xff, kind, (inside.length + 2) >> 8, (inside.length + 2) & 255, ...inside];
+  // II (ulte bytes) wali Exif: rukh 6, aur us ke baad jagah
+  const exif = bytes('Exif\0\0II', [42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0], 'GPS-GHAR');
+  const scan = [...part(0xda, bytes([1, 2])), 9, 0xff, 0, 8, 0xff, 0xd3, 7];
+  const photo = bytes([0xff, 0xd8], part(0xe0, bytes('JFIF\0')), part(0xe1, exif), part(0xe1, bytes('http://ns.adobe.com/xap GPS-GHAR')), part(0xe2, bytes('ICC_PROFILE\0rang')), part(0xe2, bytes('MPF\0')), part(0xfe, bytes('GPS-GHAR')), part(0xdb, bytes('jadwal')), scan, scan, [0xff, 0xd9], 'video GPS-GHAR');
+  it('JPEG: jagah aur peeche lagi video nahi rehti; rukh, rang aur tasveer rehte hain', () => {
+    const out = strip(photo)!;
+    expect(out.type).toBe('image/jpeg');
+    for (const gone of ['GPS-GHAR', 'http', 'MPF', 'video']) expect(has(out.bytes, gone)).toBe(false);
+    for (const kept of ['JFIF', 'ICC_PROFILE', 'jadwal', String.fromCharCode(...scan, ...scan, 0xff, 0xd9)]) expect(has(out.bytes, kept)).toBe(true);
+    expect([...out.bytes.slice(-2)]).toEqual([0xff, 0xd9]);
+    expect(has(out.bytes, String.fromCharCode(1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6))).toBe(true);
+    expect(strip(out.bytes)!.bytes).toEqual(out.bytes); // dobara nikalne se kuch nahi badalta
+  });
+  it('PNG aur WebP: sirf likhai aur jagah nikalti hai', () => {
+    const chunk = (kind: string, inside: string) => bytes([0, 0, 0, inside.length], kind, inside, [0, 0, 0, 0]);
+    const p = strip(bytes('\x89PNG\r\n\x1a\n', [...chunk('IHDR', 'naap')], [...chunk('eXIf', 'GPS-GHAR')], [...chunk('iTXt', 'GPS-GHAR')], [...chunk('IDAT', 'tasveer')], [...chunk('IEND', '')], 'GPS-GHAR'))!;
+    expect([has(p.bytes, 'GPS'), has(p.bytes, 'tasveer'), has(p.bytes, 'IEND'), p.type]).toEqual([false, true, true, 'image/png']);
+    const riff = (kind: string, inside: number[]) => [...bytes(kind), inside.length, 0, 0, 0, ...inside, ...(inside.length % 2 ? [0] : [])];
+    const body = [...bytes('WEBP'), ...riff('VP8X', [0b101100, 0, 0, 0, 1, 0, 0, 1, 0, 0]), ...riff('VP8 ', [5, 6, 7]), ...riff('EXIF', [...bytes('GPS-GHAR')])];
+    const w = strip(bytes('RIFF', [body.length, 0, 0, 0], body))!;
+    expect([has(w.bytes, 'GPS'), w.bytes[20], w.bytes[4], w.type]).toEqual([false, 0b100000, w.bytes.length - 8, 'image/webp']);
+  });
+  it('adhoori ya anjaan file: null, taake baghair saaf kiye na chali jaye', () => {
+    expect(strip(photo.slice(0, 60))).toBeNull();
+    for (const b of [bytes('ftypheic'), bytes('<svg'), new Uint8Array(), bytes([0xff, 0xd8]), bytes('RIFF', [4, 0, 0, 0], 'WEBP')]) expect(strip(b)).toBeNull();
+  });
+  it('naam nayi shakal ke mutabiq', () => {
+    expect(['a.b.jpg', 'IMG_1.JPEG', 'shot'].map((n) => photoName(n, 'image/webp'))).toEqual(['a.b.webp', 'IMG_1.webp', 'shot.webp']);
+    expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.gif', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
+  });
+});
+
+it('version waise hi jaise GitHub par', () => {
+  expect(['5.3.0', '5.3.1', '5.10.0', '5.3'].map(shortVersion)).toEqual(['5.3', '5.3.1', '5.10', '5.3']);
+});
+
+describe('message box ka camera', () => {
+  it('zoom par beech ka hissa leta hai, hadd ke andar', () => {
+    expect(cropOf(1920, 1080, 1)).toEqual({ x: 0, y: 0, w: 1920, h: 1080 });
+    expect(cropOf(1920, 1080, 2)).toEqual({ x: 480, y: 270, w: 960, h: 540 });
+    expect([0.2, 2.5, 9].map(zoomIn)).toEqual([1, 2.5, 4]);
+  });
+  it('agla camera, file ka naam aur ghalti ki wajah', () => {
+    expect([nextOf(['a', 'b'], 'a'), nextOf(['a', 'b'], 'b'), nextOf(['a', 'b'], undefined)]).toEqual(['b', 'a', 'a']);
+    expect(shotName(new Date(2026, 0, 5, 9, 7, 3))).toBe('photo-20260105-090703.jpg');
+    expect(['NotAllowedError', 'NotFoundError', 'NotReadableError'].map((name) => troubleOf({ name }))).toEqual(['blocked', 'missing', 'busy']);
   });
 });

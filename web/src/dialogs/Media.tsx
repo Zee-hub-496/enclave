@@ -1,15 +1,18 @@
 // Bhejne se pehle dekhna, aur ek dafa wali photo.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sizeText } from '../lib/format';
-import { preparePhoto } from '../lib/media';
+import { photoQuality, sharp, type Quality } from '../lib/local';
+import { readyPhoto } from '../lib/media';
+import { hasMouse } from '../lib/motion';
 import { videoSize, type Shape as VideoShape } from '../lib/size';
 import { whenText } from '../screens/Message';
-import { closeOnce } from '../state/actions';
+import { closeOnce, openCamera } from '../state/actions';
 import { sendFiles } from '../state/outbox';
 import { personName, tintOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
 
 export function Preview() {
   const files = useApp((s) => s.preview);
@@ -25,10 +28,23 @@ function Chosen({ files: given }: { files: File[] }) {
   const [files, setFiles] = useState(given);
   const [at, setAt] = useState(0);
   const [once, setOnce] = useState(false);
-  const [hd, setHd] = useState(false);
+  const [quality, setQuality] = useState(photoQuality.get); // sirf is dafa ke liye; hamesha ke liye Settings > Storage
+  const [picking, setPicking] = useState(false);
+  const weight = useWeight(files, quality);
   const photos = files.every((f) => f.type.startsWith('image/')); // ek dafa sirf photos ke liye
   const [chat] = useState(() => { const s = get(); return s.chats.get(s.current!)!; });
   const title = useApp((s) => titleOf(s, chat));
+  const words = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (hasMouse()) words.current!.focus(); }, []); // phone par keyboard photo ko dhaanp leta
+  // Dabba khula hai aur camera se aik aur photo aayi: caption aur baqi chunao apni jagah rahein.
+  const had = useRef(given);
+  useEffect(() => {
+    const more = given.filter((f) => !had.current.includes(f));
+    had.current = given;
+    if (!more.length) return;
+    setFiles([...files, ...more]);
+    setAt(files.length);
+  }, [given]);
   const [urls, setUrls] = useState<ReadonlyMap<File, string>>(new Map());
   useEffect(() => {
     const made = new Map(given.filter((f) => /^(image|video)\//.test(f.type)).map((f) => [f, URL.createObjectURL(f)]));
@@ -37,12 +53,11 @@ function Chosen({ files: given }: { files: File[] }) {
   }, [given]);
   const shown = files[Math.min(at, files.length - 1)]!;
   const [shape, setShape] = useState<Shape | null>(null); // jo video samne chal rahi hai
-  const size = useSize(shown, shape, hd);
-  const smaller = files.some((f) => /^(image|video)\//.test(f.type) && f.type !== 'image/gif');
+  const video = useVideoSize(shown, shape, sharp(quality));
   const url = urls.get(shown);
   const send = async () => {
     set({ preview: null });
-    await sendFiles(chat.id, files, caption.trim(), once && photos, hd);
+    await sendFiles(chat.id, files, caption.trim(), once && photos, quality);
   };
   const drop = (f: File) => {
     if (files.length === 1) return set({ preview: null });
@@ -51,7 +66,7 @@ function Chosen({ files: given }: { files: File[] }) {
   };
   return (
     <div className={`chosen k${tintOf(get(), chat.id)}`}>
-      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2><IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
+      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={() => openCamera('chat')} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
         {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && Number.isFinite(v.duration)) setShape({ file: shown, w: v.videoWidth, h: v.videoHeight, seconds: v.duration, size: shown.size }); }} />
           : <p><Icon name="file" /><strong>{shown.name}</strong>{sizeText(shown.size)}</p>}
@@ -67,15 +82,14 @@ function Chosen({ files: given }: { files: File[] }) {
           ))}
         </ul>
       )}
-      {smaller && (
-        <div className="chosen-size">
-          <span id="preview-size" className={size?.bad ? 'bad' : ''} role="status">{size?.text}</span>
-          <Button id="preview-hd" className="once-switch" aria-pressed={hd} title="Clearer, but larger and slower to send" onClick={() => setHd(!hd)}>HD</Button>
-        </div>
-      )}
+      {files.some((f) => changeable(f) || isVideo(f)) && <>
+        <Button id="quality-open" className="quality-open" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          <Icon name="photo" /><span>{QUALITY_NAMES[quality]}</span><small id="preview-size" className={video?.bad ? 'bad' : ''} role="status">{video ? video.text : weight ? (weight.after < weight.before * 0.95 ? `${sizeText(weight.after)}, was ${sizeText(weight.before)}` : sizeText(weight.after)) : 'Checking size…'}</small><Icon name="down" className={picking ? 'up' : ''} /></Button>
+        {picking && <QualityPicker value={quality} onPick={setQuality} />}
+      </>}
       <div className="chosen-foot">
-        <input id="caption" maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" autoFocus value={caption} onChange={(e) => setCaption(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send(); }} />
+        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) void send(); }} />
         {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>
       </div>
@@ -83,24 +97,36 @@ function Chosen({ files: given }: { files: File[] }) {
   );
 }
 
-interface Shape extends VideoShape { file: File }
-/** Asal size, aur jitna bhej kar rahega. Photo sach mein bana kar naapi jati hai (wohi phir bheji jati hai), video ka andaza hai. */
-function useSize(file: File, shape: Shape | null, hd: boolean): { text: string; bad?: boolean } | null {
-  const max = useApp((s) => s.server.maxFile);
-  const [photo, setPhoto] = useState<{ file: File; hd: boolean; size: number } | null>(null);
-  const image = file.type.startsWith('image/');
+const isVideo = (f: File) => f.type.startsWith('video/');
+const changeable = (f: File) => f.type.startsWith('image/') && f.type !== 'image/gif';
+/** Chuni hui photos ka asal wazan, pehle aur baad. Aik aik kar ke banti hain, taake phone ki yaad na bhare. */
+function useWeight(files: readonly File[], quality: Quality) {
+  const [weight, setWeight] = useState<{ before: number; after: number } | null>(null);
   useEffect(() => {
-    if (!image) return;
-    let gone = false;
-    preparePhoto(file, hd).then(({ blob }) => { if (!gone) setPhoto({ file, hd, size: blob.size }); }, () => {});
-    return () => { gone = true; };
-  }, [file, hd, image]);
-  const from = sizeText(file.size);
-  if (image) return photo?.file === file && photo.hd === hd ? { text: photo.size < file.size ? `${from} → ${sizeText(photo.size)}` : sizeText(photo.size) } : { text: from };
-  if (!file.type.startsWith('video/')) return null;
-  if (shape?.file !== file) return { text: from };
+    let off = false;
+    setWeight(null);
+    void (async () => {
+      const sum = { before: 0, after: 0 };
+      for (const f of files.filter(changeable)) {
+        const size = await readyPhoto(f, quality, get().server.maxFile).then((p) => p.blob.size, () => f.size);
+        if (off) return;
+        sum.before += f.size;
+        sum.after += size;
+      }
+      setWeight(sum);
+    })();
+    return () => { off = true; };
+  }, [files, quality]);
+  return weight;
+}
+interface Shape extends VideoShape { file: File }
+/** Samne wali video bhej kar taqreeban kitni rahegi. Asal size banne ke baad hi pata chalta hai. */
+function useVideoSize(file: File, shape: Shape | null, hd: boolean): { text: string; bad?: boolean } | null {
+  const max = useApp((s) => s.server.maxFile);
+  if (!isVideo(file)) return null;
+  if (shape?.file !== file) return { text: sizeText(file.size) };
   const to = videoSize(shape, hd, max);
-  return to === null ? { text: 'This video is too long to send', bad: true } : { text: to < file.size * 0.95 ? `${from} → about ${sizeText(to)}` : from };
+  return to === null ? { text: 'This video is too long to send', bad: true } : { text: to < file.size * 0.95 ? `about ${sizeText(to)}, was ${sizeText(file.size)}` : sizeText(file.size) };
 }
 
 /** Ek dafa wali photo: na save, na agli pichhli. App peeche jate hi band. */

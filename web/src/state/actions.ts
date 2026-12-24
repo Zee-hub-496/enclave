@@ -1,4 +1,5 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
+import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
 import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
@@ -498,10 +499,9 @@ export function takePhoto(then: (photo: string) => void) {
   use = then;
   openCamera('face');
 }
-/** Phone par us ki apni camera app (behtar tasveer, koi nayi ijazat nahi); computer par hamari khirki. */
+export const phoneCamera = (target: 'chat' | 'face') => document.getElementById(target === 'chat' ? 'pick-camera' : 'pick-selfie')?.click();
+/** Browser mein app ke andar ka camera; Android app mein, ya jahan browser camera na de, phone ki apni camera app. */
 export function openCamera(target: 'chat' | 'face') {
-  // mouse ya qalam wale phone khud ko computer batate hain, is liye Android app mein hamesha phone ka camera
-  if (native || matchMedia('(pointer: coarse)').matches) document.getElementById(target === 'chat' ? 'pick-camera' : 'pick-selfie')?.click();
-  else set({ camera: target });
+  if (hasLive()) set({ camera: target, emoji: false }); else phoneCamera(target);
 }
 export const photoChosen = (photo: string) => use?.(photo);

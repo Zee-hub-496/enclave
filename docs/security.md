@@ -35,6 +35,7 @@
 | Link cards | Made on your device from the link's own text. No website is contacted |
 | Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
 | Message links | Made on your device. A link holds only the chat's id and the message's id, no text. For a direct chat the id is the two usernames, so whoever you send the link to can see them. It opens only for members of that chat. The part after `#` is never sent to the server |
+| Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { hue, sizeText } from '../lib/format';
-import { appLock, lessData } from '../lib/local';
+import { appLock, lessData, photoQuality } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
@@ -11,9 +11,11 @@ import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
 import { resync, saveProfile, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
-import { Avatar, Button, Icon, Line, Logo } from '../ui/basics';
+import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
+import { QualityPicker } from '../ui/Quality';
+import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
 
@@ -46,7 +48,7 @@ function Pages({ page }: { page: SettingsPage }) {
     <>
       <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
       <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
-        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <About />}
+        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <AboutPage />}
       </div>
     </>
   );
@@ -141,26 +143,6 @@ function AboutMe({ onChange }: { onChange(): void }) {
   );
 }
 
-function About() {
-  return (
-    <>
-      <div className="about-app"><Logo /><strong>Enclave</strong><span id="app-version">Version {__VERSION__}</span></div>
-      <p className="hint about-text">A private chat app that runs on your group's own server.</p>
-      <div className="lines">
-        <h3>How it protects you</h3>
-        <p className="line"><Icon name="lock" /><span>Messages, photos and files are locked on your device. Only the people in the chat can open them.</span></p>
-        <p className="line"><Icon name="folder" /><span>Everything is kept on your own server, not with a company.</span></p>
-        <p className="line"><Icon name="eye" /><span>No ads and no tracking.</span></p>
-      </div>
-      <div className="lines">
-        <h3>More</h3>
-        <a className="line" href="https://github.com/sananmalik/enclave/blob/main/docs/security.md" target="_blank" rel="noopener noreferrer"><Icon name="shield" /><span>What is and is not protected</span></a>
-        <a className="line" href="https://github.com/sananmalik/enclave" target="_blank" rel="noopener noreferrer"><Icon name="book" /><span>Source code and guides</span></a>
-      </div>
-    </>
-  );
-}
-
 function Appearance() {
   const { theme, paint, black, text } = useApp((s) => s.skin);
   const compact = useApp((s) => s.compact);
@@ -231,6 +213,7 @@ function Storage() {
   const on = useApp((s) => s.lessData);
   const server = useApp((s) => s.server);
   const [size, setSize] = useState<{ chats: number; bytes: number } | null>(null);
+  const [quality, setQuality] = useState(photoQuality.get);
   const measure = () => keptSize().then(setSize, () => {}); // private window mein yeh jagah hoti hi nahi
   useEffect(() => { void measure(); }, []);
   const clear = async () => {
@@ -248,6 +231,10 @@ function Storage() {
         <p className="line"><Icon name="save" /><span id="kept">Chats saved for offline reading</span><small>{size ? (size.chats ? sizeText(size.bytes) : 'None') : ''}</small></p>
         <Line id="clear-kept" icon="bin" disabled={!size?.chats} onClick={() => void clear()}>Clear saved chats</Line>
         <p className="hint privacy-note">The latest messages of your recent chats, kept encrypted so that Enclave opens quickly and works offline.</p>
+      </div>
+      <div id="photo-quality" className="lines">
+        <h3>Sending</h3>
+        <QualityPicker value={quality} onPick={(q) => { photoQuality.set(q); setQuality(q); }} />
       </div>
       <div id="data-use" className="lines">
         <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
+import { Camera } from './dialogs/Camera';
 import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
-import { Camera } from './dialogs/Camera';
 import { OnceViewer, Preview } from './dialogs/Media';
 import { Viewer } from './dialogs/Viewer';
 import { Menu } from './dialogs/Menu';

@@ -1,7 +1,8 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
+import { sharp, type Quality } from '../lib/local';
 import type { StickerId } from '../lib/stickers';
-import { fileBlob, preparePhoto, prepareVideo, rememberBlob, shrinkVideo } from '../lib/media';
+import { fileBlob, photoName, prepareVideo, readyPhoto, rememberBlob, shrinkVideo } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { LARGEST_VIDEO } from '../lib/size';
@@ -180,30 +181,32 @@ export async function sendText(text: string) {
 
 const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
 /** Chuni hui files. Ek se zyada photos aur videos ho to sab par ek hi album ka nishan, taake ek grid mein dikhein. */
-export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean, hd = false) {
+export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean, quality: Quality) {
   const album = !once && files.filter((f) => f.type.startsWith('image/') || VIDEO.test(f.type)).length > 1 ? crypt.randomId() : undefined;
-  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, hd, album);
+  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, quality, album);
 }
-async function sendFile(chat: string, f: File, text: string, once: boolean, hd: boolean, album?: string) {
+async function sendFile(chat: string, f: File, text: string, once: boolean, quality: Quality, album?: string) {
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
   const base = { name: (f.name || 'file').slice(0, 120), type: f.type, size: f.size };
   if (f.type.startsWith('image/')) {
     try {
-      const { blob, ...shape } = await preparePhoto(f, hd);
+      const { blob, reduced, ...shape } = await readyPhoto(f, quality, get().server.maxFile);
+      if (reduced) toast(`This photo is over ${Math.floor(get().server.maxFile / 1048576)} MB, so it was sent in high quality.`);
       // Ek dafa wali ki dhundli jhalak bhi nahi jati.
-      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
+      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), name: photoName(base.name, blob.type), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
     } catch {
       if (once) return toast('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
-      /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */
+      // browser yeh photo (jaise HEIC) nahi khol sakta: aam file ban sakti hai, magar us ki location hum nahi nikal sakte
+      if (!await ask(`${base.name} could not be opened here. It can be sent as a plain file, but any location saved inside it goes along.`, 'Send as file', false)) return;
     }
   }
   const video = VIDEO.test(f.type);
   if (f.size > (video ? LARGEST_VIDEO : get().server.maxFile)) return toast(errorText(failure('too_big')));
   if (!video) return queue(chat, { kind: 'file', text, reply, file: base }, f);
   const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
-  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, hd ? 'hd' : 'normal');
+  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, sharp(quality) ? 'hd' : 'normal');
 }
 /** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
 export function sendTextTo(chat: string, text: string) {
@@ -262,7 +265,7 @@ export function offerFiles(list: Iterable<File>) {
   const { maxFile } = get().server;
   const small = files.filter((f) => f.type.startsWith('image/') || f.size <= (VIDEO.test(f.type) ? LARGEST_VIDEO : maxFile)); // photos aur videos chhoti ho kar jati hain
   if (small.length < files.length) toast(`Files can be up to ${Math.floor(maxFile / 1048576)} MB.`);
-  if (small.length) set({ preview: small });
+  if (small.length) set((s) => ({ preview: [...s.preview ?? [], ...small] })); // dabba khula ho to usi mein aur
 }
 
 export async function forward(item: Item, chat: string) {

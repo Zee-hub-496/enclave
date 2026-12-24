@@ -573,6 +573,13 @@ legend { font-size: calc(15px * var(--text)); font-weight: 500; color: var(--sof
 .me-card { display: flex; align-items: center; gap: 18px; width: calc(100% - 28px); margin: 6px 14px 12px; padding: 14px 12px; border-radius: 24px; } .me-card:hover { background: var(--hover); } .me-card .avatar { width: 92px; height: 88px; }
 .me-card strong { font-size: calc(23px * var(--text)); line-height: 1.25; } .me-card small { color: var(--soft); font-size: calc(16px * var(--text)); } .me-edit { color: var(--accent); font-size: calc(15px * var(--text)); font-weight: 600; }
 .sample { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; margin: 6px 26px 12px; padding: 16px 18px; border-radius: 24px; background: var(--room); } [data-black] .sample { box-shadow: inset 0 0 0 2px var(--line); } .sample p { width: fit-content; padding: 7px 12px 5px; border-radius: 16px 16px 16px 5px; background: var(--sheet); font-size: calc(16.5px * var(--text)); line-height: 1.38; } .sample p.mine { border-radius: 16px 16px 5px; background: var(--mine); } .sample .mine { grid-column: 1 / -1; justify-self: end; margin: 0; max-width: 100%; }
+/* About */
+.about-head { display: grid; justify-items: center; gap: 4px; padding: 10px 26px 18px; text-align: center; } .about-head .logo { width: 112px; height: 112px; margin-bottom: 2px; } .about-head p { min-height: 1.4em; color: var(--soft); font-size: calc(18px * var(--text)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.about-state { display: grid; justify-items: center; gap: 6px; margin: 0 26px 18px; padding: 14px 18px 12px; border-radius: 20px; background: var(--field); text-align: center; } .about-state strong { display: flex; align-items: center; gap: 8px; font-size: calc(18px * var(--text)); font-weight: 700; } .about-state p { font-size: calc(16px * var(--text)); line-height: 1.35; } .about-state.good { color: var(--firoza); } .about-state.new { background: var(--lamp); color: var(--on-lamp); } .about-state svg { margin-top: -3px; }
+.about-head + .lines { border-top: 2px solid var(--line); } .about-state + .lines { border-top: 2px solid var(--line); }
+.release summary { cursor: pointer; list-style: none; } .release summary::-webkit-details-marker { display: none; } .release summary > span { font-weight: 600; } .release summary svg { width: 20px; height: 20px; transition: transform .16s; } .release[open] summary svg { transform: rotate(180deg); }
+.release h4 { margin: 2px 26px 2px; font-size: calc(15px * var(--text)); font-weight: 700; color: var(--accent); } .release ul { margin: 0 26px 12px; padding-inline-start: 20px; font-size: calc(16.5px * var(--text)); line-height: 1.4; overflow-wrap: anywhere; } .release li { margin: 3px 0; } .release li::marker { color: var(--soft); } .release .hint { padding: 0 26px 10px; }
+a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); } .line .out { width: 18px; height: 18px; color: var(--soft); transform: rotate(180deg); }
 /* apna character */
 #character { width: min(480px, calc(100vw - 24px)); } @media (max-width: 760px) { #character { width: 100vw; } }
 .maker-stage { display: grid; place-items: center; padding: 4px 0 16px; } .maker-stage .avatar { width: 168px; height: 160px; transform-origin: 50% 100%; }
@@ -688,6 +695,9 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .strip button:focus-visible { background: var(--lamp); }
 .strip-out { position: absolute; right: -5px; top: -3px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 9px; background: #fff; color: var(--dark); opacity: 0; } .strip-out svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .strip li:hover .strip-out, .strip-out:focus-visible { opacity: 1; } @media (hover: none) { .strip-out { opacity: 1; } }
+.segments.quality { grid-template-columns: repeat(auto-fit, minmax(calc(84px * var(--text)), 1fr)); gap: 6px; } .segments.quality span { font-size: calc(16px * var(--text)); }
+.quality-open { flex: none; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; margin-top: 10px; padding: 5px 12px 3px; border-radius: 14px; font-weight: 600; } .quality-open:hover { background: var(--hover); } .quality-open small { flex: 1; color: var(--soft); font-size: calc(15px * var(--text)); font-variant-numeric: tabular-nums; } .quality-open svg { width: 20px; height: 20px; margin-top: -3px; }
+.chosen .quality, .chosen .privacy-note { flex: none; padding-inline: 0; } .chosen:has(.quality) .preview-body { min-height: 60px; }
 .chosen-foot { flex: none; display: flex; align-items: flex-end; gap: 18px; margin-top: 12px; }
 .chosen-foot #caption { flex: 1; min-width: 0; padding: 12px 0 8px; font-size: calc(23px * var(--text)); font-weight: 600; color: var(--say); caret-color: var(--say); background: none; box-shadow: none; } .chosen-foot #caption::placeholder { color: var(--soft); font-weight: 500; }
 .once-switch { flex: none; display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 4px 14px 2px 11px; border-radius: 15px; background: var(--field); font-weight: 600; white-space: nowrap; } .once-switch[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
@@ -866,25 +876,24 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
 @media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }
 
-/* bhejne se pehle: kitna chhota hoga, aur HD */
-.chosen-size { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; color: var(--soft); font-size: calc(16px * var(--text)); font-variant-numeric: tabular-nums; }
-.chosen-size .bad { color: var(--bad); font-weight: 600; } .chosen-size .once-switch { padding-inline: 16px; letter-spacing: .03em; }
-
-/* camera */
-.lens { cursor: auto; display: grid; place-items: center; } .lens video { width: 100%; height: 100%; object-fit: contain; } .lens .mirror { transform: scaleX(-1); }
-.lens-error { display: grid; justify-items: center; gap: 6px; max-width: 420px; padding: 24px; text-align: center; } .lens-error svg { width: 54px; height: 54px; stroke-width: 1.4; }
-.viewer .lens-foot { position: relative; display: flex; align-items: center; justify-content: center; min-height: 118px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
-#shutter { width: 84px; height: 80px; padding: 8px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp); color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .22s var(--hop); }
-#shutter:hover { transform: scale(1.06); } #shutter:active { transform: scale(.92); } #shutter:focus-visible { background: var(--lapis); color: #fff; } #shutter:disabled { opacity: .45; } #shutter svg { width: 32px; height: 32px; }
-#camera-turn { position: absolute; right: 22px; }
-
-/* About */
+/* About: khud ka taaruf */
 .about-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; } .about-picks button { padding: 8px 13px 5px; border-radius: 14px; background: var(--field); font-size: calc(16px * var(--text)); font-weight: 600; } .about-picks [aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
-.about-app { display: grid; justify-items: center; gap: 4px; padding: 26px 26px 18px; } .about-app .logo { width: 92px; height: 92px; margin-bottom: 8px; } .about-app strong { font-size: calc(27px * var(--text)); line-height: 1.1; } .about-app span { color: var(--soft); font-size: calc(17px * var(--text)); }
-.about-text { padding: 0 26px 18px; text-align: center; }
-a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); }
 
 /* Logged-in devices */
 .devices-note { padding: 0 26px 10px; margin: 0; }
 .device { cursor: default; } .device .row-main { min-width: 0; flex: 1; }
 .device-tag { margin-left: 8px; color: var(--firoza); font-weight: 600; }
+.quality-open .bad { color: var(--bad); font-weight: 600; }
+
+#preview-more { margin-left: auto; }
+/* message box ka camera. Frame ki shakal camera wali hai: jo nazar aata hai bilkul wohi photo mein aata hai */
+.lens .bar { padding-top: max(10px, env(safe-area-inset-top)); } .lens .icon[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
+.lens-stage { display: grid; place-items: center; cursor: default; container-type: size; touch-action: none; }
+.lens-frame { position: relative; grid-area: 1 / 1; width: min(100cqw, 100cqh * var(--wide)); aspect-ratio: var(--wide); border-radius: 22px; overflow: hidden; opacity: 0; } .lens-frame.on { opacity: 1; transition: opacity .22s; }
+.lens-frame video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.lens-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.lens-wait, .lens-note { grid-area: 1 / 1; } .lens-note { display: grid; justify-items: center; gap: 10px; width: min(420px, 100% - 40px); max-height: 100%; overflow-y: auto; text-align: center; } .lens-note > svg { width: 48px; height: 48px; } .lens-note strong { font-size: calc(23px * var(--text)); line-height: 1.2; } .lens-note span { margin-bottom: 8px; color: rgb(255 255 255 / .8); }
+.viewer .lens-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 16px 22px max(22px, env(safe-area-inset-bottom)); }
+.lens-zoom { display: grid; place-items: center; min-width: 54px; height: 44px; padding: 0 10px; border-radius: 22px; background: rgb(255 255 255 / .14); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; } .lens-foot .icon { width: 54px; height: 54px; background: rgb(255 255 255 / .14); }
+.shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
+@media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */
