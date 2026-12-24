@@ -51,7 +51,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ### Messages
 
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
-- React with any of 1,849 emoji, and find them by name
+- React with any of 1,849 emoji, find them by name, and scroll smoothly on Windows, where the system draws them slowly
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
 - Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
 - Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
