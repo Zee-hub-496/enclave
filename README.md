@@ -1,6 +1,6 @@
 # Enclave
 
-A private chat*** app that runs on your own server. Messages, photos and voice notes are encrypted on the sender's device, and only the people in the chat can open them.
+A private chat*** app*** that runs on your own server. Messages, photos and voice notes are encrypted on the sender's device, and only the people in the chat can open them.
 
 ![The home screen: every person and group is a character, and new messages appear as speech bubbles](docs/images/home.webp)
 
