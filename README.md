@@ -78,6 +78,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Search in one chat or in all of them, and `Ctrl K` to go anywhere
+- Copy a link to one message. Whoever is in that chat taps it and lands on the message
 - A large or a compact chat list
 - Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
 - Nicknames, a wallpaper per chat, unread marks and reminders on messages

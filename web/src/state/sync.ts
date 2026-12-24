@@ -8,6 +8,7 @@ import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerE
 import { clearNotice, forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
+import { goToMessage } from './actions';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
@@ -20,7 +21,8 @@ let retry = 0;
 let retryTimer = 0;
 let asleep = false; // app background mein: wahan service ya push notifications sambhalte hain
 let wanted: string | null = null; // notification se aayi chat, login mukammal hone tak
-export const setWanted = (id: string | null) => { wanted ??= id; };
+let wantedMessage: string | null = null; // us chat ka kaun sa message (link se)
+export const setWanted = (id: string | null, message: string | null = null) => { if (wanted == null) { wanted = id; wantedMessage = message; } };
 
 /** Naye message sirf ek dafa harkat ke sath aate hain. */
 export const fresh = new Set<string>();
@@ -222,7 +224,9 @@ export async function resync() {
   if (!get().me) return;
   markRead();
   openWanted();
+  if (wanted && wantedMessage) toast('You do not have access to that chat.'); // taaza list mein bhi nahi mili
   wanted = null;
+  wantedMessage = null;
   void flush('text');
   void flush('file');
 }
@@ -248,12 +252,16 @@ function openWanted() {
   if (!s.me || !wanted) return;
   const id = ask ? wanted.slice(5) : wanted;
   if (id === 'requests' ? !s.server.requests.length : !s.chats.has(id)) return;
+  const message = ask || id === 'requests' ? null : wantedMessage;
   wanted = null;
+  wantedMessage = null;
   if (id === 'requests') set({ info: { view: 'requests' } });
+  else if (message) void goToMessage(id, message);
   else void openChat(id).then(() => { if (ask) set({ info: { view: 'chat', chat: id } }); });
 }
-export function openFromOutside(id: string) {
+export function openFromOutside(id: string, message: string | null = null) {
   wanted = id;
+  wantedMessage = message;
   openWanted();
   if (wanted && get().me) resyncSoon();
 }

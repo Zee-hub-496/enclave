@@ -1,11 +1,11 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
@@ -108,7 +108,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
 });
 
 export const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
-  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
+  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" onClick={(e) => { const m = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? readMessageLink(part, location.origin) : null; if (m) { e.preventDefault(); openMessageLink(m.chat, m.cid); } }}>{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
 /** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
 function LinkCard({ text }: { text: string }) {
   const href = text.includes('||') ? undefined : splitLinks(text)[1]; // chhupi hui baat ka unwan card na bata de
