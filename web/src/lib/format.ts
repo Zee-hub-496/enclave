@@ -23,6 +23,13 @@ export function lastSeen(ts: number, now = Date.now()) {
 }
 
 export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+/** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */
+export function closesText(ms: number, now = Date.now()) {
+  const left = Math.ceil((ms - now) / 60_000);
+  if (left <= 1) return 'Closes in a minute';
+  if (left < 60) return `Closes in ${left} min`;
+  return midnight(ms) === midnight(now) ? `Closes today at ${clock(ms)}` : `Closes ${dueText(ms)}`;
+}
 const pad = (n: number) => String(n).padStart(2, '0');
 /** <input type="datetime-local"> apne hi waqt mein likhta hai. */
 export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
