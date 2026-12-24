@@ -70,7 +70,7 @@ export const AlbumRow = memo(function AlbumRow({ items, first, last, status, gro
           {shown.map((item, i) => <Tile key={item.cid} item={item} status={status} alone={items.length === 1} more={i === shown.length - 1 ? more : 0} picking={picking} />)}
         </div>
         {texts.map((i) => <span key={i.cid} className="body" dir="auto"><Linked text={i.content!.text} group={group} /></span>)}
-        <span className={`meta${last || status === 'clock' ? '' : ' aside'}`}>{clock(items.at(-1)!.ts)}{status && !failed.length && <Tick status={status} />}</span>
+        <span className="meta">{clock(items.at(-1)!.ts)}{status && !failed.length && <Tick status={status} />}</span>
       </div>
       {items.slice(shown.length).map((i) => i.reactions.length > 0 && <Reactions key={i.cid} item={i} />)}
       {failed.length > 0 && <Button className="retry" onClick={() => failed.forEach(resend)}>{failed.length === 1 ? '1 was not sent.' : `${failed.length} were not sent.`} Try again</Button>}
