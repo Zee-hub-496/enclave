@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
+import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
 import { findEmoji, parseEmoji } from '../src/lib/emoji-find';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, sameAlbum, statusOf, tellers } from '../src/state/select';
+import { chatList, sameAlbum, statusOf, tellers, tintOf } from '../src/state/select';
 import { newChat } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
@@ -365,5 +369,41 @@ describe('stories ki dewar', () => {
     const story = (id: number, from: string, seen: boolean, expires = 100) => ({ id, from, ts: id, seen, expires }) as Story;
     const got = tellers([story(1, 'omar', false), story(2, 'sara', true), story(3, 'ali', false), story(4, 'sara', true), story(5, 'zoya', true), story(6, 'hina', false, 5)], 'ali', 10);
     expect(got.map((t) => [t.who, t.list.length, t.fresh])).toEqual([['omar', 1, 1], ['zoya', 1, 0], ['sara', 2, 0]]);
+  });
+});
+
+describe('apna character', () => {
+  const look = { eyes: 4, mouth: 7, mark: 2, hat: 3, colour: 5 };
+  it('profile ke sath lock ho kar jata hai; purani profile mein na ho to null', () => {
+    const open = (extra: object) => {
+      const s = crypt.seal({ kind: 'profile', photo: null, about: '', ...extra }, { from: 'ali', chat: 'profile', cid: crypt.randomId() }, lock('ali', ['sara']));
+      forgetProfiles();
+      return keptProfile({ cid: s.cid, box: s.box, key: s.keys.sara! }, 'ali', shared('sara', 'ali'))?.look;
+    };
+    expect(open({ look })).toEqual(look);
+    expect(open({})).toBeNull();
+  });
+  it('ghalat ya anjaan hissa pehli shakal ban jata hai', () => {
+    expect(readLook({ eyes: 99, mouth: -1, mark: '2', hat: 1.5, colour: 8 })).toEqual({ eyes: 0, mouth: 0, mark: 0, hat: 0, colour: null });
+    for (const bad of [null, undefined, 'x', 7]) expect(readLook(bad)).toBeNull();
+  });
+  it('har hissa apni alag tasveer banata hai, aur kuch toota hua nahi', () => {
+    const draw = (l: typeof look) => renderToStaticMarkup(createElement(Character, { seed: 'ali', look: l }));
+    for (const part of Object.keys(PARTS) as Part[]) {
+      const all = PARTS[part].map((_, i) => draw({ ...look, [part]: i }));
+      expect(new Set(all).size).toBe(PARTS[part].length);
+      expect(all.join('')).not.toMatch(/NaN|undefined/);
+    }
+    for (let i = 0; i < 50; i++) { const l = surprise(); expect(readLook(l)).toEqual(l); }
+    expect(readLook(born('ali'))).toEqual(born('ali'));
+  });
+  it('chat saathi ke chune hue rang mein, warna apne; group par asar nahi', () => {
+    const s = eyesOf('ali');
+    const plainTint = tintOf(s, 'ali:sara');
+    const other = (plainTint + 1) % COLOURS.length;
+    const people = new Map(s.people).set('sara', { ...s.people.get('sara')!, look: { ...look, colour: other } });
+    expect(tintOf({ ...s, people }, 'ali:sara')).toBe(other);
+    expect(tintOf({ ...s, people }, 'g:sara')).toBe(tintOf(s, 'g:sara'));
+    expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
   });
 });

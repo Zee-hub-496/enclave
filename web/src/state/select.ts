@@ -1,6 +1,6 @@
 // Haalat se nikalne wali cheezein. Yahan kuch badalta nahi.
 import type { Folder } from '../lib/local';
-import { lastSeen, previewOf } from '../lib/format';
+import { hue, lastSeen, previewOf } from '../lib/format';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
 import type { Chat, Content, Item, Me, Person, Relation, Story } from '../types';
 import type { State } from './store';
@@ -8,6 +8,13 @@ import type { State } from './store';
 export type Known = Pick<State, 'people'> & { me: Me | null };
 
 export const directId = (a: string, b: string) => [a, b].sort().join(':');
+/** Kamre ka rang (k0-k7): saathi ne apne character ka rang chuna ho to wohi, warna chat ke naam se. id apna username bhi ho sakta hai. */
+export function tintOf(s: Known, id: string) {
+  const mine = s.me?.username;
+  const [a, b] = id.split(':');
+  const own = id === mine ? s.me?.look : a === mine ? s.people.get(b ?? '')?.look : b === mine ? s.people.get(a!)?.look : null;
+  return own?.colour ?? hue(id);
+}
 export const peerOf = (s: Known, chat: Chat) => chat.id.split(':').find((u) => u !== s.me!.username)!;
 export const personName = (s: Known, username: string) => (username === s.me?.username ? 'You' : s.people.get(username)?.name ?? username);
 export const peer = (s: Known, chat: Chat): Person | undefined => (chat.kind === 'direct' ? s.people.get(peerOf(s, chat)) : undefined);

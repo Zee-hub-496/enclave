@@ -1,3 +1,4 @@
+import type { Look } from './lib/look';
 import type { StickerId } from './lib/stickers';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
@@ -91,6 +92,7 @@ export interface Person {
   shared: Uint8Array;
   photo: string | null;
   about: string;
+  look: Look | null; // apna chuna hua character; null: username wala
   realName?: string; // jab apna rakha hua naam (nickname) ho
 }
 export interface Me {
@@ -102,6 +104,7 @@ export interface Me {
   self: Uint8Array;
   photo: string | null;
   about: string;
+  look: Look | null;
   hidePresence: boolean;
   noReceipts: boolean;
   hideTyping: boolean;
@@ -142,7 +145,7 @@ export interface Settings {
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
+  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
@@ -168,7 +171,6 @@ export type ServerEvent =
   | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
 
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
-export type Theme = 'system' | 'light' | 'dark';
 
 /** Android app ke andar MainActivity deta hai. */
 export interface Native {

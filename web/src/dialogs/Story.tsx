@@ -1,6 +1,6 @@
 // Story dekhna aur lagana.
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { ageText, hue, isBigEmoji } from '../lib/format';
+import { ageText, isBigEmoji } from '../lib/format';
 import { fileBlob, photoUrl } from '../lib/media';
 import { burst, move, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
@@ -9,7 +9,7 @@ import * as crypt from '../lib/crypto';
 import { Frame } from '../screens/Stories';
 import { answerStory } from '../state/outbox';
 import { MAX_STORY } from '../state/read';
-import { contacts, directId, personName } from '../state/select';
+import { contacts, directId, personName, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { deleteStory, hiddenFrom, hideFrom, markSeen, shareStory, step, VIDEO } from '../state/stories';
 import type { Story } from '../types';
@@ -97,7 +97,7 @@ function Playing({ who, cid }: { who: string; cid: string }) {
     step(start.x - box.left < box.width / 3 ? -1 : 1);
   };
   return (
-    <div className={`telling k${story.kind === 'text' ? story.tint : hue(mine ? who : directId(me, who))} ${story.kind}${paused ? ' held' : ''}`}>
+    <div className={`telling k${story.kind === 'text' ? story.tint : tintOf(get(), mine ? who : directId(me, who))} ${story.kind}${paused ? ' held' : ''}`}>
       <header className="teller">
         <span className="teller-face"><Face username={who} />
           <Frame parts={list.length} lit={(i) => i < at} now={at} seconds={secondsFor(story)} onFull={() => { if (story.kind !== 'video') step(1); }} /></span>
@@ -215,7 +215,7 @@ function Maker() {
   const people = useApp((s) => s.people);
   const friends = contacts({ people, me: null }).sort((a, b) => a.name.localeCompare(b.name));
   const [text, setText] = useState('');
-  const [tint, setTint] = useState(() => hue(me));
+  const [tint, setTint] = useState(() => tintOf(get(), me));
   const [photo, setPhoto] = useState<File | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const [hidden, setHidden] = useState(hiddenFrom);

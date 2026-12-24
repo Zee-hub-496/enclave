@@ -103,7 +103,9 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <summary><b>On every device</b></summary>
 <br>
 
-- Light and dark mode, and notifications
+- Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes, and notifications
+- Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
+- See how much space saved chats take on the device, and clear them
 - A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
 - A setting to use less data: photos load only when you tap them
 - Drop files straight into a chat on a computer

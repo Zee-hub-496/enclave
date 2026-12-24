@@ -73,7 +73,7 @@ function apply(data: MeResponse) {
   const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
 
   let known = pins.all(username);
   const nick = nicknames.all(username);
@@ -84,7 +84,7 @@ function apply(data: MeResponse) {
     const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
     const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
     const own = nick[p.username];
-    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '' }];
+    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null }];
   }));
 
   const see: Eyes = { me, people };
@@ -129,7 +129,7 @@ function apply(data: MeResponse) {
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
   if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
-    saveProfile(me.name, me.photo, me.about, true).catch(() => {});
+    saveProfile(me, true).catch(() => {});
   }
 }
 
@@ -140,11 +140,11 @@ function profileReaders() {
   return [...people.values()].filter((p) => !p.keyChanged && !hidden.has(p.username))
     .sort((a, b) => Number(b.friend) - Number(a.friend)).slice(0, 900).map((p) => p.username);
 }
-export function saveProfile(name: string, photo: string | null, about: string, quiet = false) {
+export function saveProfile({ name, photo, about, look }: Pick<Me, 'name' | 'photo' | 'about' | 'look'>, quiet = false) {
   const { username } = myself();
   return api('profile', {
     name, quiet,
-    ...crypt.seal({ kind: 'profile', photo, about }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
+    ...crypt.seal({ kind: 'profile', photo, about, ...(look && { look }) }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
   });
 }
 

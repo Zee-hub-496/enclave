@@ -1,13 +1,13 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { clock, dayName, hue } from '../lib/format';
+import { clock, dayName } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, MAX_FOLDERS, setCompact } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
-import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, tellers, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Stories } from './Stories';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
@@ -71,7 +71,7 @@ export function Sidebar() {
     setBusy(true);
     setSearch('');
     setFilter('all');
-    set({ info: null, sheet: null, settings: false, picked: null });
+    set({ info: null, sheet: null, settings: null, picked: null });
     if (get().current) closeChat();
     document.getElementById('chats')?.scrollTo({ top: 0 });
     try {
@@ -128,7 +128,7 @@ function Ground({ children }: { children: ReactNode }) {
       <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
-      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
+      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
         <Avatar photo={me.photo} seed={me.username} className="tiny" /></Button>
     </div>
   );
@@ -284,6 +284,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const first = useApp((s) => !!s.front[chat.id]);
   const draft = useApp((s) => (open ? '' : s.drafts.get(chat.id)?.text.trim()));
   const compact = useApp((s) => s.compact);
+  const tint = useApp((s) => tintOf(s, chat.id));
   const { last } = chat;
   const mine = last?.from === me.username;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
@@ -292,7 +293,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread || markedOn ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${tint}${chat.unread || markedOn ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">

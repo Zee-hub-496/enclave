@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { openChat } from '../state/open';
 import { chatList, contacts, peer, photoOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
-import { setTheme } from '../state/theme';
+import { setSkin } from '../state/theme';
 import { Avatar, Button, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
@@ -17,8 +17,8 @@ const ACTIONS: { name: string; icon: IconName; run(): void; when?(): boolean }[]
   { name: 'Add contact', icon: 'add', run: () => set({ add: true }) },
   { name: 'New group', icon: 'group', run: () => set({ group: { chat: null } }), when: () => contacts(get()).length > 0 },
   { name: 'Contact requests', icon: 'inbox', run: () => set({ info: { view: 'requests' } }) },
-  { name: 'Switch between light and dark', icon: 'sun', run: () => setTheme(document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark') },
-  { name: 'Settings', icon: 'settings', run: () => set({ settings: true }) },
+  { name: 'Switch between light and dark', icon: 'sun', run: () => setSkin({ theme: document.documentElement.hasAttribute('data-dark') ? 'light' : 'dark' }) },
+  { name: 'Settings', icon: 'settings', run: () => set({ settings: 'home' }) },
 ];
 const WINDOWS = 6;
 

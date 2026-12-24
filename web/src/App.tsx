@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { Go } from './dialogs/Go';
@@ -63,6 +64,7 @@ function Main() {
       <StoryViewer />
       <StoryMaker />
       <Settings />
+      <CharacterMaker />
       <AddContact />
       <DeleteAccount />
       <ChangePassword />
