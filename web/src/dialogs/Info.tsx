@@ -45,6 +45,7 @@ function View({ info }: { info: InfoView }) {
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
+    case 'contacts': return <Contacts />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
 }
@@ -221,6 +222,32 @@ function Requests() {
     <Sheet title="Contact requests">
       {!requests.length && !sent.length && <p>No requests right now. When someone wants to add you, it appears here.</p>}
       {part('Received', requests, 'received')}{part('Sent', sent, 'sent')}
+    </Sheet>
+  );
+}
+
+/** Saare contacts, naam ke hisaab se. Naam yaad na ho to yahan se chat kholein, chahe chat mita di gayi ho. */
+function Contacts() {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const [word, setWord] = useState('');
+  const all = [...people.values()].filter((p) => p.friend).sort((a, b) => a.name.localeCompare(b.name));
+  const w = word.trim().toLowerCase();
+  const list = w ? all.filter((p) => p.name.toLowerCase().includes(w) || p.username.includes(w)) : all;
+  const open = (username: string) => { close(); void openChat(directId(me.username, username)); };
+  return (
+    <Sheet title={`Contacts${all.length ? `, ${all.length}` : ''}`}>
+      {all.length > 5 && <label className="forward-note">Find a contact <input id="contacts-find" type="search" autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} /></label>}
+      <div id="contacts-list" className="people contacts-all">
+        {list.map((p) => (
+          <Button key={p.username} className="person" onClick={() => open(p.username)}>
+            <Face username={p.username} />
+            <span className="row-main"><strong className="cut" dir="auto">{p.name}</strong><small>@{p.username}{p.online ? ' · online' : ''}</small></span>
+          </Button>
+        ))}
+      </div>
+      {!all.length && <p className="hint info-hint">No contacts yet. Add someone with the add contact button.</p>}
+      {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
     </Sheet>
   );
 }

@@ -77,6 +77,7 @@ function Ground({ children }: { children: ReactNode }) {
       {children}
       <Button id="requests" className="icon" title="Contact requests" aria-label="Contact requests" onClick={() => set({ info: { view: 'requests' } })}>
         <Icon name="inbox" /><b id="requests-count" className="badge" hidden={!waiting}>{waiting}</b></Button>
+      <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
       <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
