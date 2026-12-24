@@ -353,10 +353,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .message { position: relative; width: fit-content; max-width: 86%; margin-top: 5px; touch-action: pan-y; }
 .message.first { margin-top: 22px; }
 .message.grouped { margin-left: 44px; max-width: calc(94% - 44px); }
-.mine { margin-left: 24%; max-width: 76%; color: var(--say); }
-.bubble { position: relative; min-width: 60px; border-radius: 10px; overflow-wrap: anywhere; font-size: 18px; line-height: 1.36; transform-origin: 0 0; }
-.loud .bubble { font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
-.clear .bubble { font-size: 23px; line-height: 1.25; }
+.mine { margin-left: auto; max-width: 76%; }
+/* WhatsApp ki tarah: apne messages daayein, doosron ke baayein, sab ek hi size mein, bubble ke andar */
+.bubble { position: relative; min-width: 60px; padding: 6px 10px 4px; border-radius: 14px; overflow-wrap: anywhere; font-size: 16.5px; line-height: 1.38; color: var(--ink); background: var(--sheet); box-shadow: 0 1px 1.5px color-mix(in oklab, var(--ink) 12%, transparent); transform-origin: 0 0; }
+.mine .bubble { background: color-mix(in oklab, var(--say) 20%, var(--sheet)); transform-origin: 100% 0; }
+.theirs.first .bubble { border-top-left-radius: 4px; } .mine.first .bubble { border-top-right-radius: 4px; }
+/* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair */
+.bubble:has(> .sticker), .bubble:has(> .body.big), .bubble:has(> .poll) { padding: 0; background: none; box-shadow: none; }
+.message:not(.mine) + .mine, .mine + .message:not(.mine) { margin-top: 12px; }
 .flash .bubble { animation: flash 1.2s; }
 @keyframes flash { 15%, 60% { background: var(--field); box-shadow: 0 0 0 8px var(--field); } }
 .sender { font-size: 15.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
@@ -372,9 +376,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .meta .read, .row-line .read { color: var(--accent); }
 .meta .fresh { stroke-dasharray: 1; animation: draw .4s var(--glide) backwards; }
 /* silsile ke beech wale messages ka waqt sirf dekhne par */
-.mine .meta.aside { left: auto; right: calc(100% + 78px); }
-.meta.aside { position: absolute; left: calc(100% + 74px); bottom: 2px; white-space: nowrap; opacity: 0; transition: opacity .12s; pointer-events: none; }
-.message:hover .aside { opacity: 1; }
+.meta, .meta.aside { justify-content: flex-end; margin: 0 -2px 0 16px; font-size: 12px; line-height: 16px; } /* waqt hamesha bubble ke andar, neeche daayein */
 .quote { display: grid; width: 100%; margin: 2px 0 7px; padding: 1px 0 0 12px; border-left: 4px solid currentColor; border-radius: 4px; font-size: 16px; font-weight: 400; line-height: 1.3; letter-spacing: 0; color: var(--soft); }
 .quote strong { font-weight: 600; }
 .quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -684,9 +686,9 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .bar { padding: 0 8px; } .chat-head { gap: 11px; }
   .scroll { padding: 10px 20px 14px; }
 
-  .message { max-width: 90%; } .mine { margin-left: 15%; max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
+  .message { max-width: 90%; } .mine { margin-left: auto; max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll-q { font-size: 18px; } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: 17px; } .poll-share { min-width: 0; }
-  .loud .bubble { font-size: 27px; } .clear .bubble { font-size: 22px; } .composer textarea { font-size: 17px; }
+   .composer textarea { font-size: 17px; }
   .composer { padding-top: 4px; } .send { width: 58px; height: 55px; }
   .hero { inset: -10px -30px; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 80px; gap: 16px 18px; }
   .door { width: calc(100% - 44px); padding: 0 24px max(30px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 10px var(--lapis); }
