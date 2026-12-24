@@ -264,7 +264,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
     votes: q('SELECT * FROM votes WHERE message = ?').all(m.id)
       .map((r) => ({ from: r.username, ...sealedFor(username, r) })),
+    ...(m.once ? { opened: openedFor(username, m) } : {}),
   });
+  // Ek dafa wali photo kis ne khol li: bhejne wale ko sab (raaz ki setting ke mutabiq), baqi ko sirf apna.
+  const openedFor = (username, m) => q('SELECT username FROM opened WHERE message = ?').all(m.id).map((r) => r.username)
+    .filter((u) => u === username || (m.sender === username && readSeenBy(username, u)));
   const messageById = (id) => (Number.isSafeInteger(id) && q('SELECT * FROM msgs WHERE id = ?').get(id)) || fail(404, 'no_message');
   // Jo message user ne sirf apne liye mitaya woh use kahin nahi dikhta.
   const NOT_HIDDEN = 'NOT EXISTS (SELECT 1 FROM hidden h WHERE h.username = ? AND h.message = msgs.id)';
@@ -282,12 +286,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (changes) pushChat(chat, { type: 'receipt', chat, username, delivered: id });
   };
   // Message chat mein daalna aur sab ko batana. Abhi bheja ho ya waqt par (scheduled).
-  const post = (sender, chat, { cid, box, keys }, file = null) => {
+  const post = (sender, chat, { cid, box, keys }, { file = null, once = false, closes = null } = {}) => {
     // Wohi cid dobara aaye (network retry) to message double nahi hota.
     const now = Date.now();
-    const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    const { changes } = q(`INSERT INTO msgs (chat, sender, cid, box, keys, file, ts, expires, once, closes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                            ON CONFLICT DO NOTHING`)
-      .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null);
+      .run(chat.id, sender, cid, box, keys, file, now, chat.ttl ? now + chat.ttl * 1000 : null, Number(once), closes);
     const m = q('SELECT * FROM msgs WHERE sender = ? AND cid = ?').get(sender, cid);
     if (changes) {
       pushMessage('message', m);
@@ -454,7 +458,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (file !== null && !q('SELECT 1 FROM files WHERE id = ? AND chat = ? AND owner = ?').get(String(file), chat.id, me.username)) {
         fail(400, 'no_file');
       }
-      return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, file)) };
+      const { once = false, closes = null } = body;
+      if (typeof once !== 'boolean' || (once && file === null) || (closes !== null && !Number.isSafeInteger(closes))) fail(400, 'bad_request');
+      return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, { file: file && String(file), once, closes })) };
     },
 
     'POST /api/schedule'({ me, body }) {
@@ -558,11 +564,25 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       limit(`vote|${me.username}`, 120, 60_000);
       const m = messageById(body.id);
       if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
+      if (m.closes !== null && m.closes <= Date.now()) fail(403, 'poll_closed');
       q('DELETE FROM votes WHERE message = ? AND username = ?').run(m.id, me.username);
       if (body.box) {
         const { cid, box, keys } = checkSealed(body);
         q('INSERT INTO votes VALUES (?, ?, ?, ?, ?)').run(m.id, me.username, cid, box, keys);
       }
+      pushMessage('update', m);
+      return { ok: true };
+    },
+
+    // Ek dafa wali photo khul gayi: ab isay dobara file nahi milti. Sab dekh lein to file server se bhi mit jati hai.
+    'POST /api/open'({ me, body }) {
+      const m = messageById(body.id);
+      if (requireChat(me, m.chat).since >= m.id || !m.once || m.sender === me.username) fail(404, 'no_message');
+      const { changes } = q('INSERT OR IGNORE INTO opened (message, username) VALUES (?, ?)').run(m.id, me.username);
+      if (!changes) return { ok: true };
+      const waiting = q(`SELECT 1 FROM chat_members WHERE chat = ?1 AND username != ?2 AND since < ?3
+                         AND username NOT IN (SELECT username FROM opened WHERE message = ?3) LIMIT 1`).get(m.chat, m.sender, m.id);
+      if (!waiting) dropFiles([{ id: m.file }]);
       pushMessage('update', m);
       return { ok: true };
     },
@@ -840,6 +860,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const download = (res, me, url) => {
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
     requireChat(me, f.chat);
+    const shot = q('SELECT id, sender FROM msgs WHERE file = ? AND once = 1').get(f.id);
+    if (shot && (shot.sender === me.username || q('SELECT 1 FROM opened WHERE message = ? AND username = ?').get(shot.id, me.username))) fail(404, 'no_file');
     res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'Cache-Control': 'no-store' });
     pipeline(createReadStream(filePath(f.id)), res).catch(() => res.destroy());
   };

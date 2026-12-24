@@ -9,7 +9,10 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ## Features
 
 - **Chats:** direct and group, with replies, reactions, edit, forward, delete for me or for everyone, select several messages at once, and clear chat
-- **Polls:** a question with up to ten answers in a group. Votes are encrypted, and everyone sees the results live
+- **Polls:** a question with up to ten answers in a group. Votes are encrypted, and everyone sees the results live. You can allow more than one answer and set a closing time
+- **Stickers:** sixteen Enclave characters, one for each mood
+- **View-once photos:** each person can open the photo one time. The server deletes it once everyone has. A screenshot cannot be prevented
+- **Folders:** sort chats into your own folders, such as Family, Uni or Work, on your own device
 - **Privacy:** hide your online and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
 - **Disappearing messages:** a timer per chat (1 hour, 1 day or 7 days) for new messages
 - **Group admins:** the owner can make members admins, who can rename the group, change its photo and add or remove members
@@ -23,7 +26,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - **Mentions:** `@name` or `@everyone` in a group, and a button that jumps to the message that mentions you
 - **Pinned messages:** pin up to three messages at the top of a chat for everyone in it
 - **Starred messages:** keep messages in a list under Settings. Stars stay on your device, locked with your own key
-- **Media:** photos, videos, voice notes (pause, listen back, then continue or send) and files up to 25 MB, with progress, time left and cancel
+- **Media:** photos, videos, voice notes (pause, listen back, then continue or send; play at 1x, 1.5x or 2x) and files up to 25 MB, with progress, time left and cancel
 - **People:** contacts by username or invite link, requests, block and report. There is no public member list
 - **At a glance:** typing, online, last seen, and sent, delivered and seen ticks
 - **On a computer:** `Ctrl K` to go anywhere, search inside a chat, files dropped straight into it, light and dark mode

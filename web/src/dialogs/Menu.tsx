@@ -77,6 +77,7 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
       {inside && !locked && <Act icon="clock" onClick={() => set({ schedule: id })}>Schedule a message</Act>}
       {inside && <Act icon="clock" onClick={info}>Disappearing messages</Act>}
       <Act icon="pin" onClick={() => toggleFront(id)}>{first ? 'Remove from front' : 'Keep at the front'}</Act>
+      <Act icon="folder" onClick={() => set(Object.keys(get().folders).length ? { filing: id } : { folder: { id: null, chat: id } })}>Add to folder</Act>
       <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
       <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
       {!inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
@@ -105,11 +106,11 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
       <div className="actions">
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
         {c?.text && <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy text</Act>}
-        {c?.file?.id && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
-        {(starred || (c && item.id)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+        {c?.file?.id && !c.once && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
+        {(starred || (c && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
         {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
         {mine && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
-        {usable && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
+        {usable && !c.once && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
         {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
         {item.id && <Act icon="bin" danger onClick={() => void hideMessages(chatId, [item])}>Delete for me</Act>}

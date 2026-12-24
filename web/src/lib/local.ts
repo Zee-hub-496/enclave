@@ -35,6 +35,17 @@ export interface Star { chat: string; id: number; from: string; ts: number; at: 
 export const stars = perUser<Star>('stars');
 export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab        // cid ke hisaab se
 
+/** List ke upar apne khane: Family, Uni, Work. */
+export interface Folder { name: string; at: number; chats: string[] }
+export const folders = perUser<Folder>('folders');
+
+const SPEED = 'baithak.speed';
+export const SPEEDS = [1, 1.5, 2];
+export const voiceSpeed = {
+  get: () => (typeof window === 'undefined' ? 1 : SPEEDS.find((s) => s === read<number>(SPEED, 1)) ?? 1),
+  set: (speed: number) => write(SPEED, speed),
+};
+
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),

@@ -340,6 +340,58 @@ test('poll ke vote: har shakhs ka ek, badla ja sakta hai, ajnabi nahi de sakta',
   assert.deepEqual(await votes(), []);
 });
 
+test('poll band hone ke baad vote na lagta hai na wapas hota hai', async () => {
+  const poll = async (closes) => (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara'), closes }));
+  const { id } = (await poll(Date.now() + 60_000)).message;
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).status, 200);
+  app.db.prepare('UPDATE msgs SET closes = ? WHERE id = ?').run(Date.now() - 1, id);
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).error, 'poll_closed');
+  assert.equal((await sara.call('vote', { id })).error, 'poll_closed');
+  assert.equal((await ali.call('messages?chat=ali:sara')).messages.find((m) => m.id === id).votes.length, 1);
+  assert.equal((await poll('kal')).status, 400);
+});
+
+test('ek dafa wali photo: har shakhs ek dafa, bhejne wala kabhi nahi, aur sab dekh lein to file mit jati hai', async () => {
+  const group = `g:${b(16)}`;
+  assert.equal((await ali.call('group', { id: group, ...sealed('ali', 'sara', 'omar') })).status, 200);
+  const put = async () => (await (await fetch(`${base}/api/file?chat=${group}`, { method: 'POST', headers: { cookie: ali.cookie, origin: base }, body: 'band photo' })).json()).id;
+  const file = await put();
+  const fetchAs = async (c) => (await fetch(`${base}/api/file?id=${file}`, { headers: { cookie: c.cookie } })).status;
+  const all = sealed('ali', 'sara', 'omar');
+  assert.equal((await ali.call('send', { chat: group, ...all, once: true })).status, 400); // file ke baghair nahi
+  const { id } = (await ali.call('send', { chat: group, ...all, file, once: true })).message;
+  const opened = async (c) => (await c.call(`messages?chat=${group}`)).messages.find((m) => m.id === id).opened;
+
+  assert.deepEqual([await fetchAs(ali), await fetchAs(sara), await fetchAs(sara)], [404, 200, 200]); // adhoora download dobara ho sakta hai
+  assert.equal((await ali.call('open', { id })).status, 404);
+  assert.equal((await sara.call('open', { id })).status, 200);
+  assert.equal((await sara.call('open', { id })).status, 200); // dobara khabar aaye to masla nahi
+  assert.deepEqual([await fetchAs(sara), await fetchAs(omar)], [404, 200]);
+  assert.deepEqual([await opened(ali), await opened(sara), await opened(omar)], [['sara'], ['sara'], []]);
+  assert.ok(existsSync(join(dir, 'files', file)));
+
+  assert.equal((await omar.call('open', { id })).status, 200);
+  assert.ok(!existsSync(join(dir, 'files', file)));
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM files WHERE id = ?').get(file).n, 0);
+
+  const plain = (await ali.call('send', { chat: group, ...sealed('ali', 'sara', 'omar') })).message;
+  assert.equal(plain.opened, undefined);
+  assert.equal((await sara.call('open', { id: plain.id })).status, 404); // aam message
+  await ali.call('leave', { chat: group });
+});
+
+test('version 7 ka database version 8 ban jata hai, messages samet', () => {
+  const path = join(dir, 'seven.db');
+  const db = openDb(path);
+  db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
+  db.close();
+  const again = openDb(path);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 8);
+  assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
+  again.prepare('SELECT once, closes FROM msgs').all();
+  again.close();
+});
+
 test('raaz: online aur blue ticks chhupane wala doosron ke bhi nahi dekhta', async () => {
   const live = await ali.listen();
   const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
@@ -508,7 +560,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 7);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 8);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -673,7 +725,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 7);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 8);
   await b2.close();
 });
 

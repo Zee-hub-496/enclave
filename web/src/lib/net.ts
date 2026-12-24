@@ -19,6 +19,7 @@ const ERRORS: Record<string, string> = {
   bad_time: 'Choose a time between one minute and 30 days from now.',
   too_many_scheduled: 'You can have up to 100 scheduled messages. Cancel some first.',
   too_many_pins: 'You can pin up to 3 messages in a chat. Unpin one first.',
+  poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
   admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',
