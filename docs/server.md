@@ -87,6 +87,8 @@ sudo bash restore.sh 2026-01-31_0310
 - A backup is skipped if it would leave less than 300 MB free. The reason is in `sudo docker logs baithak`.
 - Keep the folder private. It holds everything the server can see.
 
+After a restore, every device notices by itself that the server went back in time and loads its full list once.
+
 With Docker Compose the daily backups are in the `backups` volume, and `restore.sh` does not apply.
 
 ## Settings
