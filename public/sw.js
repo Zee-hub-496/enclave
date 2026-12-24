@@ -54,12 +54,25 @@ async function describe() {
       body: c.unread > 1 ? `${c.unread} new messages` : group ? `${sender}: new message` : 'New message',
     };
   });
+  for (const c of data.chats) {
+    if (!c.asking?.length || known.get(c.id)?.muted) continue;
+    list.push({ at: c.askedAt, tag: `join:${c.id}`, title: known.get(c.id)?.name ?? 'Group', body: c.asking.length > 1 ? `${c.asking.length} people want to join` : `${names.get(c.asking[0]) ?? 'Someone'} wants to join` });
+  }
   for (const r of data.requests) list.push({ at: r.ts, tag: 'requests', title: 'Enclave', body: `${r.name} wants to add you as a contact` });
   return list.sort((a, b) => b.at - a.at)[0];
 }
 
+/** Settings ka "Send a test notification" abhi dabaya gaya ho. */
+async function test() {
+  const store = await caches.open('enclave');
+  const at = await (await store.match('/local/test'))?.text();
+  if (!at) return null;
+  await store.delete('/local/test');
+  return Date.now() - Number(at) < 120_000 ? { tag: 'test', title: 'Enclave', body: 'Notifications are working on this device.' } : null;
+}
+
 self.addEventListener('push', (e) => e.waitUntil((async () => {
-  const n = (await describe().catch(() => null)) ?? { tag: 'enclave', title: 'Enclave', body: 'New message' };
+  const n = (await test().catch(() => null)) ?? (await describe().catch(() => null)) ?? { tag: 'enclave', title: 'Enclave', body: 'New message' };
   await self.registration.showNotification(n.title, { body: n.body, tag: n.tag, renotify: true, icon: '/icon-192.png', data: n.tag });
 })()));
 

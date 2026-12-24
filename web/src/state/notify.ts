@@ -1,12 +1,14 @@
 // Notifications: Android service, service worker, aur khuli hui browser tab.
 import { native } from '../lib/local';
+import { hasMouse } from '../lib/motion';
 import { api } from '../lib/net';
 import { unsent } from './outbox';
 import { titleOf } from './select';
 import { get, useApp } from './store';
 
 export function notifyBrowser(tag: string, title: string, body: string) {
-  if (native || !document.hidden || window.Notification?.permission !== 'granted') return;
+  // Computer par khirki saamne ho magar kaam kisi aur khirki mein: tab bhi. Jahan push chalti hai wahan yeh kaam push ka hai.
+  if (native || on || !(document.hidden || (hasMouse() && !document.hasFocus())) || window.Notification?.permission !== 'granted') return;
   try {
     const n = new Notification(title, { body, tag, icon: '/icon-192.png' });
     n.onclick = () => { window.focus(); window.baithak.open(tag); n.close(); };
@@ -56,6 +58,32 @@ export async function keepPush() {
     told = '';
     tell();
   } catch { /* is browser mein push nahi chalta; app khuli ho to notification phir bhi aati hai */ }
+}
+export interface Health {
+  allowed: boolean;    // ijazat
+  battery: boolean;    // battery bachane wali rok nahi
+  autostart: boolean;  // is brand ke phone par "Autostart" ka alag safha hai
+  connected: boolean;  // service abhi server se juri hui hai
+  blocked: boolean;    // browser mein mana kiya hua
+  possible: boolean;   // yeh device notification dikha sakta hai
+}
+export function health(): Health {
+  const base = { allowed: true, battery: true, autostart: false, connected: true, blocked: false, possible: true };
+  if (native) return { ...base, ...(native.health && JSON.parse(native.health()) as Partial<Health>) };
+  const state = window.Notification?.permission;
+  return { ...base, possible: !!state, allowed: state === 'granted', blocked: state === 'denied' };
+}
+/** App band ho tab bhi khabar aayegi? */
+export async function pushReady() {
+  const reg = await navigator.serviceWorker?.getRegistration();
+  return !!await reg?.pushManager?.getSubscription().catch(() => null);
+}
+/** Agli push test hai: push khali aati hai, is liye service worker ko yahan se pata chalta hai. */
+export const markTest = async () => { if (!native) await caches.open('enclave').then((c) => c.put('/local/test', new Response(String(Date.now())))).catch(() => {}); };
+/** Chat parh li: us ki purani notification bhi hat jaye. */
+export function clearNotice(chat: string) {
+  if (native) return;
+  navigator.serviceWorker?.getRegistration().then(async (reg) => { for (const n of await reg?.getNotifications?.({ tag: chat }) ?? []) n.close(); }).catch(() => {});
 }
 export function forgetPush() {
   on = false;

@@ -1,13 +1,20 @@
 // Haalat se nikalne wali cheezein. Yahan kuch badalta nahi.
 import type { Folder } from '../lib/local';
-import { lastSeen, previewOf } from '../lib/format';
+import { hue, lastSeen, previewOf } from '../lib/format';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
-import type { Chat, Content, Item, Me, Person, Relation } from '../types';
+import type { Chat, Content, Item, Me, Person, Relation, Story } from '../types';
 import type { State } from './store';
 
 export type Known = Pick<State, 'people'> & { me: Me | null };
 
 export const directId = (a: string, b: string) => [a, b].sort().join(':');
+/** Kamre ka rang (k0-k7): saathi ne apne character ka rang chuna ho to wohi, warna chat ke naam se. id apna username bhi ho sakta hai. */
+export function tintOf(s: Known, id: string) {
+  const mine = s.me?.username;
+  const [a, b] = id.split(':');
+  const own = id === mine ? s.me?.look : a === mine ? s.people.get(b ?? '')?.look : b === mine ? s.people.get(a!)?.look : null;
+  return own?.colour ?? hue(id);
+}
 export const peerOf = (s: Known, chat: Chat) => chat.id.split(':').find((u) => u !== s.me!.username)!;
 export const personName = (s: Known, username: string) => (username === s.me?.username ? 'You' : s.people.get(username)?.name ?? username);
 export const peer = (s: Known, chat: Chat): Person | undefined => (chat.kind === 'direct' ? s.people.get(peerOf(s, chat)) : undefined);
@@ -17,8 +24,14 @@ export const contacts = (s: Known) => [...s.people.values()].filter((p) => p.fri
 // Jis dost ki key badal jaye us se baat tab tak band jab tak user tasdeeq na kare.
 export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? peer(s, chat)! : null);
 
+/** Sirf admin bolen wale group mein baqi log nahi likh sakte. */
+export const onlyAdmins = (s: Pick<State, 'me'>, chat: Chat) => chat.announce && chat.owner !== s.me?.username && !chat.admins.includes(s.me?.username ?? '');
+
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
 export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && !i.content.once && i.content.file?.id);
+/** Bari screen par dekhne wali cheezein: photos, aur woh videos jin ki tasveer hai. */
+export const mediaOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.file?.id && !i.content.once && (i.content.kind === 'image' || (i.content.kind === 'video' && !!i.content.file.thumb)));
+export const sameAlbum = (a: Item, b: Item) => a.from === b.from && !!a.content?.album && a.content.album === b.content?.album;
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);
 
 // ---------- @mention ----------
@@ -84,6 +97,16 @@ export function relationOf(s: Pick<State, 'people' | 'server'>, username: string
 export const isRemoved = (s: Pick<State, 'removed' | 'current'>, chat: Chat) =>
   chat.id in s.removed && chat.id !== s.current && (chat.last?.id ?? 0) <= s.removed[chat.id]!;
 export const folderList = (folders: Readonly<Record<string, Folder>>) => Object.entries(folders).sort((a, b) => a[1].at - b[1].at);
+
+export interface Teller { who: string; list: Story[]; fresh: number }
+/** Har shakhs ki stories aik sath. Jin ki nayi hain woh pehle, phir jis ne sab se haal mein lagayi. Meri apni yahan nahi. */
+export function tellers(stories: readonly Story[], me: string, now = Date.now()): Teller[] {
+  const by = new Map<string, Story[]>();
+  for (const s of stories) if (s.from !== me && s.expires > now) by.set(s.from, [...(by.get(s.from) ?? []), s]);
+  return [...by].map(([who, list]) => ({ who, list, fresh: list.filter((s) => !s.seen).length }))
+    .sort((a, b) => Number(!!b.fresh) - Number(!!a.fresh) || b.list.at(-1)!.ts - a.list.at(-1)!.ts);
+}
+export const storyLabel = (s: Story) => s.text.trim() || (s.kind === 'video' ? 'Video' : 'Photo');
 
 export type Filter = 'all' | 'unread' | 'groups';
 export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'> & { marked?: State['marked'] }, filter: Filter, search: string) {

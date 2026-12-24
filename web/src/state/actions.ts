@@ -1,10 +1,11 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
+import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
+import { openStory } from './stories';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
@@ -44,6 +45,10 @@ export function startEdit(item: Item) {
 export function openMenu(item: Item, at: Spot | null) {
   if (!get().sheet) set({ sheet: { menu: 'message', chat: item.chat, cid: item.cid, at } });
 }
+export function setCompact(on: boolean) {
+  compactList.set(on);
+  set({ compact: on });
+}
 /** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
 export function editLast(chat: Chat) {
   const mine = [...chat.items.values()].filter((i) => i.id && i.from === myself().username && i.content?.kind === 'text').sort((a, b) => b.id! - a.id!)[0];
@@ -52,7 +57,7 @@ export function editLast(chat: Chat) {
 }
 export function jumpTo(cid: string) {
   const row = rows.get(cid);
-  if (!row?.isConnected) return;
+  if (!row?.isConnected) return openStory(cid); // story ka jawab: hawala us story ka hai
   row.scrollIntoView({ block: 'center' });
   row.classList.remove('flash');
   void row.offsetWidth; // animation dobara shuru ho
@@ -176,9 +181,9 @@ export async function openViewer(item: Item, from: Element | null) {
   if (!file?.id) return;
   try {
     const { url } = await fileBlob(file);
-    await Object.assign(new Image(), { src: url }).decode().catch(() => {});
+    if (item.content!.kind === 'image') await Object.assign(new Image(), { src: url }).decode().catch(() => {});
     if (get().me) set({ viewer: { item, url, from } });
-  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
+  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? `This ${item.content!.kind === 'video' ? 'video' : 'photo'} is no longer on the server.` : errorText(e)); }
 }
 
 /**
@@ -284,7 +289,7 @@ export async function exportChat(chatId: string) {
   const lines = [`Chat: ${title}`, `Exported from Enclave on ${when(Date.now())}`, ''];
   for (const i of sorted(chat).filter((x) => x.id)) {
     const c = i.content;
-    let text = c ? named(s, chat, c.text) : '[This message could not be opened]';
+    let text = c?.deleted ? '[This message was deleted]' : c ? named(s, chat, c.text) : '[This message could not be opened]';
     if (c?.kind === 'poll') {
       text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
     } else if (c?.sticker) {
@@ -316,8 +321,9 @@ export async function scheduleMessage(chatId: string, text: string, due: number)
   const chat = get().chats.get(chatId);
   if (!chat) return;
   const { username } = myself();
-  const content = { kind: 'text', text: toUsernamesIn(chat, text) };
-  await api('schedule', { chat: chat.id, due, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
+  const content = { kind: 'text', text: toUsernamesIn(chat, text), ...(get().hush[chat.id] && { silent: true }) };
+  const silent = !!get().hush[chat.id];
+  await api('schedule', { chat: chat.id, due, silent, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
 }
 const toUsernamesIn = (chat: Chat, text: string) => (chat.kind === 'group' ? toUsernames(text, membersOf(get(), chat)) : text);
 export async function loadScheduled(chatId: string): Promise<Scheduled[]> {

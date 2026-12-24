@@ -1,5 +1,5 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { dayName, hue, midnight } from '../lib/format';
+import { dayName, midnight } from '../lib/format';
 import { calm, centre, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
@@ -7,10 +7,11 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
+import { AlbumRow } from './Album';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
 import { MessageRow } from './Message';
@@ -23,24 +24,17 @@ export function ChatView({ chat }: { chat: Chat }) {
   const changed = useApp((s) => blockedBy(s, chat));
   const lit = useApp((s) => isLit(s, chat));
   const room = useRef<HTMLDivElement>(null);
-  const theme = useApp((s) => s.theme);
+  const skin = useApp((s) => s.skin);
+  const tint = useApp((s) => tintOf(s, chat.id));
   const shown = useApp((s) => s.current === chat.id);
   const wall = useApp((s) => s.walls[chat.id] ?? '');
-  const me = useMe();
-  // Sirf admin bolen: baqi ke liye likhne ki jagah ek note.
-  const quiet = chat.kind === 'group' && chat.announce && chat.owner !== me.username && !chat.admins.includes(me.username);
+  const quiet = useApp((s) => onlyAdmins(s, chat)); // likhne ki jagah ek note
   const picking = useApp((s) => s.picked?.chat === chat.id);
-  useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
+  useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [skin, tint, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
-  useEffect(() => {
-    if (!picking) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) stopPicking(); };
-    addEventListener('keydown', esc);
-    return () => removeEventListener('keydown', esc);
-  }, [picking]);
   return (
-    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
+    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${tint}${picking ? ' selecting' : ''}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { e.preventDefault(); setDropping(false); if (!changed && e.dataTransfer.files.length) offerFiles(e.dataTransfer.files); }}>
@@ -53,6 +47,7 @@ export function ChatView({ chat }: { chat: Chat }) {
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
         </div>
       )}
+      {chat.asking.length > 0 && <AskBar chat={chat} />}
       {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
@@ -87,6 +82,20 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   );
 }
 
+/** Link se aane ke khwahishmand: sirf group chalane wale ko. Dabane par manzoori wali jagah. */
+function AskBar({ chat }: { chat: Chat }) {
+  const who = useApp((s) => personName(s, chat.asking[0]!));
+  const more = chat.asking.length;
+  return (
+    <div className="pinbar">
+      <Button id="ask-open" className="pin-main" onClick={() => set({ info: { view: 'chat', chat: chat.id } })}>
+        <Icon name="add" />
+        <span className="row-main"><strong className="cut">{more > 1 ? `${more} people want to join` : `${who} wants to join`}</strong><span className="cut">Approve or decline</span></span>
+      </Button>
+    </div>
+  );
+}
+
 /** Lambi chat mein pehle na parhe message tak le jane wala button. Woh nazar aate hi ghaib. */
 function UnreadJump({ chat }: { chat: Chat }) {
   const me = useMe();
@@ -115,7 +124,7 @@ function PickBar({ chat }: { chat: Chat }) {
   const me = useMe();
   const cids = useApp((s) => s.picked?.cids);
   const items = [...(cids ?? [])].flatMap((cid) => chat.items.get(cid) ?? []);
-  const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username);
+  const allMine = items.length > 0 && items.every((i) => i.id && i.from === me.username && !i.content?.deleted);
   const done = (ok: boolean) => { if (ok) stopPicking(); };
   return (
     <div id="pickbar" className="pickbar" role="toolbar" aria-label="Selected messages">
@@ -154,8 +163,9 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   );
 }
 
-type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; first: boolean; last: boolean; now: boolean; status: Status | null };
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; now: boolean; status: Status | null };
 
+const ORDER: Status[] = ['clock', 'one', 'two', 'read'];
 function layOut(chat: Chat, me: string): Row[] {
   const list: Row[] = [];
   let day = 0;
@@ -165,7 +175,14 @@ function layOut(chat: Chat, me: string): Row[] {
     if (d !== day) { list.push({ key: `day ${d}`, day: dayName(item.ts) }); previous = ''; }
     day = d;
     if (chat.firstUnread && item.id === chat.firstUnread) { list.push({ key: 'unread', unread: true }); previous = ''; }
-    list.push({ key: item.cid, item, first: previous !== item.from, last: false, now: false, status: item.from === me ? statusOf(me, chat, item) : null });
+    const status = item.from === me ? statusOf(me, chat, item) : null;
+    const before = list.at(-1);
+    if (before && 'item' in before && before.album && sameAlbum(before.item, item)) {
+      before.album.push(item);
+      if (status && ORDER.indexOf(status) < ORDER.indexOf(before.status!)) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
+      continue;
+    }
+    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, now: false, status });
     previous = item.from;
   }
   // Waqt sirf silsile ke aakhri message ke sath; aur abhi jo kaha gaya woh sab se bara dikhta hai.
@@ -201,6 +218,7 @@ function Messages({ chat }: { chat: Chat }) {
       <ol id="messages" ref={ol} className="messages">
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
+            : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
             : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>

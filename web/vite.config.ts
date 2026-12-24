@@ -9,9 +9,11 @@ const out = fileURLToPath(new URL('../public', import.meta.url));
 /**
  * libsodium ki file mein do nuskhe hote hain: WebAssembly, aur 900 KB ka purana JavaScript jo sirf un browsers ke liye hai jin mein WebAssembly band ho.
  * sodium.js mein pehla nuskha harf-ba-harf wohi hai; doosre ki jagah yeh chhota tukra poori file tabhi mangwata hai jab zaroorat ho.
+ * Zaroorat do halaton mein parti hai: WebAssembly chale hi na, ya chale magar ghalat jawab de (sodium shuru mein khud jaanchti hai).
+ * Is liye poori file ko bhi saaf kehte hain ke JavaScript wala nuskha lagaye, warna woh dobara wohi kharab WebAssembly laga deti hai (pehli halat mein woh khud laga chuki hoti hai).
  */
 const wholeLibrary = `function(){return new Promise(function(ok,no){var t=document.createElement("script");t.dataset.own="";t.src="/vendor/libsodium.js";t.onerror=no;
-t.onload=function(){var whole=window.libsodium;whole.ready.then(function(){for(var k of Object.keys(C))if(k!=="ready")delete C[k];for(k of Object.keys(whole))if(k!=="ready")C[k]=whole[k];ok()},no)};document.head.append(t)})}`;
+t.onload=function(){var whole=window.libsodium;whole.ready.then(function(){if(whole.useBackupModule)return whole.useBackupModule()}).then(function(){for(var k of Object.keys(C))if(k!=="ready")delete C[k];for(k of Object.keys(whole))if(k!=="ready")C[k]=whole[k];ok()},no)};document.head.append(t)})}`;
 function smallSodium() {
   const require = createRequire(import.meta.url);
   const read = (name: string) => readFileSync(require.resolve(name), 'utf8');

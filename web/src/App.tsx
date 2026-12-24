@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef } from 'react';
+import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
 import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
-import { OnceViewer, Preview, Viewer } from './dialogs/Media';
+import { OnceViewer, Preview } from './dialogs/Media';
+import { Viewer } from './dialogs/Viewer';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
+import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { ChangePassword, DeleteAccount, LockScreen, PinDialog, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
@@ -58,7 +61,10 @@ function Main() {
       <FolderPicker />
       <FolderEditor />
       <ScheduleMaker />
+      <StoryViewer />
+      <StoryMaker />
       <Settings />
+      <CharacterMaker />
       <AddContact />
       <DeleteAccount />
       <ChangePassword />

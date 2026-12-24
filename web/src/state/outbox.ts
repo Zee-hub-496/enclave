@@ -1,15 +1,16 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
 import type { StickerId } from '../lib/stickers';
-import { fileBlob, preparePhoto, rememberBlob } from '../lib/media';
+import { fileBlob, preparePhoto, prepareVideo, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
 import { stopTransfer, track } from '../lib/transfers';
-import type { Content, Item, Quote, RawMessage } from '../types';
+import type { Content, Item, Quote, RawMessage, Story } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
+import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
 import { addMessage, eyes, fresh, signOut } from './sync';
-import { blockedBy, membersOf, named, previewIn } from './select';
+import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
@@ -32,6 +33,7 @@ function queue(chat: string, content: Content, blob?: Blob) {
   const open = get().current === chat;
   if (open) fresh.add(item.cid);
   putItem(item);
+  keepUnsent(item);
   if (open) set((s) => ({ toEnd: s.toEnd + 1 }));
   lineUp(item);
 }
@@ -45,12 +47,17 @@ export async function flush(lane: Lane) {
       const at = list[0];
       try {
         await deliver(at);
+        dropUnsent(at.cid);
       } catch (e) {
         const code = codeOf(e);
         if (code === 'signed_out') return signOut();
         if (code === 'offline') { setTimeout(() => void flush(lane), 3000); return; }
         const item = find(at);
-        if (item) putItem({ ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) });
+        if (item) {
+          const failed = { ...item, failed: code === 'server' ? 'Not sent.' : errorText(e) };
+          putItem(failed);
+          keepUnsent(failed);
+        }
       }
       if (list[0] === at) list.shift();
     }
@@ -61,7 +68,7 @@ export async function flush(lane: Lane) {
 
 async function deliver(at: Waiting) {
   let item = find(at);
-  if (!item?.content) return; // bhejne se pehle hi mita diya
+  if (!item?.content || item.id) return; // bhejne se pehle hi mita diya, ya pichhli dafa pohanch chuka tha
   const { blob } = item;
   const { file } = item.content;
   if (blob && file && !file.id) {
@@ -90,9 +97,27 @@ async function deliver(at: Waiting) {
 export function cancelSend(item: Item) {
   stopTransfer(item.cid);
   dropItem(item.chat, item.cid);
+  dropUnsent(item.cid);
+}
+let restoring = false;
+/** Pichhli dafa jo messages reh gaye thay. Do tabs khuli hon to ek hi unhein bhejti hai: doosri apni baari ka intezar karti hai. */
+export function restoreUnsent() {
+  if (restoring) return;
+  restoring = true;
+  const work = async () => {
+    for (const item of await keptUnsent()) {
+      const chat = get().chats.get(item.chat);
+      if (!chat || chat.items.has(item.cid)) continue;
+      putItem(item);
+      if (!item.failed) lineUp(item);
+    }
+  };
+  if (!navigator.locks) return void work();
+  void navigator.locks.request('enclave-unsent', async () => { await work(); await new Promise(() => {}); }).catch(() => {});
 }
 export function resend(item: Item) {
   putItem({ ...item, failed: null });
+  keepUnsent({ ...item, failed: null });
   lineUp(item);
 }
 
@@ -106,7 +131,7 @@ function takeReply(chat: string) {
 export function canWrite() {
   const s = get();
   const chat = s.current ? s.chats.get(s.current) : undefined;
-  return chat && !blockedBy(s, chat) ? chat : null;
+  return chat && !blockedBy(s, chat) && !onlyAdmins(s, chat) ? chat : null;
 }
 
 export async function sendText(text: string) {
@@ -123,7 +148,13 @@ export async function sendText(text: string) {
   } catch (e) { toast(errorText(e)); }
 }
 
-export async function sendFile(chat: string, f: File, text = '', once = false) {
+const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
+/** Chuni hui files. Ek se zyada photos aur videos ho to sab par ek hi album ka nishan, taake ek grid mein dikhein. */
+export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean) {
+  const album = !once && files.filter((f) => f.type.startsWith('image/') || VIDEO.test(f.type)).length > 1 ? crypt.randomId() : undefined;
+  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, album);
+}
+async function sendFile(chat: string, f: File, text: string, once: boolean, album?: string) {
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
   const reply = takeReply(chat);
@@ -132,20 +163,29 @@ export async function sendFile(chat: string, f: File, text = '', once = false) {
     try {
       const { blob, ...shape } = await preparePhoto(f);
       // Ek dafa wali ki dhundli jhalak bhi nahi jati.
-      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }) }, blob);
+      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
     } catch {
       if (once) return toast('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
       /* browser yeh photo nahi khol sakta: aam file ki tarah bhejein */
     }
   }
   if (f.size > get().server.maxFile) return toast(errorText(failure('too_big')));
-  queue(chat, { kind: /^video\/(mp4|webm|quicktime|3gpp)$/.test(f.type) ? 'video' : 'file', text, reply, file: base }, f);
+  if (!VIDEO.test(f.type)) return queue(chat, { kind: 'file', text, reply, file: base }, f);
+  const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
+  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f);
 }
 /** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
 export function sendTextTo(chat: string, text: string) {
   const to = get().chats.get(chat);
   if (!text.trim() || !to || blockedBy(get(), to)) return;
   queue(chat, { kind: 'text', text: toUsernames(text.trim(), membersOf(get(), to)) });
+}
+/** Story ka jawab aam message hai: chat mein jata hai, story ke hawale ke sath. false: likh nahi sakte. */
+export function answerStory(story: Story, text: string) {
+  const chat = get().chats.get(directId(myself().username, story.from));
+  if (!text.trim() || !chat || blockedBy(get(), chat)) return false;
+  queue(chat.id, { kind: 'text', text: text.trim(), reply: { cid: story.cid, from: story.from, text: `Story: ${storyLabel(story).slice(0, 100)}` } });
+  return true;
 }
 export function sendPoll(chat: string, question: string, options: string[], multi = false, closes?: number) {
   queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat), ...(multi && { multi }), ...(closes && { closes }) });
@@ -154,6 +194,7 @@ export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
 }
 let voting: Promise<unknown> = Promise.resolve(); // jaldi jaldi dabaye hue vote usi tarteeb se jate hain
+const onTheWay = new Map<string, number[]>(); // raste mein vote: isi dauran chat taaza ho to screen ki list us se purani hoti hai
 /** Poll par vote. Wohi jawab dobara dabane se vote wapas. Screen par foran, server par peeche se. */
 export async function vote(item: Item, choice: number) {
   const chat = get().chats.get(item.chat);
@@ -161,19 +202,22 @@ export async function vote(item: Item, choice: number) {
   if (!chat || !now?.id || !now.content || blockedBy(get(), chat)) return;
   const { id, content: { multi } } = now;
   const me = myself().username;
-  const before = (now.votes ?? []).filter((v) => v.from === me).map((v) => v.choice);
+  const before = onTheWay.get(item.cid) ?? (now.votes ?? []).filter((v) => v.from === me).map((v) => v.choice);
   const after = before.includes(choice) ? before.filter((c) => c !== choice) : multi ? [...before, choice] : [choice];
   const show = (mine: number[]) => {
     const latest = get().chats.get(chat.id)?.items.get(item.cid);
     if (latest) putItem({ ...latest, votes: [...(latest.votes ?? []).filter((v) => v.from !== me), ...mine.map((c) => ({ from: me, choice: c }))] });
   };
   show(after);
+  onTheWay.set(item.cid, after);
   const ballot = { kind: 'vote', target: item.cid, ...(multi ? { choices: after } : { choice }) };
   const job = voting.then(() => api('vote', after.length ? { id, ...crypt.seal(ballot, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) } : { id }));
   voting = job.catch(() => {});
   try { await job; } catch (e) {
     if (get().me) show(before);
     toast(errorText(e));
+  } finally {
+    if (onTheWay.get(item.cid) === after) onTheWay.delete(item.cid);
   }
 }
 export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
@@ -218,6 +262,6 @@ export async function react(item: Item, emoji: string) {
 
 export async function removeMessage(item: Item) {
   if (!await ask('Delete this message for everyone?', 'Delete')) return;
-  if (!item.id) return dropItem(item.chat, item.cid);
+  if (!item.id) { dropUnsent(item.cid); return dropItem(item.chat, item.cid); }
   try { await api('delete', { id: item.id }); } catch (e) { if (codeOf(e) !== 'no_message') toast(errorText(e)); }
 }

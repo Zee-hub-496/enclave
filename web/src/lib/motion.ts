@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
+import { emojiIn } from './format';
 
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,7 +137,7 @@ export function burst(el: HTMLElement, emoji: string) {
   layer.className = 'burst';
   layer.setAttribute('aria-hidden', 'true');
   el.append(layer);
-  const parts = [...emoji.matchAll(/\p{Extended_Pictographic}\uFE0F?/gu)].map((m) => m[0]);
+  const parts = emojiIn(emoji);
   for (let i = 0; i < 10; i++) {
     const s = document.createElement('i');
     s.textContent = parts[i % parts.length] ?? '';
@@ -154,9 +155,10 @@ export function burst(el: HTMLElement, emoji: string) {
 }
 
 // Photo apni jagah se bari ho kar khulti hai, aur wahin wapas jati hai.
-export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false): Promise<unknown> {
+/** start: wapsi kahan se shuru ho (ungli ne photo khiska di thi). */
+export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false, start?: Keyframe): Promise<unknown> {
   const to = img.getBoundingClientRect();
-  if (!from?.width || !to.width || !img.naturalWidth) return Promise.resolve();
+  if (!from?.width || !to.width || !img.naturalWidth) return Promise.resolve(start && settled(move(img, [start, { transform: `${String(start.transform)} translateY(${innerHeight / 2}px)`, opacity: 0 }], { duration: 200 })));
   const fit = Math.min(to.width / img.naturalWidth, to.height / img.naturalHeight);
   const [w, h] = [img.naturalWidth * fit, img.naturalHeight * fit];
   const scale = Math.max(from.width / w, from.height / h);
@@ -164,7 +166,7 @@ export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false)
   const y = from.top + from.height / 2 - (to.top + to.height / 2);
   const small: Keyframe = { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0.4 };
   const full: Keyframe = { transform: 'none', opacity: 1 };
-  return Promise.resolve(settled(move(img, back ? [full, small] : [small, full], { duration: back ? 220 : 340 })));
+  return Promise.resolve(settled(move(img, back ? [start ?? full, small] : [small, full], { duration: back ? 220 : 340 })));
 }
 
 // Message ko daayein khiskana = jawab dena.
@@ -207,13 +209,14 @@ export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => 
 
 // Chhoti ittila. Khule dialog ke andar lagti hai, warna us ke peeche chhup jati.
 const front = () => [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? document.body;
-export function toast(text: string) {
+/** act: dabane par kya ho (warna sirf hatt jati hai). */
+export function toast(text: string, act?: () => void) {
   document.querySelector('.toast')?.remove();
-  const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text });
+  const el = Object.assign(document.createElement('div'), { className: act ? 'toast notice' : 'toast', textContent: text });
   el.setAttribute('role', 'alert');
   front().append(el);
   const leave = () => Promise.resolve(settled(move(el, [{ opacity: 1 }, { opacity: 0, transform: 'translate(-50%, 16px) scale(.96)' }], { duration: 180 }))).then(() => el.remove());
-  el.addEventListener('click', leave);
+  el.addEventListener('click', () => { void leave(); act?.(); });
   setTimeout(leave, Math.max(3500, text.length * 75));
 }
 

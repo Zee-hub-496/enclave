@@ -1,7 +1,6 @@
 // Ek hi dialog, mukhtalif safhe: contact, group, requests, blocked, admin, report, forward.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
-import { hue } from '../lib/format';
 import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
@@ -12,12 +11,13 @@ import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
-import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, titleOf } from '../state/select';
+import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { whenText } from '../screens/Message';
+import { Notifications } from './Notifications';
 
 const close = () => set({ info: null });
 
@@ -29,7 +29,8 @@ export function Info() {
   const beside = wide && !!chat && chat === current; // chauri screen par kamre ke sath, us ke upar nahi
   // Band hote waqt bhi wahi shakal rahe, warna jane ki harkat bigar jati hai.
   const look = useRef({ className: '', beside });
-  if (info) look.current = { className: chat ? `page right${beside ? ` beside k${hue(chat)}` : ''}` : 'bottom', beside };
+  const tint = useApp((s) => (chat ? tintOf(s, chat) : 0));
+  if (info) look.current = { className: chat ? `page right${beside ? ` beside k${tint}` : ''}` : 'bottom', beside };
   return (
     <Dialog id="info" open={!!info} modal={!look.current.beside} onClose={close} labelledby="info-title" className={look.current.className}>
       {info && <View key={chat ?? info.view} info={info} />}
@@ -47,6 +48,7 @@ function View({ info }: { info: InfoView }) {
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
+    case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
@@ -66,13 +68,14 @@ function ChatInfo({ id }: { id: string }) {
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
   const muted = useApp((s) => !!s.muted[id]);
   const online = !!person?.online;
+  const tint = useApp((s) => tintOf(s, id));
   if (!chat || (chat.kind === 'direct' && !person)) return null;
   const mute = (
     <Button className="line" role="switch" aria-checked={muted} onClick={() => toggleMute(id)}><Icon name="mute" /><span>Mute notifications</span><i className="switch" /></Button>
   );
   return (
     <Page title={person ? 'Contact info' : 'Group info'}>
-      <div className={`info-head k${hue(id)}`}>
+      <div className={`info-head k${tint}`}>
         <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>

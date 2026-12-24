@@ -1,5 +1,5 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
@@ -21,8 +21,8 @@ function usePrevious<T>(value: T) {
 }
 
 /** Computer par menu wahin khulta hai jahan click hua. Keyboard se khule to click ki jagah nahi hoti. */
-const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
-const swipeSign = () => {
+export const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
+export const swipeSign = () => {
   const el = Object.assign(document.createElement('span'), { className: 'swipe' });
   el.append(document.querySelector('#seek-open svg')!.cloneNode(true));
   el.querySelector('use')!.setAttribute('href', '#i-reply');
@@ -62,7 +62,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
       if (choosing()) return;
       const i = now();
       const chat = get().chats.get(item.chat);
-      if (i?.id && i.content && chat && !blockedBy(get(), chat)) replyTo(i);
+      if (i?.id && i.content && !i.content.deleted && chat && !blockedBy(get(), chat)) replyTo(i);
     }, off.signal);
     if (fresh.delete(cid)) {
       messageIn(el, item.from === myself().username);
@@ -81,6 +81,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
     <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${loud}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
+      {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
       {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
@@ -88,24 +89,38 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
+          : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
           : c.kind === 'poll' ? <Poll item={item} />
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
+        {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
         <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
       <span className="tools">
-        {c && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
+        {c && !c.deleted && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
         <Button className="more" aria-label="Message options" title="More" onClick={(e) => openMenu(item, spot(e, e.currentTarget))}><Icon name="down" /></Button>
       </span>
     </li>
   );
 });
 
-const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
+export const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
   ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
+/** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
+function LinkCard({ text }: { text: string }) {
+  const href = text.includes('||') ? undefined : splitLinks(text)[1]; // chhupi hui baat ka unwan card na bata de
+  const info = useMemo(() => (href ? linkInfo(href) : null), [href]);
+  if (!info) return null;
+  return (
+    <a className="link-card" href={href} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
+      <span className="link-icon"><Icon name={info.icon} /></span>
+      <span className="link-main"><strong dir="auto">{info.title}</strong><span dir="ltr">{info.host}</span></span>
+    </a>
+  );
+}
 const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Exclude<Style, '|'>, string>;
 function show(p: Piece, i: number, group: boolean): React.ReactNode {
   if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;
@@ -117,7 +132,7 @@ function show(p: Piece, i: number, group: boolean): React.ReactNode {
 /** ||chhupi baat||: dabane tak dhundli. Ek dafa khuli to khuli. */
 function Spoiler({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  return open ? <span className="spoiler open">{children}</span>
+  return open ? <span className="spoiler shown">{children}</span>
     : <span className="spoiler" role="button" tabIndex={0} aria-label="Hidden text, tap to show" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}>{children}</span>;
 }
@@ -197,7 +212,7 @@ function Poll({ item }: { item: Item }) {
   );
 }
 
-function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
+export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
   const counts = new Map<string, string[]>();
@@ -217,7 +232,8 @@ function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
 }
 
 // ---------- photo, video, awaz, file ----------
-interface FileProps { item: Item; file: FileInfo; status: Status | null }
+/** fill: album ka khana, jo apni jagah poori bharta hai. */
+interface FileProps { item: Item; file: FileInfo; status: Status | null; fill?: boolean }
 function Attachment(p: FileProps) {
   if (p.item.content!.once) return <Once {...p} />;
   switch (p.item.content!.kind) {
@@ -251,8 +267,13 @@ const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
   <IconButton icon="close" className="halt" label={sending ? 'Cancel sending' : 'Cancel download'} onClick={stop} />
 );
 
-function Picture(p: FileProps) {
-  const { item, file } = p;
+const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
+function shapeOf(file: FileInfo): React.CSSProperties {
+  const [w, h] = [limit(file.w), limit(file.h)];
+  return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+}
+export function Picture(p: FileProps) {
+  const { item, file, fill } = p;
   const now = useProgress(p);
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
@@ -273,13 +294,11 @@ function Picture(p: FileProps) {
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
   }, [file.id, tries, waiting]);
-  const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
-  const [w, h] = [limit(file.w), limit(file.h)];
   const sending = isSending(item);
   return (
     <div className="parcel">
       <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
-        style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
+        style={fill ? undefined : shapeOf(file)}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
         {waiting && <span className="cover"><Ring part={0}><Icon name="save" /></Ring><small className="cut">{now.size}</small></span>}
         {!waiting && (now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
@@ -303,7 +322,30 @@ function Once(p: FileProps) {
     onClick={() => { if (!now.busy && !mine && !seen) void openOnce(item); }} />;
 }
 
-function Video(p: FileProps) {
+export function Video(p: FileProps) {
+  return p.file.thumb && p.file.w ? <Clip {...p} /> : <PlainVideo {...p} />;
+}
+/** Video ki tasveer, lambai aur play. File dabane par hi utarti hai, phir bari screen par chalti hai. */
+function Clip(p: FileProps) {
+  const { item, file, fill } = p;
+  const now = useProgress(p);
+  const sending = isSending(item);
+  const long = file.seconds ? minutes(Math.max(1, file.seconds)) : '';
+  const note = now.text ?? [long, hasFile(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
+  return (
+    <div className="parcel">
+      <Button className="picture clip" aria-label={now.busy ? `Video, ${now.text ?? now.percent}` : now.bad ? 'Load video again' : `Play video${long && `, ${long}`}`} style={fill ? undefined : shapeOf(file)}
+        onClick={(e) => { if (!now.busy) void openViewer(item, e.currentTarget); }}>
+        <img alt="" src={photoUrl(file.thumb!)} />
+        <span className="cover"><Ring part={now.busy ? now.part : 0}>{now.busy ? now.percent : <Icon name={now.bad ? 'save' : 'play'} />}</Ring>
+          {note && <small className="cut">{note}</small>}</span>
+      </Button>
+      {now.stop && <Stop stop={now.stop} sending={sending} />}
+    </div>
+  );
+}
+/** Purani app se aayi, ya jis ki tasveer nahi ban saki. */
+function PlainVideo(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
   const [url, setUrl] = useState<string>();

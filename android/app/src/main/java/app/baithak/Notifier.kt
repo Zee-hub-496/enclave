@@ -23,6 +23,7 @@ class Notifier(private val context: Context) {
     init {
         manager.createNotificationChannel(
             NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
         )
@@ -69,7 +70,9 @@ class Notifier(private val context: Context) {
             // Apna group, warna Android khud group banata hai jo messages parhne ke baad bhi khali reh jata hai.
             .setGroup(c.chat)
             .setAutoCancel(true)
-        val locked = builder().setContentTitle("Enclave").setContentText(if (c.chat == REQUESTS) "Contact request" else "New message").build()
+        val locked = builder().setContentTitle("Enclave").setContentText(
+            when { c.chat == REQUESTS -> "Contact request"; c.chat.startsWith(JOIN) -> "Group request"; else -> "New message" },
+        ).build()
         manager.notify(
             c.chat, MESSAGE_ID,
             builder().setContentTitle(c.title).setContentText(text).setNumber(c.count)
@@ -85,6 +88,21 @@ class Notifier(private val context: Context) {
             .setContentText("You will not be notified of new messages until you do.")
             .setContentIntent(openApp(null)).setAutoCancel(true).build(),
     )
+
+    /** Settings ka test: server se aaya, is liye app khuli ho tab bhi dikhta hai. */
+    fun test() = manager.notify(
+        TEST_ID,
+        Notification.Builder(context, MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.teal))
+            .setContentTitle("Enclave")
+            .setContentText("Notifications are working on this phone.")
+            .setContentIntent(openApp(null)).setAutoCancel(true).build(),
+    )
+
+    /** Phone ne ijazat di hui hai, aur "Messages" wali qism bhi band nahi? */
+    val allowed get() = manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(MESSAGES)?.importance != NotificationManager.IMPORTANCE_NONE
 
     fun clear() = manager.cancelAll()
 
@@ -103,22 +121,28 @@ class Notifier(private val context: Context) {
         private const val MESSAGE_ID = 1
         private const val SIGN_IN_ID = 2
         const val CONNECTION_ID = 3
+        private const val TEST_ID = 4
         private const val REQUESTS = "requests"
+        private const val JOIN = "join:"
 
         /** /api/me ke jawab se: kis chat mein kitne messages bina parhe hain. */
         fun parse(json: String, known: String): List<Unread> {
             val data = JSONObject(json)
             val names = data.getJSONArray("members").objects().associate { it.getString("username") to it.getString("name") }
             val local = JSONArray(known).objects().associateBy { it.getString("id") }
-            return data.getJSONArray("chats").objects().map { c ->
+            return data.getJSONArray("chats").objects().flatMap { c ->
                 val id = c.getString("id")
                 val group = c.getString("kind") == "group"
                 val last = c.optJSONObject("last")
                 val sender = names[last?.optString("from").orEmpty()]
-                Unread(
-                    id, local[id]?.getString("name") ?: (if (group) "Group" else sender) ?: "Enclave",
-                    sender.takeIf { group }, c.getInt("unread"), last?.getLong("id") ?: 0, local[id]?.getBoolean("muted") ?: false,
-                )
+                val title = local[id]?.getString("name") ?: (if (group) "Group" else sender) ?: "Enclave"
+                val muted = local[id]?.getBoolean("muted") ?: false
+                // Group chalane wale ko: link se aaye log jo manzoori chahte hain.
+                val asking = c.optJSONArray("asking")?.let { a ->
+                    val text = if (a.length() == 1) "${names[a.getString(0)] ?: "Someone"} wants to join" else "${a.length()} people want to join"
+                    Unread(JOIN + id, title, null, a.length(), c.optLong("askedAt"), muted, text)
+                }
+                listOfNotNull(Unread(id, title, sender.takeIf { group }, c.getInt("unread"), last?.getLong("id") ?: 0, muted), asking)
             } + requests(data.optJSONArray("requests")?.objects().orEmpty())
         }
 

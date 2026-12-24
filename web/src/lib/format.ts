@@ -21,6 +21,11 @@ export function lastSeen(ts: number, now = Date.now()) {
   const day = dayName(ts, now);
   return `Last seen ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : `on ${day}`} at ${clock(ts)}`;
 }
+/** Story kitni purani hai. 24 ghante se zyada kabhi nahi hoti. */
+export function ageText(ts: number, now = Date.now()) {
+  const m = Math.floor((now - ts) / 60_000);
+  return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
+}
 
 export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 /** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */
@@ -61,6 +66,7 @@ export const plain = (text: string): string => {
 };
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
+  if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';
@@ -69,9 +75,52 @@ export function previewOf(c: Content | null | undefined) {
   return c.kind === 'file' ? c.file?.name ?? 'File' : LABEL[c.kind];
 }
 
-export const isBigEmoji = (text: string) => /^(\p{Extended_Pictographic}\uFE0F?){1,3}$/u.test(text);
+// Aik emoji: jhanda, number wala dabba, ya tasveer (jild ke rang aur jure hue emoji samet, jaise khandan)
+const ONE = String.raw`(?:\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)`;
+const BIG = new RegExp(`^${ONE}{1,3}$`, 'u');
+export const isBigEmoji = (text: string) => BIG.test(text);
+export const emojiIn = (text: string) => text.match(new RegExp(ONE, 'gu')) ?? [];
 /** Taaq (odd) jagah wale tukre links hain. */
 export const splitLinks = (text: string) => text.split(/(https?:\/\/[^\s<>"']+)/g);
+export interface LinkInfo { host: string; title: string; icon: 'video' | 'photo' | 'file' | 'pin' | 'at' | 'play' | 'copy' }
+const SITES: [RegExp, LinkInfo['icon'], (path: string[], query: URLSearchParams) => string | undefined][] = [
+  [/^(m\.|music\.)?youtube\.com$/, 'video', ([a, b], q) => (q.has('v') ? 'YouTube video' : a === 'shorts' ? 'YouTube Short' : a === 'playlist' ? 'YouTube playlist' : a === 'live' ? 'YouTube live' : a?.startsWith('@') ? a : a === 'channel' || a === 'c' ? b : undefined)],
+  [/^youtu\.be$/, 'video', ([a]) => a && 'YouTube video'],
+  [/^github\.com$/, 'copy', ([owner, repo, kind, n]) => (repo ? `${owner}/${repo}${kind === 'pull' && n ? `, pull request ${n}` : kind === 'issues' && n ? `, issue ${n}` : ''}` : owner)],
+  [/(^|\.)wikipedia\.org$/, 'file', ([a, b]) => (a === 'wiki' ? b?.replace(/_/g, ' ') : undefined)],
+  [/^maps\.app\.goo\.gl$|^maps\.google\./, 'pin', () => 'Map location'],
+  [/^google\.[a-z.]+$/, 'pin', ([a, b, c]) => (a !== 'maps' ? undefined : b === 'place' && c ? c.replace(/\+/g, ' ') : 'Map location')],
+  [/^docs\.google\.com$/, 'file', ([a]) => ({ document: 'Google document', spreadsheets: 'Google spreadsheet', presentation: 'Google slides', forms: 'Google form' })[a ?? '']],
+  [/^drive\.google\.com$/, 'file', ([, b]) => (b === 'folders' ? 'Google Drive folder' : 'Google Drive file')],
+  [/^instagram\.com$/, 'photo', ([a]) => (a === 'p' ? 'Instagram post' : a === 'reel' || a === 'reels' ? 'Instagram reel' : a && `@${a}`)],
+  [/^(vm\.|vt\.)?tiktok\.com$/, 'video', ([a]) => (a?.startsWith('@') ? `${a} on TikTok` : a && 'TikTok video')],
+  [/^(x|twitter)\.com$/, 'at', ([a, b]) => a && (b === 'status' ? `Post by @${a}` : `@${a}`)],
+  [/^open\.spotify\.com$/, 'play', (path) => ({ track: 'Song on Spotify', album: 'Album on Spotify', playlist: 'Playlist on Spotify', episode: 'Podcast on Spotify', artist: 'Artist on Spotify' })[path.at(-2) ?? '']],
+];
+/**
+ * Link ka chhota taaruf, sirf uske apne pate se. Website se kuch nahi mangwate: warna us website ya hamare server ko pata chalta ke kisi ne yeh link bheja ya dekha.
+ * null: pate mein parhne layak kuch nahi, saada link kaafi hai.
+ */
+export function linkInfo(link: string): LinkInfo | null {
+  let url: URL;
+  try { url = new URL(link); } catch { return null; }
+  const host = url.hostname.replace(/^www\./, '');
+  if (host.length > 60 || url.username || url.password) return null;
+  const clean = (part: string) => {
+    let text = part;
+    try { text = decodeURIComponent(part); } catch { /* adhoora % code: jaisa hai waisa */ }
+    return text.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, ''); // chhupe hue nishan likhai ka rukh badal kar dhoka de sakte hain
+  };
+  const path = url.pathname.split('/').filter(Boolean).map(clean);
+  const site = SITES.find(([at]) => at.test(host));
+  let title = site?.[2](path, url.searchParams);
+  if (!site) { // khabar ya blog: aakhri hissa aksar unwan hota hai
+    const words = (path.at(-1) ?? '').replace(/\.(html?|php|aspx?)$/i, '').split(/[-_+ ]+/).filter((w) => w && !/^\d+$/.test(w));
+    if (words.length >= 3) title = words.join(' ').replace(/^./u, (c) => c.toUpperCase());
+  }
+  title = title?.trim().slice(0, 120);
+  return title ? { host, title, icon: site?.[1] ?? 'file' } : null;
+}
 // Log aksar poora link paste karte hain, sirf code nahi.
 export const codeFrom = (text: string) => text.trim().split('invite=').at(-1)!;
 export const isUsername = (v: string) => /^[a-z0-9_]{3,20}$/.test(v);

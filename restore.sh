@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] || { echo "Run it like this: sudo bash restore.sh"; exit 1; }
 NAME=baithak
-BACKUPS="$(dirname "$PWD")/enclave-backups"
+BACKUPS="${ENCLAVE_BACKUPS:-$(dirname "$PWD")/enclave-backups}"
 
 if [ $# = 0 ]; then
   echo "Backups in $BACKUPS:"

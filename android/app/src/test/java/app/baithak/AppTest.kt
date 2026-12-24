@@ -1,6 +1,7 @@
 package app.baithak
 
 import android.app.NotificationManager
+import android.app.job.JobScheduler
 import android.content.Context
 import android.net.Uri
 import org.junit.Assert.*
@@ -21,7 +22,7 @@ class AppTest {
         val web = WebAssets(context.assets, "https://chat.example")
         fun get(url: String) = web.respond(Uri.parse(url))
         assertNull(get("https://chat.example/api/me"))
-        for (f in listOf("", "app.js", "theme.js", "sodium.js", "index.css", "vendor/libsodium.js", "vendor/sodium.js", "pentagon.svg", "cap.svg", "baloo.woff2", "anek.woff2", "icon.svg")) {
+        for (f in listOf("", "app.js", "emoji.js", "theme.js", "sodium.js", "index.css", "vendor/libsodium.js", "vendor/sodium.js", "pentagon.svg", "cap.svg", "baloo.woff2", "baloo-urdu.woff2", "icon.svg")) {
             val r = get("https://chat.example/$f")!!
             assertEquals(f, 200, r.statusCode)
             assertTrue(r.responseHeaders["Content-Security-Policy"]!!.contains("script-src 'self'"))
@@ -55,6 +56,12 @@ class AppTest {
         assertTrue("Enclave|Zara wants to add you as a contact" in texts())
         n.update(Notifier.parse("""{"members":[],"chats":[]}""", "[]"), appVisible = false)
         assertEquals(2, shown.size)
+        fun join(list: String) = Notifier.parse("""{"members":[{"username":"zara","name":"Zara"}],"chats":[
+            {"id":"g:abc","kind":"group","unread":0,"last":null,"asking":[$list],"askedAt":60}]}""", known).filter { it.chat.startsWith("join:") }
+        n.update(join("\"zara\""), appVisible = false)
+        assertTrue("Chai|Zara wants to join" in texts())
+        n.update(join(""), appVisible = false)
+        assertEquals(2, shown.size)
 
         n.clear()
         n.update(chats, appVisible = false)
@@ -66,5 +73,23 @@ class AppTest {
         assertEquals(0, shown.size)
         n.update(listOf(one.copy(count = 1, lastId = 10)), appVisible = true)
         assertEquals(0, shown.size)
+
+        n.test()
+        assertEquals(setOf("Enclave|Notifications are working on this phone."), texts())
+    }
+
+    @Test fun ijazatAurPehredar() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(Notifier(context).allowed)
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertFalse(Notifier(context).allowed)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        WatchJob.start(context)
+        WatchJob.start(context)
+        val job = jobs.allPendingJobs.single()
+        assertTrue(job.isPeriodic && job.isPersisted)
+        assertEquals(15 * 60_000L, job.intervalMillis)
+        WatchJob.stop(context)
+        assertEquals(0, jobs.allPendingJobs.size)
     }
 }

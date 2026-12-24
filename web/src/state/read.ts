@@ -1,8 +1,9 @@
 // Server se aaya hua band data kholna. Dost ka app badla hua bhi ho sakta hai: har cheez ki shakal jaanchte hain.
+import { readLook } from '../lib/look';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
 import type { GroupInfo, Star } from '../lib/local';
-import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, Reaction, Sealed, Vote } from '../types';
+import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
 
 export interface Eyes { me: Me; people: ReadonlyMap<string, Person> }
 const KINDS = new Set(['text', 'image', 'video', 'voice', 'file', 'poll', 'sticker']);
@@ -18,6 +19,7 @@ export function sharedWith({ me, people }: Eyes, username: string): Uint8Array |
 }
 
 export const MAX_OPTIONS = 10;
+export const MAX_STORY = 300; // harf
 export function checked(c: unknown): Content | null {
   if (!isObject(c) || !KINDS.has(c.kind as string)) return null;
   const kind = c.kind as Kind;
@@ -43,11 +45,18 @@ export function checked(c: unknown): Content | null {
   const reply = isObject(c.reply) ? { cid: text(c.reply.cid), from: text(c.reply.from), text: text(c.reply.text) } : null;
   return { kind, text: kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }),
     ...(kind === 'poll' && c.multi === true && { multi: true }), ...(kind === 'poll' && number(c.closes) > 0 && { closes: number(c.closes) }),
-    ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }), ...(c.silent === true && { silent: true }) };
+    ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }), ...(c.silent === true && { silent: true }),
+    ...((kind === 'image' ? c.once !== true : kind === 'video' && !!file?.thumb) && text(c.album) && { album: text(c.album).slice(0, 40) }) };
 }
 
+/** Mitaye hue message ki is device par rakhi nakal (sitara, yaad dihani) bhi mitao, chahe khabar baad mein aaye. */
+let forgetGone: (cid: string) => void = () => {};
+export const onGone = (fn: (cid: string) => void) => { forgetGone = fn; };
 export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   const me = eyes.me.username;
+  // Sab ke liye mitaya hua: kholne ko kuch nahi, sirf "This message was deleted".
+  if (raw.gone) forgetGone(raw.cid);
+  if (raw.gone) return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, content: { kind: 'text', text: '', deleted: true }, reactions: [], votes: [] };
   let content: unknown = null;
   if (raw.v1) {
     const peer = raw.chat.split(':').find((u) => u !== me)!;
@@ -76,6 +85,22 @@ export function readMessage(eyes: Eyes, raw: RawMessage): Item {
   return { id: raw.id, chat: raw.chat, cid: raw.cid, from: raw.from, ts: raw.ts, edited: raw.edited, expires: raw.expires ?? null, content: good, reactions, votes, ...(raw.opened && { opened: raw.opened }) };
 }
 
+/** Story kholna. Adhuri ya kisi aur ke naam ki ho to null: aisi khirki dikhti hi nahi. */
+export function readStory(eyes: Eyes, raw: RawStory): Story | null {
+  const shared = sharedWith(eyes, raw.from);
+  const c = shared && crypt.unseal(raw, { from: raw.from, chat: 'stories' }, shared);
+  if (!c || c.kind !== 'story') return null;
+  const kind = c.form;
+  if (kind !== 'text' && kind !== 'image' && kind !== 'video') return null;
+  const inside = checked({ kind, text: text(c.text), file: c.file });
+  if (!inside || (kind === 'text' && !inside.text.trim())) return null;
+  const tint = number(c.tint);
+  return {
+    id: raw.id, cid: raw.cid, from: raw.from, ts: raw.ts, expires: raw.expires, seen: raw.seen, views: raw.views ?? [],
+    kind, text: inside.text.slice(0, MAX_STORY), tint: Number.isInteger(tint) && tint >= 0 && tint < 8 ? tint : 0, preview: text(c.preview), ...(inside.file && { file: inside.file }),
+  };
+}
+
 /** Sitara lagi nakal kholna. Sirf meri apni key se khulti hai. */
 export function readStar(me: Me, cid: string, star: Star): Content | null {
   return checked(crypt.unseal({ cid, box: star.box, key: star.key }, { from: me.username, chat: 'starred' }, me.self));
@@ -83,7 +108,7 @@ export function readStar(me: Me, cid: string, star: Star): Content | null {
 
 export function readProfile(sealed: Sealed | null | undefined, from: string, shared: Uint8Array | null) {
   const p = sealed && shared && crypt.unseal(sealed, { from, chat: 'profile' }, shared);
-  return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about) } : null;
+  return p ? { photo: typeof p.photo === 'string' ? p.photo : null, about: text(p.about), look: readLook(p.look) } : null;
 }
 
 type Profile = ReturnType<typeof readProfile>;

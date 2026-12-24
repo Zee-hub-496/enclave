@@ -1,13 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { clock, dayName, hue } from '../lib/format';
+import { clock, dayName } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS } from '../state/actions';
+import { goToMessage, loadEverything, MAX_FOLDERS, setCompact } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
-import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { NotifyStrip } from '../dialogs/Notifications';
+import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
+import { Stories } from './Stories';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
@@ -23,6 +25,19 @@ function Tally() {
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 || s.marked[c.id]).length);
   const parts = [online && `${online} online`, unread && `${unread} unread`].filter(Boolean);
   return <p id="tally" className="tally">{parts.join(', ')}</p>;
+}
+/** Do alag deewarein: chats aur stories. */
+function Rooms() {
+  const tab = useApp((s) => s.tab);
+  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
+  const compact = useApp((s) => s.compact);
+  const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const room = (id: typeof tab, label: string, count: number, what: string) => (
+    <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
+      {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
+  );
+  return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
+    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
 function rowsOf(spans: number[], columns: number) {
@@ -48,6 +63,7 @@ export function Sidebar() {
   const offline = useApp((s) => s.offline);
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
+  const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
   const [busy, setBusy] = useState(false);
   /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
   const refresh = async () => {
@@ -55,7 +71,7 @@ export function Sidebar() {
     setBusy(true);
     setSearch('');
     setFilter('all');
-    set({ info: null, sheet: null, settings: false, picked: null });
+    set({ info: null, sheet: null, settings: null, picked: null });
     if (get().current) closeChat();
     document.getElementById('chats')?.scrollTo({ top: 0 });
     try {
@@ -70,11 +86,12 @@ export function Sidebar() {
       <header className="side-head">
         <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
-        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && !stored && filter === 'all'}>
+        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={stories || (!many && !stored && filter === 'all')}>
           {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
         </div>
       </header>
-      {Object.keys(folders).length > 0 && (
+      <Rooms />
+      {!stories && Object.keys(folders).length > 0 && (
         <div id="folders" className="filters folders" role="group" aria-label="Folders">
           {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
           {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
@@ -82,7 +99,8 @@ export function Sidebar() {
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      <ChatList search={search} filter={filter} />
+      {!offline && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
+      {stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
       <Ground>
         <div className="search"><Icon name="search" />
@@ -110,7 +128,7 @@ function Ground({ children }: { children: ReactNode }) {
       <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
-      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
+      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
         <Avatar photo={me.photo} seed={me.username} className="tiny" /></Button>
     </div>
   );
@@ -124,6 +142,7 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
     .filter((c) => search.trim() || (!isRemoved({ removed, current }, c)
       && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, marked, filter, search]);
   const nav = useRef<HTMLElement>(null);
+  const compact = useApp((s) => s.compact) && list.length > 0;
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
   const beside = !!current;
@@ -140,13 +159,13 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
     const watch = new ResizeObserver(count);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [beside]);
+  }, [beside, compact]);
   const alone = !list.length && !search.trim() && filter === 'all';
-  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread ? Math.min(2, wall.columns) : 1)), wall.columns);
+  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread && !compact ? Math.min(2, wall.columns) : 1)), wall.columns);
   const fits = rows <= Math.floor(wall.rows);
-  useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200);
+  useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200, compact);
   return (
-    <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
+    <nav id="chats" ref={nav} className={`chats${compact ? ' compact' : ''}${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived']} />}
     </nav>
@@ -202,7 +221,8 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
 
 /** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
 type Place = [x: number, y: number, high: number, wide: number];
-function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean) {
+function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean, compact: boolean) {
+  const wasCompact = useRef(compact);
   const places = useRef(new Map<Element, Place>());
   const last = useRef<{ current: string | null; scroll: number }>({ current: null, scroll: 0 });
   useEffect(() => {
@@ -213,6 +233,8 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
   }, []);
   useLayoutEffect(() => {
     if (!parent.current!.offsetWidth) return; // phone par chat ke waqt list chhupi hoti hai
+    if (wasCompact.current !== compact) places.current = new Map(); // shakal hi badal gayi: khiskana nahi, nayi list
+    wasCompact.current = compact;
     const was = places.current;
     const nav = parent.current!;
     // Jis khirki se kaam hai (khuli hui, ya jise abhi band kiya) woh jagah badal kar nazar se ojhal ya aadhi na rahe.
@@ -246,7 +268,7 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
       }
     }
     places.current = now;
-  }, [order]);
+  }, [order, compact]);
 }
 
 const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolean }) {
@@ -261,6 +283,8 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const markedOn = useApp((s) => !!s.marked[chat.id]);
   const first = useApp((s) => !!s.front[chat.id]);
   const draft = useApp((s) => (open ? '' : s.drafts.get(chat.id)?.text.trim()));
+  const compact = useApp((s) => s.compact);
+  const tint = useApp((s) => tintOf(s, chat.id));
   const { last } = chat;
   const mine = last?.from === me.username;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
@@ -269,7 +293,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread || markedOn ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${tint}${chat.unread || markedOn ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">

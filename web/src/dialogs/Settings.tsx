@@ -1,84 +1,157 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { appLock, lessData, native } from '../lib/local';
+import { hue, sizeText } from '../lib/format';
+import { appLock, lessData } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import type { Theme } from '../types';
-import { checkPin, choosePhoto, removePin, setPin } from '../state/actions';
-import { keepPush } from '../state/notify';
+import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
+import { dropPages, keptSize } from '../state/keep';
+import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
-import { ask, get, set, useApp, useMe } from '../state/store';
+import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
 import { resync, saveProfile, signOut } from '../state/sync';
-import { setTheme } from '../state/theme';
+import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
 import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
 import { Install } from '../ui/Install';
+import { needsHelp } from './Notifications';
 
-const close = () => set({ settings: false });
+const close = () => set({ settings: null });
+const go = (settings: SettingsPage) => set({ settings });
+const TITLES: Record<SettingsPage, string> = { home: 'Settings', profile: 'Profile', look: 'Appearance', privacy: 'Privacy', storage: 'Storage and data' };
 
+/** Pehle fehrist, phir har hissa apne safhe par. Escape aur phone ka back button safhe se fehrist par, aur wahan se bahar. */
 export function Settings() {
-  const open = useApp((s) => s.settings);
+  const page = useApp((s) => s.settings);
   return (
-    <Dialog id="settings" className="page left" labelledby="settings-title" open={open} onClose={close}>
-      {open && <>
-        <header className="page-head"><Button className="icon" aria-label="Close" data-close onClick={close}><Icon name="back" /></Button><h2 id="settings-title">Settings</h2></header>
-        <Profile />
-        <Appearance />
-        <DataUse />
-        <Privacy />
-        <Rest />
-      </>}
+    <Dialog id="settings" className="page left" labelledby="settings-title" open={!!page} onClose={close} onBack={() => (get().settings === 'home' ? close() : go('home'))}>
+      {page && <Pages page={page} />}
     </Dialog>
+  );
+}
+function Pages({ page }: { page: SettingsPage }) {
+  const was = useRef(page);
+  const top = useRef<HTMLButtonElement>(null);
+  // Safha badle to upar se shuru, aur keyboard wahin: andar jate waqt back par, wapas aate waqt usi qataar par.
+  useLayoutEffect(() => {
+    if (was.current === page) return;
+    const from = page === 'home' ? document.getElementById(`settings-${was.current}`) : null;
+    was.current = page;
+    top.current!.closest('dialog')!.scrollTop = 0;
+    (from ?? top.current!).focus({ preventScroll: !from });
+  }, [page]);
+  const home = page === 'home';
+  return (
+    <>
+      <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
+      <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
+        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : <Storage />}
+      </div>
+    </>
+  );
+}
+
+const MODES: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
+const COLOUR_NAMES: Record<Skin['paint'], string> = { enclave: 'Enclave', ocean: 'Ocean', forest: 'Forest', grape: 'Grape', rose: 'Rose', clay: 'Clay' };
+const SIZE_NAMES: Record<Skin['text'], string> = { small: 'Small', normal: 'Normal', large: 'Large', huge: 'Largest' };
+
+function Home() {
+  const me = useMe();
+  const server = useApp((s) => s.server);
+  const starred = useApp((s) => Object.keys(s.stars).length);
+  const skin = useApp((s) => s.skin);
+  const logout = async () => {
+    if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
+    try {
+      await api('logout', {});
+    } catch (e) {
+      if (codeOf(e) === 'offline') return toast(errorText(e));
+    }
+    signOut();
+  };
+  return (
+    <>
+      <Button id="settings-profile" className="me-card" onClick={() => go('profile')}>
+        <Avatar photo={me.photo} seed={me.username} />
+        <span className="row-main"><strong className="cut" dir="auto">{me.name}</strong><small className="cut" dir="auto">{me.about || `@${me.username}`}</small><span className="me-edit">Edit profile and character</span></span>
+      </Button>
+      <div className="lines">
+        <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
+        <Line id="notify-open" icon="bell" note={needsHelp(health()) ? 'Needs attention' : health().allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
+        <Line id="settings-privacy" icon="lock" onClick={() => go('privacy')}>Privacy</Line>
+        <Line id="settings-storage" icon="folder" onClick={() => go('storage')}>Storage and data</Line>
+      </div>
+      <div className="lines">
+        <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
+        {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
+          onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
+        <Install className="line-install" />
+      </div>
+      <div className="lines"><Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line></div>
+    </>
   );
 }
 
 function Profile() {
   const me = useMe();
-  const [photo, setPhoto] = useState(me.photo);
+  const [picked, setPicked] = useState<string | null>(); // undefined: photo nahi chheri
   const [changed, setChanged] = useState(false);
+  const photo = picked === undefined ? me.photo : picked;
+  useEffect(() => setPicked(undefined), [me.photo, JSON.stringify(me.look)]); // character abhi mehfooz hua: purani chuni hui photo us ke upar na lage
+  const use = (p: string | null) => { setPicked(p); setChanged(true); };
   const { busy, error, onSubmit } = useForm(async ({ name = '', about = '' }) => {
     if (!name.trim()) throw failure('bad_name');
-    await saveProfile(name.trim(), photo, about.trim());
-    close();
+    await saveProfile({ name: name.trim(), photo, about: about.trim(), look: me.look });
+    go('home');
     await resync();
   });
   return (
-    <form id="profile-form" className={`profile${changed ? ' changed' : ''}`} noValidate onSubmit={onSubmit} onInput={() => setChanged(true)}>
-      <Button id="my-photo" className="photo-pick" aria-label="Change your photo" onClick={() => choosePhoto((p) => { setPhoto(p); setChanged(true); })}>
-        <Avatar photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
-      <p id="my-username" className="hint">@{me.username}</p>
-      <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
-      <label>Status <input name="about" maxLength={120} dir="auto" placeholder="For example: At work" autoComplete="off" defaultValue={me.about} /></label>
-      {error}
-      <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-    </form>
+    <>
+      <form id="profile-form" className={`profile${changed ? ' changed' : ''}`} noValidate onSubmit={onSubmit} onInput={() => setChanged(true)}>
+        <Button id="my-photo" className="photo-pick" aria-label="Change your photo" onClick={() => choosePhoto(use)}>
+          <Avatar photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
+        <div className="row"><Button id="character-open" className="quiet" onClick={() => set({ character: true })}>{photo ? 'Use a character' : 'Edit character'}</Button>
+          {photo && <Button id="photo-remove" className="quiet" onClick={() => use(null)}>Remove photo</Button>}</div>
+        <p id="my-username" className="hint">@{me.username}</p>
+        <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
+        <label>Status <input name="about" maxLength={120} dir="auto" placeholder="For example: At work" autoComplete="off" defaultValue={me.about} /></label>
+        {error}
+        <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </form>
+      {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
+    </>
   );
 }
 
-const THEMES: [Theme, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
 function Appearance() {
-  const theme = useApp((s) => s.theme);
+  const { theme, paint, black, text } = useApp((s) => s.skin);
+  const compact = useApp((s) => s.compact);
+  const me = useMe();
   return (
-    <div className="lines">
-      <fieldset id="appearance" className="segments"><legend>Appearance</legend>
-        {THEMES.map(([value, label]) => (
-          <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} /><span>{label}</span></label>
+    <>
+      <div className={`sample k${me.look?.colour ?? hue(me.username)}`} aria-hidden="true">
+        <Avatar photo={me.photo} seed={me.username} /><p>This is how your messages look.</p><p className="mine">Perfect, I like it!</p>
+      </div>
+      <fieldset id="text-size" className="segments four"><legend>Text size</legend>
+        {SIZES.map((value) => <label key={value}><input type="radio" name="text-size" value={value} checked={text === value} onChange={() => setSkin({ text: value })} /><span>{SIZE_NAMES[value]}</span></label>)}
+      </fieldset>
+      <fieldset id="paints" className="segments"><legend>Colours</legend>
+        {PAINTS.map((value) => <label key={value}><input type="radio" name="paint" value={value} checked={paint === value} onChange={() => setSkin({ paint: value })} /><span data-paint={value}><i /><i />{COLOUR_NAMES[value]}</span></label>)}
+      </fieldset>
+      <fieldset id="appearance" className="segments"><legend>Light or dark</legend>
+        {MODES.map(([value, label]) => <label key={value}><input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setSkin({ theme: value })} /><span>{label}</span></label>)}
+      </fieldset>
+      <Button id="black" className="line" role="switch" aria-checked={black} disabled={theme === 'light'} onClick={() => setSkin({ black: !black })}>
+        <Icon name="sun" /><span>Pure black when dark</span><i className="switch" /></Button>
+      <p className="hint privacy-note">Easier on the eyes at night, and saves battery on AMOLED screens.</p>
+      <fieldset id="list-size" className="segments two"><legend>Chat list</legend>
+        {([[false, 'Large'], [true, 'Compact']] as const).map(([value, label]) => (
+          <label key={label}><input type="radio" name="list-size" value={label} checked={compact === value} onChange={() => setCompact(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
-    </div>
-  );
-}
-
-/** Dheeme ya mehnge internet ke liye. Sirf is device par. */
-function DataUse() {
-  const on = useApp((s) => s.lessData);
-  return (
-    <div id="data-use" className="lines">
-      <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
-        <Icon name="save" /><span>Use less data</span><i className="switch" /></Button>
-      <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
-    </div>
+      <p className="hint privacy-note">Appearance is saved on this device only.</p>
+    </>
   );
 }
 
@@ -93,9 +166,11 @@ function Privacy() {
       await resync();
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
+  const blocked = useApp((s) => s.server.blocked.length);
   return (
+    <>
     <div id="privacy" className="lines">
-      <h3>Privacy</h3>
+      <h3>What others can see</h3>
       <Button id="hide-presence" className="line" role="switch" aria-checked={me.hidePresence} disabled={busy} onClick={() => void save({ hidePresence: !me.hidePresence })}>
         <Icon name="eye" /><span>Hide online and last seen</span><i className="switch" /></Button>
       <Button id="no-receipts" className="line" role="switch" aria-checked={me.noReceipts} disabled={busy} onClick={() => void save({ noReceipts: !me.noReceipts })}>
@@ -104,45 +179,47 @@ function Privacy() {
         <Icon name="edit" /><span>Hide "typing…"</span><i className="switch" /></Button>
       <p className="hint privacy-note">If you hide online and last seen or read receipts, you cannot see them for other people either.</p>
     </div>
+    <div className="lines">
+      <h3>Security</h3>
+      <Line id="pin-open" icon="shield" note={appLock.get() ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>App lock</Line>
+      <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
+      <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
+    </div>
+    </>
   );
 }
 
-function Rest() {
-  const me = useMe();
-  const [locking] = useState(() => appLock.get() !== null);
+function Storage() {
+  const on = useApp((s) => s.lessData);
   const server = useApp((s) => s.server);
-  const starred = useApp((s) => Object.keys(s.stars).length);
-  const [canAsk, setCanAsk] = useState(!native && !!window.Notification && Notification.permission === 'default');
-  const notify = async () => {
-    await Notification.requestPermission();
-    setCanAsk(false);
-    void keepPush();
-  };
-  const logout = async () => {
-    if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
+  const [size, setSize] = useState<{ chats: number; bytes: number } | null>(null);
+  const measure = () => keptSize().then(setSize, () => {}); // private window mein yeh jagah hoti hi nahi
+  useEffect(() => { void measure(); }, []);
+  const clear = async () => {
+    if (!await ask('Clear the chats saved on this device? Nothing is deleted from your account. Until you open a chat again with internet, it cannot be read offline.', 'Clear')) return;
     try {
-      await api('logout', {});
-    } catch (e) {
-      if (codeOf(e) === 'offline') return toast(errorText(e));
-    }
-    signOut();
+      await dropPages();
+      toast('Saved chats cleared from this device.');
+    } catch { toast('The saved chats could not be cleared. Try again.'); }
+    await measure();
   };
   return (
     <>
       <div className="lines">
-        {canAsk && <Line id="web-notify" icon="bell" onClick={() => void notify()}>Turn on notifications</Line>}
-        <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: false, info: { view: 'starred' } })}>Starred messages</Line>
-        {server.blocked.length > 0 && <Line id="blocked" icon="block" note={server.blocked.length} onClick={() => set({ settings: false, info: { view: 'blocked' } })}>Blocked people</Line>}
-        {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
-          onClick={() => set({ settings: false, info: { view: 'admin' } })}>Admin</Line>}
-        <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>
-        <Install className="line-install" />
+        <h3>On this device</h3>
+        <p className="line"><Icon name="save" /><span id="kept">Chats saved for offline reading</span><small>{size ? (size.chats ? sizeText(size.bytes) : 'None') : ''}</small></p>
+        <Line id="clear-kept" icon="bin" disabled={!size?.chats} onClick={() => void clear()}>Clear saved chats</Line>
+        <p className="hint privacy-note">The latest messages of your recent chats, kept encrypted so that Enclave opens quickly and works offline.</p>
+      </div>
+      <div id="data-use" className="lines">
+        <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
+          <Icon name="photo" /><span>Use less data</span><i className="switch" /></Button>
+        <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
       </div>
       <div className="lines">
-        <Line id="password-open" icon="lock" onClick={() => set({ settings: false, password: true })}>Change password</Line>
-        <Line id="pin-open" icon="shield" note={locking ? 'On' : 'Off'} onClick={() => set({ settings: false, pin: true })}>App lock</Line>
-        <Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line>
-        {!me.isAdmin && <Line id="delete-open" icon="bin" danger onClick={() => set({ settings: false, deleting: true })}>Delete my account</Line>}
+        <h3>On the server</h3>
+        <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>
+        <p className="line"><Icon name="file" /><span>Largest file you can send</span><small>{sizeText(server.maxFile)}</small></p>
       </div>
     </>
   );
@@ -219,10 +296,11 @@ function PinForm() {
   );
 }
 
-/** Taale ka parda: app ke upar, PIN ke baghair kuch nazar nahi aata. */
+/** Taale ka parda. Modal dialog, taake khule hue dabbon ke bhi upar aaye aur peeche keyboard se bhi kuch na chale. */
 export function LockScreen() {
   const locked = useApp((s) => s.locked && s.phase === 'app');
   const [error, setError] = useState('');
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     let away = 0;
     const watch = () => {
@@ -232,22 +310,26 @@ export function LockScreen() {
     document.addEventListener('visibilitychange', watch);
     return () => document.removeEventListener('visibilitychange', watch);
   }, []);
-  if (!locked) return null;
+  useLayoutEffect(() => {
+    if (locked) ref.current!.showModal(); else ref.current!.close();
+  }, [locked]);
   const unlock = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const box = e.currentTarget.elements.namedItem('pin') as HTMLInputElement;
     if (checkPin(box.value)) { setError(''); set({ locked: false }); } else { setError('That PIN is not correct.'); box.value = ''; }
   };
-  return (
-    <div id="lock" className="lock" role="dialog" aria-modal="true" aria-labelledby="lock-title">
-      <form className="lock-box" onSubmit={unlock}>
-        <h2 id="lock-title">Enclave is locked</h2>
-        <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus /></label>
-        <p className="error" role="alert">{error}</p>
-        <button className="primary">Unlock</button>
-        <Button className="quiet" onClick={() => signOut()}>Forgot PIN? Log out</Button>
-      </form>
-    </div>
+  return ( // do dafa Escape par browser poochhe baghair band kar deta hai: foran wapas
+    <dialog id="lock" ref={ref} className="lock" aria-labelledby="lock-title" onCancel={(e) => e.preventDefault()} onClose={() => { if (get().locked && !ref.current?.open) ref.current?.showModal(); }}>
+      {locked && (
+        <form className="lock-box" onSubmit={unlock}>
+          <h2 id="lock-title">Enclave is locked</h2>
+          <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus /></label>
+          <p className="error" role="alert">{error}</p>
+          <button className="primary">Unlock</button>
+          <Button className="quiet" onClick={() => signOut()}>Forgot PIN? Log out</Button>
+        </form>
+      )}
+    </dialog>
   );
 }
 

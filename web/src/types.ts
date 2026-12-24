@@ -1,3 +1,4 @@
+import type { Look } from './lib/look';
 import type { StickerId } from './lib/stickers';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
@@ -23,10 +24,12 @@ export interface Content {
   forwarded?: boolean;
   options?: string[]; // sirf poll: text sawal hai, yeh jawab
   silent?: boolean;   // khamosh: notification nahi
+  deleted?: boolean;  // sab ke liye mitaya gaya: sirf jagah bachi hai
   multi?: boolean;    // sirf poll: ek se zyada jawab chune ja sakte hain
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
+  album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
 export interface Vote { from: string; choice: number }
@@ -89,6 +92,7 @@ export interface Person {
   shared: Uint8Array;
   photo: string | null;
   about: string;
+  look: Look | null; // apna chuna hua character; null: username wala
   realName?: string; // jab apna rakha hua naam (nickname) ho
 }
 export interface Me {
@@ -100,16 +104,24 @@ export interface Me {
   self: Uint8Array;
   photo: string | null;
   about: string;
+  look: Look | null;
   hidePresence: boolean;
   noReceipts: boolean;
   hideTyping: boolean;
 }
 export interface Scheduled { id: number; chat: string; cid: string; due: number; content: Content | null }
+/** 24 ghante wali story. tint: likhai wali ke peeche ka rang (0-7). preview: khirki mein dikhne wali chhoti tasveer. */
+export interface Story {
+  id: number; cid: string; from: string; ts: number; expires: number; seen: boolean;
+  views: { username: string; ts: number }[]; // sirf apni story par
+  kind: 'text' | 'image' | 'video'; text: string; tint: number; file?: FileInfo; preview: string;
+}
+export interface RawStory extends Sealed { id: number; from: string; ts: number; expires: number; seen: boolean; views?: { username: string; ts: number }[] }
 export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
 export interface RawMessage {
-  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean; expires?: number | null;
+  id: number; chat: string; cid: string; from: string; ts: number; edited?: boolean; expires?: number | null; gone?: boolean;
   box: string; key?: string; v1?: boolean;
   reactions: (Sealed & { from: string })[];
   votes?: (Sealed & { from: string })[];
@@ -131,12 +143,22 @@ export interface Settings {
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
+  renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
+  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
+  token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
+/** GET /api/me ka jawab. base ho to sirf badli hui cheezein: jo wohi hain un par "same". */
+export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
+  base?: string;
+  me: MeResponse['me'] & { same?: true };
+  members: (MeResponse['members'][number] & { same?: true })[];
+  chats: (RawChat | { id: string; same: true; unread: number })[];
+};
 export type ServerEvent =
   | { type: 'members' }
+  | { type: 'stories' }
   | { type: 'chats' }
   | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
   | { type: 'message'; message: RawMessage }
@@ -146,10 +168,9 @@ export type ServerEvent =
   | { type: 'typing'; chat: string; username: string; kind: 'text' | 'voice' }
   | { type: 'pins'; chat: string; pinned: RawMessage[] }
   | { type: 'hidden'; chat: string; ids: number[] }
-  | { type: 'deleted'; chat: string; id: number };
+  | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
 
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
-export type Theme = 'system' | 'light' | 'dark';
 
 /** Android app ke andar MainActivity deta hai. */
 export interface Native {
@@ -158,6 +179,8 @@ export interface Native {
   chats(json: string): void;
   theme?(dark: boolean): void;
   room?(colour: string): void; // '' = chat band
+  health?(): string; // notification ka haal, JSON (state/notify.ts ka Health)
+  fix?(what: 'allowed' | 'battery' | 'autostart'): void;
   share(text: string): void;
   copy(text: string): void;
   saveStart(name: string, type: string): void;

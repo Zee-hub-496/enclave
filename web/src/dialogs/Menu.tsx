@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
 import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
@@ -8,6 +8,7 @@ import { blockedBy, named, peer } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { EmojiPicker } from '../ui/EmojiPicker';
 import type { Picks } from './Picks';
 
 const QUICK = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -19,16 +20,24 @@ export function Menu({ picks }: { picks: Picks }) {
   const pop = !!sheet?.at && !onPhone() && hasMouse();
   const hushOn = useApp((s) => !!s.hush[s.current ?? '']);
   const groupOpen = useApp((s) => s.chats.get(s.current ?? '')?.kind === 'group');
+  const placed = useRef<Spot | null>(null);
   useLayoutEffect(() => {
-    if (!sheet) return;
+    if (!sheet) { placed.current = null; return; }
     const el = document.getElementById('sheet')!;
+    // Usi menu mein "More" ya emoji khule: menu apni jagah rahe, bas screen se bahar na nikle.
+    if (pop && placed.current === sheet.at) {
+      el.style.left = `${Math.max(8, Math.min(el.offsetLeft, innerWidth - 8 - el.offsetWidth))}px`;
+      el.style.top = `${Math.max(8, Math.min(el.offsetTop, innerHeight - 8 - el.offsetHeight))}px`;
+      return;
+    }
+    placed.current = sheet.at;
     el.classList.toggle('pop', pop);
     el.style.left = el.style.top = '';
     if (pop && sheet.at) place(el, sheet.at);
   }, [sheet, pop]);
   return (
     <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : 'Message options'} open={!!sheet} onClose={close}>
-      {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} />}
+      {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} view={sheet.view} />}
       {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
@@ -94,7 +103,8 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
   );
 }
 
-function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
+/** Upar reactions, phir roz ke chaar kaam, baqi sab "More" mein. */
+function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?: 'more' | 'delete' | 'react' }) {
   const me = useMe();
   const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
   const starred = useApp((s) => !!s.stars[cid]);
@@ -104,37 +114,70 @@ function MessageMenu({ chatId, cid }: { chatId: string; cid: string }) {
   const friend = useApp((s) => !!item && !!s.people.get(item.from)?.friend);
   const isPinned = useApp((s) => !!item?.id && !!s.chats.get(chatId)?.pinned.some((p) => p.id === item.id));
   const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
+  const rest = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (view === 'more' || view === 'delete') rest.current?.querySelector('button')?.focus(); }, [view]); // dabaya hua button ab nahi raha
   if (!item) return null;
   const c = item.content;
   const mine = item.from === me.username;
-  const usable = c && item.id && !locked;
+  const gone = !!c?.deleted;
+  const usable = c && !gone && item.id && !locked;
   const own = item.reactions.find((r) => r.from === me.username)?.emoji;
+  const show = (to: typeof view) => set((s) => (s.sheet?.menu === 'message' ? { sheet: { ...s.sheet, view: to } } : s));
+  const pick = (e: string) => { close(); void react(item, e); };
+  if (view === 'react' && usable) return <div className="react-any"><EmojiPicker onPick={pick} /></div>;
+
+  const forAll = mine && !gone && (item.id || item.failed);
+  if (view === 'delete') {
+    return (
+      <div ref={rest} className="actions">
+        <h3>Delete message</h3>
+        <Act icon="bin" danger onClick={() => void hideMessages(chatId, [item])}>Delete for me</Act>
+        <Act icon="bin" danger onClick={() => void removeMessage(item)}>Delete for everyone</Act>
+      </div>
+    );
+  }
+  const file = c?.file?.id && !c.once ? c.file : null;
+  const quick = own && !QUICK.includes(own) ? [own, ...QUICK.slice(0, -1)] : QUICK; // apna reaction hamesha samne, taake hat sake
+  const more = (
+    <>
+      {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
+      {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
+      {(starred || (c && !gone && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+      {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
+      {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
+      {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
+      {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
+      {item.id && !gone && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
+        : <Button className="" onClick={() => { setLater(!later); show('more'); }} aria-expanded={later}><Icon name="bell" />Remind me</Button>)}
+      {later && !reminded && (
+        <div className="remind-choices">
+          {REMIND.map(([ms, label]) => <Act key={ms} icon="clock" onClick={() => remindMe(item, ms)}>{label}</Act>)}
+          <Act icon="clock" onClick={() => remindMe(item, 'tomorrow')}>Tomorrow at 9:00</Act>
+        </div>
+      )}
+    </>
+  );
   return (
     <>
-      {usable && <div className="quick">{QUICK.map((e) => <Button key={e} className={own === e ? 'own' : ''} onClick={() => { close(); void react(item, e); }}>{e}</Button>)}</div>}
-      <div className="actions">
+      {usable && (
+        <div className="quick">
+          {quick.map((e) => <Button key={e} className={own === e ? 'own' : ''} aria-pressed={own === e} onClick={() => pick(e)}>{e}</Button>)}
+          <Button id="react-more" className="react-more" aria-label="More reactions" title="More reactions" onClick={() => show('react')}><Icon name="close" /></Button>
+        </div>
+      )}
+      <div className="tiles">
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
-        {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
-        {c?.text && <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy text</Act>}
-        {c?.file?.id && !c.once && <Act icon="save" onClick={() => void saveFile(c.file!)}>Save</Act>}
-        {(starred || (c && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
-        {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
-        {mine && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
-        {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
-        {item.id && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
-          : <Button className="" onClick={() => setLater(!later)} aria-expanded={later}><Icon name="bell" />Remind me</Button>)}
-        {later && !reminded && (
-          <div className="remind-choices">
-            {REMIND.map(([ms, label]) => <Act key={ms} icon="clock" onClick={() => remindMe(item, ms)}>{label}</Act>)}
-            <Act icon="clock" onClick={() => remindMe(item, 'tomorrow')}>Tomorrow at 9:00</Act>
-          </div>
-        )}
+        {c?.text ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
+          : file && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
         {usable && !c.once && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
-        {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
-        {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
-        {item.id && <Act icon="bin" danger onClick={() => void hideMessages(chatId, [item])}>Delete for me</Act>}
-        {mine && (item.id || item.failed) && <Act icon="bin" danger onClick={() => void removeMessage(item)}>Delete for everyone</Act>}
+        {item.id && forAll ? <Button className="danger" onClick={() => show('delete')}><Icon name="bin" />Delete</Button>
+          : (item.id || forAll) && <Act icon="bin" danger onClick={() => void (item.id ? hideMessages(chatId, [item]) : removeMessage(item))}>Delete</Act>}
       </div>
+      <div className="actions">
+        {usable && mine && c.kind === 'text' && <Act icon="edit" onClick={() => startEdit(item)}>Edit</Act>}
+        {item.id && view !== 'more' && <Button id="message-more" aria-expanded={false} onClick={() => show('more')}><Icon name="dots" />More</Button>}
+      </div>
+      {view === 'more' && <div ref={rest} className="actions">{more}</div>}
     </>
   );
 }

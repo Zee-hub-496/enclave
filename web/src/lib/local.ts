@@ -33,11 +33,12 @@ export const saved = perUser<number>('saved');      // jo files is device par ut
 /** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */
 export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
 export const stars = perUser<Star>('stars');
-export const archived = perUser<number>('archived');
-export const removed = perUser<number>('removed');
+export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab
+export const removed = perUser<number>('removed');   // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas
 export const marked = perUser<number>('marked');     // "na parha" ka nishan, aur kab
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
+export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
 /** Kisi message ki yaad dihani. Sirf is device par, aur app khuli ho tab. */
 export interface Reminder { chat: string; at: number; text: string }
 export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se
@@ -49,7 +50,7 @@ export const appLock = {
   get: () => (typeof window === 'undefined' ? null : read<Lock | null>(LOCK, null)),
   set: (l: Lock) => write(LOCK, l),
   clear: () => localStorage.removeItem(LOCK),
-}; // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas // list se hati hui chats, aur kab        // cid ke hisaab se
+};
 
 /** List ke upar apne khane: Family, Uni, Work. */
 export interface Folder { name: string; at: number; chats: string[] }
@@ -67,6 +68,13 @@ const LESS = 'baithak.lessData';
 export const lessData = {
   get: () => typeof window !== 'undefined' && read<boolean>(LESS, !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData),
   set: (on: boolean) => write(LESS, on),
+};
+
+const COMPACT = 'baithak.compact';
+/** Chhoti qataaron wali chat list, bare chehron ki jagah. */
+export const compactList = {
+  get: () => typeof window !== 'undefined' && read<boolean>(COMPACT, false),
+  set: (on: boolean) => write(COMPACT, on),
 };
 
 export const recentEmoji = {

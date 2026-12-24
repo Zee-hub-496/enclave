@@ -1,26 +1,18 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { minutes } from '../lib/format';
-import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/actions';
 import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
-import { offerFiles, sendSticker, sendText } from '../state/outbox';
-import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
+import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
+import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
+import { EmojiPicker } from '../ui/EmojiPicker';
 import { Callers, choicesFor, written, type Choice } from './Mention';
-
-const EMOJI: Record<string, string> = {
-  Smileys: '😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪😎🤓🥳🤗🤔🤨😐😏🙄😬😴🤤😷🤒😮😳🥺😢😭😤😡🤯😱😰😈💀🤡👻',
-  People: '👍👎👌🤞🤟🤘🤙👋👏🙌🙏💪🤝👊🤛🤜👉👈👆👇🤷🤦🙋🏃💃🕺👶👦👧👨👩👴👵',
-  Symbols: '💛💚💙💜🖤🤍💔💕💖💯🔥✨💥💫⭐✅❌❓❗💤🎵🔔🔒🔑',
-  'Food and nature': '🍵🍛🍕🍔🍟🍗🍖🍎🥭🍉🍇🍓🍰🎂🍩🍪🍫🥤🌹🌸🌻🌳🌙🌞🌈🌊🐱🐶🐄🐐🐓🦁',
-  Things: '🎉🎁🎈🏏⚽🏀🎮🎬📷📱💻📚📝📞💰💳🚗🏠🚀🛫🕌🏥🏫⏰📅📍🛒👕👟💍',
-};
 
 export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
@@ -75,7 +67,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const submit = () => {
     const t = box.current!;
     const written = t.value.trim();
-    if (!written || blocked) return;
+    if (!written || blocked || canWrite()?.id !== chat.id) return; // chat abhi khul rahi ho to likha hua zaya na ho
     t.value = '';
     setWord(null);
     stoppedTyping();
@@ -86,7 +78,6 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     const t = box.current!;
     t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
     patchDraft(chat.id, { text: t.value });
-    recentEmoji.add(e);
   };
   /** Ctrl B, Ctrl I: chune hue lafzon ke gird nishan. Dobara dabane par hat jata hai. */
   const wrap = (sign: '*' | '_') => {
@@ -116,7 +107,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       )}
       {emoji && <Tray onPick={insert} onSticker={(id) => { set({ emoji: false }); if (!blocked) sendSticker(chat.id, id); }} />}
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
-      <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
           <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
@@ -147,7 +138,8 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
           {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
-        <Button id="mic" className="primary send" aria-label="Record a voice note" hidden={hasText || !!edit} onClick={() => void record()}><Icon name="mic" /></Button>
+        <Button id="mic" className="primary send" aria-label="Record a voice note" title="Tap to record, or hold and let go to send" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => { if (e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (!e.detail) void record(); /* keyboard */ }}><Icon name="mic" /></Button>
       </form>
       {recording && <Recording />}
     </>
@@ -159,28 +151,29 @@ let tab: 'emoji' | 'stickers' = 'emoji'; // agli dafa wohi khule
 function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: StickerId): void }) {
   const [now, setNow] = useState(tab);
   const go = (to: typeof tab) => { tab = to; setNow(to); };
+  // Bahar kahin bhi click par band. pointerdown nahi: tab panel hatne se cheezein khisak jatin aur click ghalat jagah lagta.
+  useEffect(() => {
+    const outside = (e: MouseEvent) => {
+      if (e.target instanceof Element && !e.target.closest('#emoji, #emoji-open, #text, #send')) set({ emoji: false });
+    };
+    document.addEventListener('click', outside, true);
+    return () => document.removeEventListener('click', outside, true);
+  }, []);
   return (
     <div id="emoji" className="tray">
       <div className="filters" role="group" aria-label="Emoji or stickers">
         <Button aria-pressed={now === 'emoji'} onClick={() => go('emoji')}>Emoji</Button>
         <Button id="stickers-open" aria-pressed={now === 'stickers'} onClick={() => go('stickers')}>Stickers</Button>
       </div>
-      {now === 'emoji' ? <div className="emoji"><Emoji onPick={onPick} /></div>
+      {now === 'emoji' ? <EmojiPicker onPick={onPick} />
         : <div className="emoji stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
     </div>
   );
 }
 
-function Emoji({ onPick }: { onPick(e: string): void }) {
-  const [recent] = useState(recentEmoji.get); // khula ho to jagah na badle
-  const parts: [string, string[]][] = [['Recent', recent], ...Object.entries(EMOJI).map(([k, v]): [string, string[]] => [k, [...v]])];
-  return parts.filter(([, list]) => list.length).map(([title, list]) => [
-    <h3 key={title}>{title}</h3>, ...list.map((e) => <Button key={title + e} onClick={() => onPick(e)}>{e}</Button>),
-  ]);
-}
-
 function Recording() {
-  const { seconds, levels, paused, hearing } = useMeter();
+  const { seconds, levels, paused, hearing, hold } = useMeter();
+  if (hold) return <Holding seconds={seconds} levels={levels} left={hold.left} />;
   return (
     <div id="recording" className={`composer recording${paused ? ' paused' : ''}`}>
       <div className="box">
@@ -194,6 +187,21 @@ function Recording() {
           : <IconButton id="rec-pause" className="rec-toggle" icon="pause" label="Pause recording" title="Pause" onClick={pauseRecording} />}
       </div>
       <Button id="rec-send" className="primary send" aria-label="Send voice note" onClick={() => void finishRecording(true)}><Icon name="send" /></Button>
+    </div>
+  );
+}
+/** Ungli mic par hai: baayein khiskana = radd, upar = haath chhor kar bolna. */
+function Holding({ seconds, levels, left }: { seconds: number; levels: { n: number; level: number }[]; left: number }) {
+  return (
+    <div id="recording" className="composer recording holding" style={{ '--left': `${-Math.min(left, CANCEL_AT)}px`, '--stay': 1 - Math.min(1, left / CANCEL_AT) } as React.CSSProperties}>
+      <div className="box">
+        <span className="rec-dot" aria-hidden="true" />
+        <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
+        <span className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
+        <span className="slide-off"><Icon name="back" />Slide to cancel</span>
+      </div>
+      <span className="hold-lock" aria-hidden="true"><Icon name="lock" /><Icon name="down" className="up" /></span>
+      <span className="primary send hold-mic"><Icon name="mic" /></span>
     </div>
   );
 }

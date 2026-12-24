@@ -11,9 +11,10 @@ import { acceptInvite } from './state/actions';
 import { watchChats, watchWorker } from './state/notify';
 import { watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
+import { listPath } from './state/keep';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
-import type { MeResponse } from './types';
+import type { FreshList } from './types';
 import { openFromOutside, setWanted, signOut, start, watchConnection, groupLink } from './state/sync';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
@@ -27,6 +28,7 @@ window.baithak = {
   back() {
     const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
     const s = get();
+    if (s.locked) return false;
     if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape jaisa
     else if (s.emoji) set({ emoji: false });
     else if (s.recording) void finishRecording(false);
@@ -81,7 +83,7 @@ if (!session.get()) {
   set({ phase: 'auth', auth: invite ? 'signup' : 'login', inviteCode: invite });
 } else {
   // Encryption ki file aane tak list ki request nikal chuki hoti hai.
-  const early = api<MeResponse>('me');
+  const early = api<FreshList>(listPath());
   early.catch(() => {});
   try {
     await crypt.ready;

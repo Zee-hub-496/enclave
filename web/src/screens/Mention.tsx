@@ -17,7 +17,7 @@ function Called({ user }: { user: string }) {
   if (!who) return `@${user}`;
   const id = directId(me.username, user);
   return (
-    <Button className={`mention k${hue(id)}`} onClick={() => { if (who.friend) void openChat(id); else set({ info: { view: 'person', person: who } }); }}>@{who.name}</Button>
+    <Button className={`mention k${who.look?.colour ?? hue(id)}`} onClick={() => { if (who.friend) void openChat(id); else set({ info: { view: 'person', person: who } }); }}>@{who.name}</Button>
   );
 }
 export const withMentions = (text: string) => splitMentions(text).map((part, i) => (i % 2 ? <Called key={i} user={part} /> : part));
