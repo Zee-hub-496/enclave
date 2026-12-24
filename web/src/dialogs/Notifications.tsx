@@ -5,15 +5,19 @@ import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, type Health } from '../state/notify';
 import { Button, Icon } from '../ui/basics';
 
-/** Phone ki settings se wapas aate hi taaza haal. */
-export function useHealth() {
+/** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
+export function useHealth(often = false) {
   const [now, setNow] = useState(health);
   useEffect(() => {
-    const look = () => setNow(health());
-    const timer = setInterval(look, 3000);
+    const look = () => {
+      if (document.hidden) return;
+      const next = health();
+      setNow((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
+    };
+    const timer = often ? setInterval(look, 3000) : 0;
     document.addEventListener('visibilitychange', look);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
-  }, []);
+  }, [often]);
   return [now, () => setNow(health())] as const;
 }
 
@@ -29,7 +33,7 @@ function Check({ ok, title, children, fix, label = 'Turn on' }: { ok: boolean | 
 
 /** Notification na aane ki har wajah aik jagah, sath us ka button. Aakhir mein asli test. */
 export function Notifications() {
-  const [now, look] = useHealth();
+  const [now, look] = useHealth(true);
   const [ready, setReady] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!native) void pushReady().then(setReady); }, [now.allowed]);

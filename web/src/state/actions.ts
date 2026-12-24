@@ -484,4 +484,14 @@ export function choosePhoto(then: (photo: string) => void) {
   use = then;
   document.getElementById('pick-avatar')?.click();
 }
+export function takePhoto(then: (photo: string) => void) {
+  use = then;
+  openCamera('face');
+}
+/** Phone par us ki apni camera app (behtar tasveer, koi nayi ijazat nahi); computer par hamari khirki. */
+export function openCamera(target: 'chat' | 'face') {
+  // mouse ya qalam wale phone khud ko computer batate hain, is liye Android app mein hamesha phone ka camera
+  if (native || matchMedia('(pointer: coarse)').matches) document.getElementById(target === 'chat' ? 'pick-camera' : 'pick-selfie')?.click();
+  else set({ camera: target });
+}
 export const photoChosen = (photo: string) => use?.(photo);

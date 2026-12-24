@@ -47,6 +47,7 @@ export interface Item {
   votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
   opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
+  squeeze?: 'normal' | 'hd'; // video abhi chhoti honi hai
   failed?: string | null;
 }
 
@@ -192,6 +193,6 @@ export interface Native {
 declare global {
   interface Window {
     BaithakAndroid?: Native;
-    baithak: { open(id: string): void; back(): boolean };
+    baithak: { open(id: string): void; nudge(moved: boolean): void; back(): boolean };
   }
 }

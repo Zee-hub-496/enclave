@@ -53,6 +53,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
 - React with any of 1,849 emoji, and find them by name
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
+- Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Tap HD for a clearer copy. Converting them also removes the location that a phone writes into them
+- Take a photo from the message bar, with the phone's camera app or a computer's webcam
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
 - Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x
 - View-once photos, which the server deletes once everyone has opened them
@@ -104,6 +106,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes, and notifications
+- A few words about yourself on your profile, and an About page with the app's version
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - See how much space saved chats take on the device, and clear them
 - A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
@@ -194,6 +197,7 @@ sequenceDiagram
 | Server | Node.js with its own HTTP module, and `ws` for live messages |
 | Database | SQLite in WAL mode, through Node's built-in driver |
 | Encryption | libsodium: X25519, XSalsa20-Poly1305, Argon2id |
+| Smaller videos | WebCodecs, with Mediabunny |
 | Android app | Kotlin, Android 8 or later |
 | Hosting | Docker, with Tailscale Funnel at home or Caddy on a VPS |
 | Tests | Node's test runner for the server, Vitest for the web app |

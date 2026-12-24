@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vitest run && vite build"
   },
   "dependencies": {
+    "mediabunny": "^1.66.8",
     "qrcode-generator": "^1.4.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

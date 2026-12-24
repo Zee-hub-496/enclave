@@ -1,9 +1,10 @@
 // Stories: 24 ghante, sirf contacts ke liye, messages ki tarah lock. Server ko na mawad pata chalta hai na rang.
 import * as crypt from '../lib/crypto';
 import { storyHidden } from '../lib/local';
-import { prepareStory, rememberBlob } from '../lib/media';
+import { prepareStory, shrinkVideo, rememberBlob } from '../lib/media';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, upload } from '../lib/net';
+import { LARGEST_VIDEO } from '../lib/size';
 import { track } from '../lib/transfers';
 import type { FileInfo, RawStory, Story } from '../types';
 import { lockFor, readStory } from './read';
@@ -99,11 +100,12 @@ export async function shareStory({ cid, text, tint, photo, hidden }: NewStory) {
   if (photo && ready?.source !== photo) {
     const video = VIDEO.test(photo.type);
     if (!video && !photo.type.startsWith('image/')) throw failure('local', 'Choose a photo or a video.');
-    if (photo.size > get().server.maxFile && video) throw failure('too_big');
-    const made = await prepareStory(photo).catch(() => { throw failure('local', `This ${video ? 'video' : 'photo'} could not be opened.`); });
-    if (made.blob.size > get().server.maxFile) throw failure('too_big');
-    const job = track(cid, made.blob.size);
+    if (photo.size > LARGEST_VIDEO && video) throw failure('too_big');
+    const job = track(cid, photo.size);
     try {
+      const small = video ? await shrinkVideo(photo, false, get().server.maxFile, job) : null;
+      const made = await prepareStory(small?.blob ?? photo).catch(() => { throw failure('local', `This ${video ? 'video' : 'photo'} could not be opened.`); });
+      if (made.blob.size > get().server.maxFile) throw failure('too_big');
       await job.locking(made.blob.size);
       const { key, data } = crypt.encryptFile(new Uint8Array(await made.blob.arrayBuffer()));
       const id = await upload('stories', data, job);
