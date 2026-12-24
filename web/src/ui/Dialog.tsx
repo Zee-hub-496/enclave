@@ -4,6 +4,7 @@ interface Props {
   id: string;
   open: boolean;
   onClose(returned: string): void;
+  onBack?(): void; // Escape ya phone ka back: na do to band hota hai
   className?: string;
   label?: string;
   labelledby?: string;
@@ -17,7 +18,7 @@ interface Props {
  * Band hote waqt aakhri mawad rehta hai, taake jane ki animation khali na dikhe. Har dafa khulne par nayi shuruaat hoti hai.
  * Band hamesha state se hota hai: el.close() seedha bulane par "close" event der se aata hai, aur us waqfe mein khulne wala naya dialog kho jata.
  */
-export function Dialog({ id, open, onClose, className, label, labelledby, modal = true, outside = modal, children }: Props) {
+export function Dialog({ id, open, onClose, onBack, className, label, labelledby, modal = true, outside = modal, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const kept = useRef<{ children: ReactNode; times: number; open: boolean }>({ children: null, times: 0, open: false });
   const k = kept.current;
@@ -41,7 +42,10 @@ export function Dialog({ id, open, onClose, className, label, labelledby, modal 
 
   return (
     <dialog id={id} ref={ref} className={className} aria-label={label} aria-labelledby={labelledby}
-      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(''); } }}
+      onKeyDown={(e) => { // Chrome lagataar Escape par "cancel" rokne nahi deta aur poora dabba band kar deta hai: is liye pehle hi pakar lo
+        if (onBack && e.key === 'Escape' && !e.nativeEvent.isComposing) { e.preventDefault(); onBack(); }
+      }}
+      onCancel={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); if (onBack) onBack(); else onClose(''); } }}
       onClose={(e) => { const el = e.currentTarget; if (e.target === el && !el.open) onClose(el.returnValue); }}
       onClick={(e) => { if (outside && e.target === e.currentTarget) onClose(''); }}>
       <Fragment key={k.times}>{k.children}</Fragment>

@@ -1,11 +1,10 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
-import { hue } from '../lib/format';
 import { marked } from '../lib/local';
 import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
 import { finishRecording } from './recorder';
 import { fresh, holdingEvents, loadChat, markRead, resyncSoon, showKept, signedOut } from './sync';
-import { chatList, sorted, unreadCalls } from './select';
+import { chatList, sorted, tintOf, unreadCalls } from './select';
 import { get, myself, patchChat, set } from './store';
 
 const door = (id: string | null) => () => document.querySelector(`.row-chat[data-chat="${CSS.escape(id ?? '')}"] .avatar`);
@@ -71,7 +70,7 @@ export async function openChat(id: string) {
   const swap = was && !onPhone();
   // Mehrab ke phailne tak ka waqt zaya nahi jata: tab tak chat us ke peeche ban chuki hoti hai.
   if (!was) setTimeout(() => { if (going === id && !get().current) set({ next: id }); }, 50);
-  await passage(swap ? 'swap' : 'into', `k${hue(swap ? was : id)}`, room(), door(swap ? was : id), () => {
+  await passage(swap ? 'swap' : 'into', `k${tintOf(get(), swap ? was : id)}`, room(), door(swap ? was : id), () => {
     if (going !== id) return;
     line();
     set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(s.info?.view === 'chat' ? { info: { view: 'chat', chat: id } } : {}) }));
@@ -96,7 +95,7 @@ export function closeChat() {
   going = null;
   const { current } = get();
   if (!current) { settlePassage(); set({ next: null }); return; }
-  void passage('back', `k${hue(current)}`, room(), door(current), () => {
+  void passage('back', `k${tintOf(get(), current)}`, room(), door(current), () => {
     if (going) return;
     set((s) => ({ current: null, emoji: false, ...(s.info?.view === 'chat' ? { info: null } : {}) }));
     if (hasMouse()) (door(current)()?.parentElement as HTMLElement | null)?.focus({ preventScroll: true }); // teer ke button wahin se chalein

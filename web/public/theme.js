@@ -1,8 +1,12 @@
 // Style se pehle chalta hai, taake dark theme walon ko safed jhalak na mile.
 {
   const t = localStorage.getItem('baithak.theme');
-  if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.setAttribute('data-dark', '');
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  const root = document.documentElement;
+  const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+  root.toggleAttribute('data-dark', dark);
+  root.toggleAttribute('data-black', dark && localStorage.getItem('baithak.black') === 'true');
+  if (t === 'light' || t === 'dark') root.dataset.theme = t;
+  for (const k of ['paint', 'text']) { const v = localStorage.getItem(`baithak.${k}`); if (v) root.dataset[k] = v; } // state/theme.ts
 }
 // Internet kamzor ho aur app ki koi file raste mein gir jaye to safha "Loading" par hamesha ke liye na atke: khud dobara koshish.
 {

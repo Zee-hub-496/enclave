@@ -1,5 +1,5 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { dayName, hue, midnight } from '../lib/format';
+import { dayName, midnight } from '../lib/format';
 import { calm, centre, move, onPhone, toast } from '../lib/motion';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
@@ -7,7 +7,7 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
@@ -24,12 +24,13 @@ export function ChatView({ chat }: { chat: Chat }) {
   const changed = useApp((s) => blockedBy(s, chat));
   const lit = useApp((s) => isLit(s, chat));
   const room = useRef<HTMLDivElement>(null);
-  const theme = useApp((s) => s.theme);
+  const skin = useApp((s) => s.skin);
+  const tint = useApp((s) => tintOf(s, chat.id));
   const shown = useApp((s) => s.current === chat.id);
   const wall = useApp((s) => s.walls[chat.id] ?? '');
   const quiet = useApp((s) => onlyAdmins(s, chat)); // likhne ki jagah ek note
   const picking = useApp((s) => s.picked?.chat === chat.id);
-  useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
+  useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [skin, tint, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
   useEffect(() => {
@@ -39,7 +40,7 @@ export function ChatView({ chat }: { chat: Chat }) {
     return () => removeEventListener('keydown', esc);
   }, [picking]);
   return (
-    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
+    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${tint}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { e.preventDefault(); setDropping(false); if (!changed && e.dataTransfer.files.length) offerFiles(e.dataTransfer.files); }}>

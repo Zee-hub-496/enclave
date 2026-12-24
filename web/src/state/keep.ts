@@ -114,6 +114,19 @@ export const stillThere = (page: RawMessage[], ttlDays: number, now = Date.now()
   page.filter((m) => !(m.expires && m.expires <= now) && !(ttlDays && m.ts < now - ttlDays * 86_400_000));
 export const keptPage = (id: string): Promise<RawMessage[]> => inLine(async (store) => stillThere(await read(store, id) ?? [], get().server.ttlDays)).catch(() => []);
 
+const kept = async (store: Cache) => (await store.keys()).filter((r) => new URL(r.url).pathname.startsWith(PAGE));
+/** Settings > Storage: kitni chats is device par rakhi hain aur kitni jagah leti hain. */
+export const keptSize = () => inLine(async (store) => {
+  const all = await kept(store);
+  const sizes = await Promise.all(all.map(async (r) => (await (await store.match(r))?.blob())?.size ?? 0));
+  return { chats: all.length, bytes: sizes.reduce((a, b) => a + b, 0) };
+});
+/** Sirf rakhi hui chats. Jo message abhi bheja nahi gaya (unsent.ts) woh yahin rehta hai. */
+export const dropPages = () => inLine(async (store) => {
+  pages.clear();
+  for (const r of await kept(store)) await store.delete(r);
+});
+
 export const forgetList = () => {
   list = before = null;
   listNew = false;

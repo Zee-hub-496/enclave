@@ -1,7 +1,8 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
 import { appLock, compactList, lessData, type Folder, type Reminder, type Star } from '../lib/local';
-import type { Chat, Item, Me, Person, Settings, Story, Stub, Theme } from '../types';
+import type { Skin } from './theme';
+import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 
 export interface Draft { text: string; reply: Item | null; edit: Item | null }
 export type InfoView =
@@ -12,6 +13,7 @@ export type InfoView =
   | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
+export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage';
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
@@ -21,7 +23,8 @@ export interface Ui {
   preview: File[] | null;
   group: { chat: string | null } | null;
   confirm: { text: string; yes: string; danger: boolean } | null;
-  settings: boolean;
+  settings: SettingsPage | null;
+  character: boolean; // apna character banana
   go: boolean;
   add: boolean;
   deleting: boolean;
@@ -67,13 +70,13 @@ export interface State extends Ui {
   offline: boolean;
   recording: string | null; // jis chat ke liye awaz record ho rahi hai
   toEnd: number; // barhe to khuli chat neeche tak chali jati hai
-  theme: Theme;
+  skin: Skin;
   lessData: boolean; // photos khud nahi utartin, dabane par aati hain
   compact: boolean; // chat list chhoti qataaron mein
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,
@@ -81,7 +84,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, theme: 'system', lessData: lessData.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

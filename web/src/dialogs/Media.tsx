@@ -1,10 +1,10 @@
 // Bhejne se pehle dekhna, aur ek dafa wali photo.
 import { useEffect, useState } from 'react';
-import { hue, sizeText } from '../lib/format';
+import { sizeText } from '../lib/format';
 import { whenText } from '../screens/Message';
 import { closeOnce } from '../state/actions';
 import { sendFiles } from '../state/outbox';
-import { personName, titleOf } from '../state/select';
+import { personName, tintOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -44,7 +44,7 @@ function Chosen({ files: given }: { files: File[] }) {
     if (files.indexOf(f) < at) setAt(at - 1);
   };
   return (
-    <div className={`chosen k${hue(chat.id)}`}>
+    <div className={`chosen k${tintOf(get(), chat.id)}`}>
       <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2><IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
         {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls />

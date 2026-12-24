@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { hue } from '../lib/format';
+import type { Look } from '../lib/look';
 import { photoUrl } from '../lib/media';
 import { directId, type Status } from '../state/select';
 import { useApp, useMe } from '../state/store';
@@ -50,10 +51,12 @@ export const Ring = ({ part = 0, children }: { part?: number; children: ReactNod
   </span>
 );
 
-/** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka: sab ko aik jaisa dikhta hai. */
-export function Avatar({ photo, seed, face = seed, group, asleep, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; className?: string }) {
+/** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka; us ne khud character chuna ho to wohi. look: banate waqt ka namoona. */
+export function Avatar({ photo, seed, face = seed, group, asleep, look, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; look?: Look | null; className?: string }) {
+  const own = useApp((s) => (group ? null : face === s.me?.username ? s.me.look : s.people.get(face)?.look));
+  const worn = look === undefined ? own : look;
   const url = photo ? photoUrl(photo) : undefined;
-  return <span className={`avatar k${hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} />}</span>;
+  return <span className={`avatar k${worn?.colour ?? hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} look={worn} />}</span>;
 }
 
 /** Contact ya ajnabi ki tasveer; rang woh hi jo us ki chat ka hai. */
