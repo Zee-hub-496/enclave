@@ -1,15 +1,17 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved, stars } from '../lib/local';
-import { fileBlob, toText } from '../lib/media';
+import { archived, folders, removed, front, groups, muted, native, pins, saved, stars } from '../lib/local';
+import { fileBlob, forgetFile, toText } from '../lib/media';
+import { previewOf } from '../lib/format';
+import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import type { Chat, FileInfo, Item, Stub } from '../types';
-import { openChat } from './open';
-import { lockFor } from './read';
-import { directId, editable } from './select';
+import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
+import { closeChat, openChat } from './open';
+import { checked, lockFor, recipients } from './read';
+import { directId, editable, folderList, membersOf, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
-import { eyes, loadOlder, resync, resyncSoon, rows, say } from './sync';
+import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
 
@@ -70,7 +72,7 @@ const MAX_STARS = 300;
 export function toggleStar(item: Item) {
   const { username, self } = myself();
   if (get().stars[item.cid]) return unstar(item.cid);
-  if (!item.id || !item.content) return;
+  if (!item.id || !item.content || item.content.once) return;
   const sealed = crypt.seal(item.content, { from: username, chat: 'starred', cid: item.cid }, [{ username, shared: self }]);
   let all = stars.set(username, item.cid, { chat: item.chat, id: item.id, from: item.from, ts: item.ts, at: Date.now(), box: sealed.box, key: sealed.keys[username]! });
   for (const [old] of Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(MAX_STARS)) all = stars.set(username, old, undefined);
@@ -107,6 +109,22 @@ export async function clearChat(chatId: string) {
     patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
     if (get().picked?.chat === chatId) set({ picked: null });
   } catch (e) { toast(errorText(e)); }
+}
+/** WhatsApp ki tarah: messages mere liye saaf, chat list se ghaib. Talash mein milti hai, aur naya message aate hi wapas. */
+export async function deleteChat(chatId: string) {
+  const chat = get().chats.get(chatId);
+  if (!chat) return false;
+  const title = titleOf(get(), chat);
+  if (!await ask(`Delete your chat with ${title}? Its messages are removed for you only. ${title} stays in your contacts, and the chat comes back if either of you sends a message.`, 'Delete chat')) return false;
+  const top = chat.last?.id ?? 0;
+  try {
+    if (top) await api('clear', { chat: chatId }); // khali chat server par hoti hi nahi
+  } catch (e) { toast(errorText(e)); return false; }
+  patchChat(chatId, (c) => ({ items: new Map([...c.items].filter(([, i]) => !i.id)), last: null, unread: 0, pinned: [], firstUnread: null, called: [], more: false }));
+  set({ removed: removed.set(myself().username, chatId, top), picked: get().picked?.chat === chatId ? null : get().picked });
+  if (get().current === chatId) closeChat();
+  toast('Chat deleted');
+  return true;
 }
 export function startPicking(item: Item) {
   set({ picked: { chat: item.chat, cids: new Set([item.cid]) } });
@@ -154,6 +172,27 @@ export async function openViewer(item: Item, from: Element | null) {
   } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
 }
 
+/**
+ * Ek dafa wali photo. Pehle poori utar kar jaanchte hain ke khulti hai, phir server ko batate hain, aur tab hi dikhate hain:
+ * adhoora download kisi ka mauqa zaya nahi karta, aur server ko bataye baghair koi dekh nahi sakta.
+ */
+export async function openOnce(item: Item) {
+  const file = item.content?.file;
+  const me = get().me?.username;
+  if (!file?.id || !item.id || !me || item.from === me || item.opened?.includes(me) || get().once) return;
+  try {
+    const { url } = await fileBlob(file, true);
+    try { await Object.assign(new Image(), { src: url }).decode(); } catch { return toast('This photo could not be opened.'); }
+    await api('open', { id: item.id });
+    if (get().me) set({ once: { item, url } });
+  } catch (e) { if (codeOf(e) !== 'stopped') toast(codeOf(e) === 'no_file' ? 'This photo is no longer on the server.' : errorText(e)); }
+}
+export function closeOnce() {
+  const id = get().once?.item.content?.file?.id;
+  set({ once: null });
+  if (id) forgetFile(id);
+}
+
 // ---------- contacts ----------
 /** Taalluq badalna: request, accept, unlink, block. */
 export async function relate(path: 'request' | 'accept' | 'unlink' | 'block', username: string) {
@@ -189,18 +228,108 @@ export async function acceptInvite(code: string, check = true) {
 }
 
 // ---------- groups ----------
-export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[]) {
+export async function saveGroup(chat: Chat | null, name: string, photo: string | null, members: string[], admins = chat?.admins ?? [], about = chat?.about ?? '') {
   if (!name) throw failure('local', 'Enter a group name.');
   if (!members.length) throw failure('local', 'Choose at least one member.');
   const id = chat?.id ?? `g:${crypt.randomId()}`;
   const { username } = myself();
-  const all = [username, ...members];
-  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all };
-  await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)) });
+  const owner = chat?.owner ?? username;
+  const all = [username, ...members.filter((u) => u !== username)];
+  if (!all.includes(owner)) throw failure('local', 'The group owner cannot be removed.');
+  const kept = admins.filter((a) => all.includes(a) && a !== owner);
+  const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept, about: about.slice(0, 300) };
+  await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)), ...(owner === username && { admins: kept }) });
   set({ group: null });
   await resync();
   if (!chat) void openChat(id);
 }
+export const runsGroup = (chat: Chat, username: string) => chat.owner === username || chat.admins.includes(username);
+/** Sirf malik: kisi member ko admin banana ya hatana. */
+export async function setAdmin(chat: Chat, username: string, on: boolean) {
+  const admins = on ? [...chat.admins, username] : chat.admins.filter((a) => a !== username);
+  try {
+    await saveGroup(chat, chat.title, chat.photo, [...chat.members.keys()].filter((u) => u !== myself().username), admins);
+  } catch (e) { toast(errorText(e)); }
+}
+export const TIMERS: [number, string][] = [[0, 'Off'], [3600, '1 hour'], [86_400, '1 day'], [604_800, '7 days']];
+export const timerName = (ttl: number) => TIMERS.find(([t]) => t === ttl)?.[1] ?? 'Off';
+export async function setTimer(chat: Chat, ttl: number) {
+  try {
+    await api('timer', { chat: chat.id, ttl });
+    patchChat(chat.id, () => ({ ttl }));
+  } catch (e) { toast(errorText(e)); }
+}
+
+/** Chat ki saaf likhai wali file: is device par khulti hai, server ko kuch nahi jata. */
+export async function exportChat(chatId: string) {
+  if (!await ask('This saves the whole chat as a plain text file that is not encrypted. Anyone who gets the file can read it.', 'Export', false)) return;
+  try {
+    if (!get().chats.get(chatId)?.loaded) await holdingEvents(() => loadChat(chatId));
+    for (let n = 0; n < 500 && get().chats.get(chatId)?.more; n++) await loadOlder(chatId);
+  } catch (e) { return void toast(errorText(e)); }
+  const s = get();
+  const chat = s.chats.get(chatId);
+  if (!chat) return;
+  const title = titleOf(s, chat);
+  const when = (ts: number) => new Date(ts).toLocaleString();
+  const lines = [`Chat: ${title}`, `Exported from Enclave on ${when(Date.now())}`, ''];
+  for (const i of sorted(chat).filter((x) => x.id)) {
+    const c = i.content;
+    let text = c ? named(s, chat, c.text) : '[This message could not be opened]';
+    if (c?.kind === 'poll') {
+      text = `Poll: ${c.text}\n${(c.options ?? []).map((o, n) => `   - ${o} (${(i.votes ?? []).filter((v) => v.choice === n).length})`).join('\n')}`;
+    } else if (c?.sticker) {
+      text = `[${previewOf(c)}]`;
+    } else if (c?.once) {
+      text = text ? `[View-once photo] ${text}` : '[View-once photo]';
+    } else if (c?.file) {
+      const file = c.kind === 'voice' ? `[Voice note ${Math.round(c.file.seconds ?? 0)}s]` : `[${c.kind === 'image' ? 'Photo' : c.kind === 'video' ? 'Video' : 'File'}: ${c.file.name}]`;
+      text = text ? `${file} ${text}` : file;
+    }
+    lines.push(`[${when(i.ts)}] ${personName(s, i.from)}: ${text}${i.edited ? ' (edited)' : ''}`);
+  }
+  const name = `Enclave - ${title.replace(/[\\/:*?"<>|]/g, '').slice(0, 60) || 'chat'}.txt`;
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+  if (!native) {
+    const url = URL.createObjectURL(blob);
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return;
+  }
+  native.saveStart(name, 'text/plain');
+  native.saveChunk(toText(new Uint8Array(await blob.arrayBuffer())));
+  native.saveEnd();
+}
+
+// ---------- baad mein bhejna ----------
+/** Abhi lock, waqt par server bhejta hai. Sirf text. */
+export async function scheduleMessage(chatId: string, text: string, due: number) {
+  const chat = get().chats.get(chatId);
+  if (!chat) return;
+  const { username } = myself();
+  const content = { kind: 'text', text: toUsernamesIn(chat, text) };
+  await api('schedule', { chat: chat.id, due, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
+}
+const toUsernamesIn = (chat: Chat, text: string) => (chat.kind === 'group' ? toUsernames(text, membersOf(get(), chat)) : text);
+export async function loadScheduled(chatId: string): Promise<Scheduled[]> {
+  const { me } = get();
+  const { scheduled } = await api<{ scheduled: (Sealed & { id: number; chat: string; due: number })[] }>(`scheduled?chat=${encodeURIComponent(chatId)}`);
+  return scheduled.map((s) => ({ id: s.id, chat: s.chat, cid: s.cid, due: s.due, content: me ? checked(crypt.unseal(s, { from: me.username, chat: s.chat }, me.self)) : null }));
+}
+export const cancelScheduled = (id: number) => api('unschedule', { id });
+
+// ---------- har chat mein talash ----------
+/** Sab chats ke saare messages is device par le aao, taake talash poori ho. */
+export async function loadEverything() {
+  for (const id of [...get().chats.keys()]) {
+    if (!get().me) return;
+    try {
+      if (!get().chats.get(id)?.loaded) await holdingEvents(() => loadChat(id));
+      for (let n = 0; n < 30 && get().chats.get(id)?.more; n++) await loadOlder(id);
+    } catch (e) { toast(errorText(e)); return; }
+  }
+}
+
 export async function leaveGroup(chat: Chat, owner: boolean) {
   if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
   try {
@@ -211,6 +340,26 @@ export async function leaveGroup(chat: Chat, owner: boolean) {
 }
 export function toggleFront(id: string) {
   set({ front: front.set(myself().username, id, get().front[id] ? undefined : Date.now()) });
+}
+export function toggleArchive(id: string) {
+  const was = !!get().archived[id];
+  set({ archived: archived.set(myself().username, id, was ? undefined : Date.now()) });
+  toast(was ? 'Chat moved back to your list' : 'Chat archived. Find it under Archived.');
+}
+// ---------- folders ----------
+export const MAX_FOLDERS = 12;
+export function saveFolder(id: string | null, name: string, chats: string[]) {
+  const all = get().folders;
+  const same = folderList(all).find(([other, f]) => other !== id && f.name.toLowerCase() === name.toLowerCase());
+  if (same) throw failure('local', 'You already have a folder with this name.');
+  if (!id && Object.keys(all).length >= MAX_FOLDERS) throw failure('local', `You can have up to ${MAX_FOLDERS} folders.`);
+  const key = id ?? crypt.randomId();
+  set({ folders: folders.set(myself().username, key, { name: name.slice(0, 24), at: all[key]?.at ?? Date.now(), chats }) });
+}
+export const dropFolder = (id: string) => set({ folders: folders.set(myself().username, id, undefined) });
+export function toggleInFolder(id: string, chat: string) {
+  const f = get().folders[id];
+  if (f) set({ folders: folders.set(myself().username, id, { ...f, chats: f.chats.includes(chat) ? f.chats.filter((c) => c !== chat) : [...f.chats, chat] }) });
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

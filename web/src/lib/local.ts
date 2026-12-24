@@ -24,7 +24,7 @@ function perUser<T>(name: string) {
     },
   };
 }
-export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[] }
+export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[]; about?: string }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
 export const muted = perUser<boolean>('muted');
@@ -32,7 +32,27 @@ export const front = perUser<number>('front');      // list ke shuru mein lagayi
 export const saved = perUser<number>('saved');      // jo files is device par utaar li hain, aur kab
 /** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */
 export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
-export const stars = perUser<Star>('stars');        // cid ke hisaab se
+export const stars = perUser<Star>('stars');
+export const archived = perUser<number>('archived');
+export const removed = perUser<number>('removed'); // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas // list se hati hui chats, aur kab        // cid ke hisaab se
+
+/** List ke upar apne khane: Family, Uni, Work. */
+export interface Folder { name: string; at: number; chats: string[] }
+export const folders = perUser<Folder>('folders');
+
+const SPEED = 'baithak.speed';
+export const SPEEDS = [1, 1.5, 2];
+export const voiceSpeed = {
+  get: () => (typeof window === 'undefined' ? 1 : SPEEDS.find((s) => s === read<number>(SPEED, 1)) ?? 1),
+  set: (speed: number) => write(SPEED, speed),
+};
+
+const LESS = 'baithak.lessData';
+/** Kam data: photos dabane par hi aati hain. Khud na chuna ho to browser ki apni "save data" setting. */
+export const lessData = {
+  get: () => typeof window !== 'undefined' && read<boolean>(LESS, !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData),
+  set: (on: boolean) => write(LESS, on),
+};
 
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),

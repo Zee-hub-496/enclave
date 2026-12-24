@@ -1,12 +1,15 @@
 import { useLayoutEffect, useRef } from 'react';
 import { Confirm } from './dialogs/Confirm';
+import { FolderEditor, FolderPicker } from './dialogs/Folders';
 import { Go } from './dialogs/Go';
 import { Info } from './dialogs/Info';
-import { Preview, Viewer } from './dialogs/Media';
+import { OnceViewer, Preview, Viewer } from './dialogs/Media';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
-import { DeleteAccount, Settings } from './dialogs/Settings';
+import { PollMaker } from './dialogs/Poll';
+import { ScheduleMaker } from './dialogs/Schedule';
+import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -48,11 +51,17 @@ function Main() {
       <Menu picks={picks} />
       <Info />
       <Viewer />
+      <OnceViewer />
       <Preview />
       <GroupEditor />
+      <PollMaker />
+      <FolderPicker />
+      <FolderEditor />
+      <ScheduleMaker />
       <Settings />
       <AddContact />
       <DeleteAccount />
+      <ChangePassword />
       {inputs}
     </>
   );

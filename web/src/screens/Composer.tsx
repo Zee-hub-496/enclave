@@ -4,8 +4,10 @@ import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, stoppedTyping } from '../state/actions';
-import { offerFiles, sendText } from '../state/outbox';
-import { finishRecording, record, useMeter } from '../state/recorder';
+import { STICKERS, type StickerId } from '../lib/stickers';
+import { Sticker } from '../ui/Sticker';
+import { offerFiles, sendSticker, sendText } from '../state/outbox';
+import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
@@ -103,11 +105,11 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
         <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
       </div>
-      <div id="emoji" className="emoji" hidden={!emoji}>{emoji && <Emoji onPick={insert} />}</div>
+      {emoji && <Tray onPick={insert} onSticker={(id) => { set({ emoji: false }); if (!blocked) sendSticker(chat.id, id); }} />}
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
       <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
-          <IconButton id="emoji-open" icon="smile" label="Emoji" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
+          <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
             aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
             onSelect={listen} onBlur={() => setWord(null)}
@@ -143,6 +145,23 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   );
 }
 
+/** Likhne ke khane ke upar: emoji likhai mein jata hai, sticker seedha chala jata hai. */
+let tab: 'emoji' | 'stickers' = 'emoji'; // agli dafa wohi khule
+function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: StickerId): void }) {
+  const [now, setNow] = useState(tab);
+  const go = (to: typeof tab) => { tab = to; setNow(to); };
+  return (
+    <div id="emoji" className="tray">
+      <div className="filters" role="group" aria-label="Emoji or stickers">
+        <Button aria-pressed={now === 'emoji'} onClick={() => go('emoji')}>Emoji</Button>
+        <Button id="stickers-open" aria-pressed={now === 'stickers'} onClick={() => go('stickers')}>Stickers</Button>
+      </div>
+      {now === 'emoji' ? <div className="emoji"><Emoji onPick={onPick} /></div>
+        : <div className="emoji stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
+    </div>
+  );
+}
+
 function Emoji({ onPick }: { onPick(e: string): void }) {
   const [recent] = useState(recentEmoji.get); // khula ho to jagah na badle
   const parts: [string, string[]][] = [['Recent', recent], ...Object.entries(EMOJI).map(([k, v]): [string, string[]] => [k, [...v]])];
@@ -152,14 +171,18 @@ function Emoji({ onPick }: { onPick(e: string): void }) {
 }
 
 function Recording() {
-  const { seconds, levels } = useMeter();
+  const { seconds, levels, paused, hearing } = useMeter();
   return (
-    <div id="recording" className="composer recording">
+    <div id="recording" className={`composer recording${paused ? ' paused' : ''}`}>
       <div className="box">
         <IconButton id="rec-cancel" className="danger" icon="bin" label="Discard recording" onClick={() => void finishRecording(false)} />
         <span className="rec-dot" aria-hidden="true" />
-        <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
+        <span id="rec-time" className={`rec-time${seconds > LIMIT - 60 ? ' late' : ''}`} role="timer">{minutes(seconds)}</span>
+        {paused && <IconButton id="rec-listen" icon={hearing ? 'pause' : 'play'} label={hearing ? 'Stop listening' : 'Listen to the recording'} title={hearing ? 'Stop' : 'Listen'} onClick={() => void togglePreview()} />}
         <span id="rec-wave" className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
+        {paused
+          ? <IconButton id="rec-resume" className="rec-toggle" icon="mic" label="Continue recording" title="Continue recording" onClick={resumeRecording} />
+          : <IconButton id="rec-pause" className="rec-toggle" icon="pause" label="Pause recording" title="Pause" onClick={pauseRecording} />}
       </div>
       <Button id="rec-send" className="primary send" aria-label="Send voice note" onClick={() => void finishRecording(true)}><Icon name="send" /></Button>
     </div>

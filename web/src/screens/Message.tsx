@@ -1,17 +1,18 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { amountText, clock, dayName, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
-import { fileBlob, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
-import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
+import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, react, resend } from '../state/outbox';
+import { jumpTo, openMenu, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { withMentions } from './Mention';
-import { Avatar, Button, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
+import { Sticker } from '../ui/Sticker';
+import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
   const ref = useRef<T>(undefined);
@@ -46,7 +47,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
   const length = c?.text.length ?? 0;
-  const loud = now && !big && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
+  const loud = now && !big && c?.kind !== 'poll' && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
   const wasLoud = usePrevious(loud);
 
   useLayoutEffect(() => {
@@ -87,6 +88,8 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
         {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
+          : c.kind === 'poll' ? <Poll item={item} />
+          : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
@@ -108,6 +111,81 @@ function show(p: Piece, i: number, group: boolean): React.ReactNode {
   if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;
   const Tag = TAG[p.style];
   return <Tag key={i}>{p.inside.map((q, n) => show(q, n, group && p.style !== '`'))}</Tag>;
+}
+
+/** Poll: har jawab ki patti utni bhari jitne logon ne use chuna. Apna jawab dobara dabane se vote wapas. */
+function Poll({ item }: { item: Item }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const c = item.content!;
+  const options = c.options ?? [];
+  const votes = (item.votes ?? []).filter((v) => v.choice < options.length);
+  const mine = new Set(votes.filter((v) => v.from === me.username).map((v) => v.choice));
+  const voters = new Set(votes.map((v) => v.from)).size;
+  const { closes } = c;
+  const [turn, setTurn] = useState(0);
+  const over = !!closes && closes <= Date.now();
+  useEffect(() => { // baqi waqt taaza rahe, aur waqt aate hi khud band dikhe
+    if (!closes || over) return;
+    const left = closes - Date.now();
+    const timer = setTimeout(() => setTurn(turn + 1), Math.min(left + 50, left < 3_600_000 ? 20_000 : 600_000));
+    return () => clearTimeout(timer);
+  }, [closes, over, turn]);
+  const rows = options.map((text, i) => {
+    const by = votes.filter((v) => v.choice === i).map((v) => v.from);
+    return { text, by, own: mine.has(i), share: voters ? Math.round((by.length * 100) / voters) : 0 };
+  });
+  const most = Math.max(0, ...rows.map((r) => r.by.length));
+  const hint = over ? 'Final result' : !item.id ? 'Sending…' : c.multi ? 'Choose one or more' : 'Choose one';
+
+  // Naya poll aaye to jawab ek ek kar ke aate hain. Us ke baad sirf wohi cheez hilti hai jo badli.
+  const list = useRef<HTMLOListElement>(null);
+  const was = useRef<typeof rows>(undefined);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = rows;
+    if (!before) {
+      if (fresh.has(item.cid)) [...list.current!.children].forEach((el, i) => move(el as HTMLElement, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 140 + i * 70, fill: 'backwards' }));
+      return;
+    }
+    rows.forEach((r, i) => {
+      const old = before[i];
+      const el = list.current?.children[i];
+      if (!old || !el) return;
+      const find = (name: string) => el.querySelector<HTMLElement>(name);
+      if (r.own && !old.own) {
+        move(find('.poll-mark'), [{ transform: 'scale(.4) rotate(-40deg)' }, { transform: 'none' }], { duration: 460, easing: SPRING });
+        move(find('.poll-option'), [{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 420, easing: SPRING });
+      }
+      if (r.share !== old.share) move(find('.poll-share'), [{ opacity: 0, transform: `translateY(${r.share > old.share ? 12 : -12}px)` }, { opacity: 1, transform: 'none' }], { duration: 320 });
+      if (r.by.length > old.by.length) move(find('.poll-faces')?.lastElementChild as HTMLElement | null, [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
+    });
+  });
+  return (
+    <div className={`poll${over ? ' over' : ''}`}>
+      <div className="poll-head">
+        <strong className="poll-q" dir="auto">{c.text}</strong>
+        <span className="poll-hint"><Icon name="poll" />{hint}</span>
+      </div>
+      <ol className="poll-options" ref={list}>
+        {rows.map(({ text, by, own, share }, i) => (
+          <li key={i}>
+            <Button className={`poll-option${own ? ' own' : ''}${c.multi ? ' multi' : ''}${over && most > 0 && by.length === most ? ' won' : ''}`} aria-pressed={own} aria-disabled={over || undefined} disabled={!item.id}
+              aria-label={`${text}, ${by.length === 1 ? '1 vote' : `${by.length} votes`}, ${share}%`} title={by.map((u) => personName({ me, people }, u)).join(', ')}
+              onClick={() => { if (!over) void vote(item, i); }}>
+              <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden="true" />
+              <span className="poll-mark" aria-hidden="true">{own && <Icon name="one" />}</span>
+              <span className="poll-label" dir="auto">{text}</span>
+              {by.length > 0 && <span className="poll-faces" aria-hidden="true">{by.slice(-3).map((u) => <Face key={u} username={u} className="mini" />)}</span>}
+              {voters > 0 && <span className="poll-share">{share}%</span>}
+            </Button>
+          </li>
+        ))}
+      </ol>
+      <p className="poll-total"><span>{voters === 0 ? 'No votes yet' : voters === 1 ? '1 vote' : `${voters} votes`}</span>
+        {closes && <span className="poll-time"><Icon name="clock" />{over ? `Closed ${dueText(closes)}` : closesText(closes)}</span>}</p>
+    </div>
+  );
 }
 
 function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
@@ -132,6 +210,7 @@ function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
 // ---------- photo, video, awaz, file ----------
 interface FileProps { item: Item; file: FileInfo; status: Status | null }
 function Attachment(p: FileProps) {
+  if (p.item.content!.once) return <Once {...p} />;
   switch (p.item.content!.kind) {
     case 'image': return <Picture {...p} />;
     case 'video': return <Video {...p} />;
@@ -170,6 +249,9 @@ function Picture(p: FileProps) {
   const [broken, setBroken] = useState(false);
   const [tries, setTries] = useState(0);
   const { blob } = item;
+  const less = useApp((s) => s.lessData);
+  const [asked, setAsked] = useState(false);
+  const waiting = less && !asked && !url && !!file.id && !hasFile(file.id);
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -177,23 +259,39 @@ function Picture(p: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
+    if (waiting) return;
     setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id, tries]);
+  }, [file.id, tries, waiting]);
   const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
   const [w, h] = [limit(file.w), limit(file.h)];
   const sending = isSending(item);
   return (
     <div className="parcel">
-      <Button className="picture" aria-label={now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
+      <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
         style={{ width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` }}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
-        {(now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
+        {waiting && <span className="cover"><Ring part={0}><Icon name="save" /></Ring><small className="cut">{now.size}</small></span>}
+        {!waiting && (now.busy || now.bad) && <span className={`cover${sending || now.bad ? '' : ' soon'}`}><Ring part={now.part}>{now.bad ? <Icon name="save" /> : now.percent}</Ring><small className="cut">{now.text}</small></span>}
       </Button>
       {sending && now.stop && <Stop stop={now.stop} sending />}
     </div>
   );
+}
+
+/** Ek dafa wali photo chat mein kabhi nahi dikhti, sirf us ka parcel. */
+function Once(p: FileProps) {
+  const me = useMe();
+  const { item } = p;
+  const now = useProgress(p);
+  const mine = item.from === me.username;
+  const opened = item.opened ?? [];
+  const seen = opened.includes(me.username);
+  const group = useApp((s) => s.chats.get(item.chat)?.kind === 'group');
+  const note = mine ? (!opened.length ? now.word ?? 'Sent' : group ? `Opened by ${opened.length}` : 'Opened') : seen ? 'Opened' : 'Tap to view it once';
+  return <Parcel {...now} name="View-once photo" icon="once" idle="" text={now.text ?? note} bad={now.bad && !seen && !mine} full={seen} sending={isSending(item)}
+    onClick={() => { if (!now.busy && !mine && !seen) void openOnce(item); }} />;
 }
 
 function Video(p: FileProps) {
@@ -208,11 +306,12 @@ function Video(p: FileProps) {
   return <Parcel {...now} name="Video" icon="play" idle={now.word ?? 'Play'} sending={isSending(item)} onClick={() => void play()} />;
 }
 
-const STILL = { cid: null, playing: false, at: 0, speed: 1 };
+const STILL = { cid: null, playing: false, at: 0 };
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
   const player = usePlayer((p) => (p.cid === item.cid ? p : STILL)); // sirf bajne wala note dobara banta hai
+  const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
   const seconds = file.seconds || 0;
   const at = active ? Math.min(1, player.at / (seconds || 1)) : 0;
@@ -224,7 +323,7 @@ function Voice(p: FileProps) {
       <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
         {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
       </span>
-      {active && <Button className="speed" aria-label="Change speed" onClick={nextSpeed}>{player.speed}x</Button>}
+      <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>
       <span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
     </div>
   );

@@ -4,7 +4,7 @@ import { hue, sizeText } from '../lib/format';
 import { fileBlob, photoUrl } from '../lib/media';
 import { move, zoom } from '../lib/motion';
 import { whenText } from '../screens/Message';
-import { openViewer, saveFile } from '../state/actions';
+import { closeOnce, openViewer, saveFile } from '../state/actions';
 import { sendFile } from '../state/outbox';
 import { personName, photosOf, titleOf } from '../state/select';
 import { get, set, useApp, type Ui } from '../state/store';
@@ -25,6 +25,8 @@ function Chosen({ files: given }: { files: File[] }) {
   const [caption, setCaption] = useState('');
   const [files, setFiles] = useState(given);
   const [at, setAt] = useState(0);
+  const [once, setOnce] = useState(false);
+  const photos = files.every((f) => f.type.startsWith('image/')); // ek dafa sirf photos ke liye
   const [chat] = useState(() => { const s = get(); return s.chats.get(s.current!)!; });
   const title = useApp((s) => titleOf(s, chat));
   const [urls, setUrls] = useState<ReadonlyMap<File, string>>(new Map());
@@ -37,7 +39,7 @@ function Chosen({ files: given }: { files: File[] }) {
   const url = urls.get(shown);
   const send = async () => {
     set({ preview: null });
-    for (const [n, f] of files.entries()) await sendFile(chat.id, f, n ? '' : caption.trim());
+    for (const [n, f] of files.entries()) await sendFile(chat.id, f, n ? '' : caption.trim(), once && photos);
   };
   const drop = (f: File) => {
     if (files.length === 1) return set({ preview: null });
@@ -65,6 +67,7 @@ function Chosen({ files: given }: { files: File[] }) {
       <div className="chosen-foot">
         <input id="caption" maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" autoFocus value={caption} onChange={(e) => setCaption(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send(); }} />
+        {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>
       </div>
     </div>
@@ -76,6 +79,28 @@ export function Viewer() {
   return (
     <Dialog id="viewer" className="viewer" label="Photo" outside={false} open={!!shown} onClose={() => set({ viewer: null })}>
       {shown && <Photo {...shown} />}
+    </Dialog>
+  );
+}
+/** Ek dafa wali photo: na save, na agli pichhli. App peeche jate hi band. */
+export function OnceViewer() {
+  const shown = useApp((s) => s.once);
+  const name = useApp((s) => (s.once ? personName(s, s.once.item.from) : ''));
+  useEffect(() => {
+    if (!shown) return;
+    const hide = () => { if (document.hidden) closeOnce(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, [shown]);
+  return (
+    <Dialog id="once-viewer" className="viewer" label="View-once photo" outside={false} open={!!shown} onClose={closeOnce}>
+      {shown && (
+        <>
+          <div className="bar"><IconButton icon="close" label="Close" onClick={closeOnce} /><span className="grow cut">{name}, {whenText(shown.item.ts)}</span></div>
+          <div className="stage once"><img src={shown.url} alt="Photo" draggable={false} onContextMenu={(e) => e.preventDefault()} /></div>
+          <footer>{shown.item.content?.text && <p dir="auto">{shown.item.content.text}</p>}<p className="once-note">You can only see this photo now. After you close it, it cannot be opened again.</p></footer>
+        </>
+      )}
     </Dialog>
   );
 }
@@ -99,7 +124,7 @@ function Photo({ item, url, from }: NonNullable<Ui['viewer']>) {
     // Dialog is effect ke baad khulta hai: agle lamhe photo ki asli jagah maloom hoti hai.
     if (!by) void el.decode().catch(() => {}).then(() => zoom(el, place()));
     else move(el, [{ opacity: 0, transform: `translateX(${by * 60}px)` }, { opacity: 1, transform: 'none' }], { duration: 260 });
-    for (const next of [all[at + 1], all[at - 1]]) if (next) fileBlob(next.content!.file!).catch(() => {});
+    if (!get().lessData) for (const next of [all[at + 1], all[at - 1]]) if (next) fileBlob(next.content!.file!).catch(() => {});
   }, [item.cid]);
   const go = (i: number) => {
     const next = all[i];

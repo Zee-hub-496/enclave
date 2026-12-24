@@ -1,4 +1,5 @@
 import type { Content, Kind } from '../types';
+import { STICKERS } from './stickers';
 
 export const clock = (ts: number) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 export const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -21,8 +22,20 @@ export function lastSeen(ts: number, now = Date.now()) {
   return `Last seen ${day === 'Today' || day === 'Yesterday' ? day.toLowerCase() : `on ${day}`} at ${clock(ts)}`;
 }
 
+export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+/** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */
+export function closesText(ms: number, now = Date.now()) {
+  const left = Math.ceil((ms - now) / 60_000);
+  if (left <= 1) return 'Closes in a minute';
+  if (left < 60) return `Closes in ${left} min`;
+  return midnight(ms) === midnight(now) ? `Closes today at ${clock(ms)}` : `Closes ${dueText(ms)}`;
+}
+const pad = (n: number) => String(n).padStart(2, '0');
+/** <input type="datetime-local"> apne hi waqt mein likhta hai. */
+export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file'>, string> = { image: 'Photo', video: 'Video' };
+const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`';
 export type Piece = string | { style: Style; inside: Piece[] };
@@ -40,6 +53,9 @@ export const plain = (text: string): string => {
 };
 export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
+  if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
+  if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
+  if (c.once) return 'View-once photo';
   if (c.text || c.kind === 'text') return plain(c.text);
   if (c.kind === 'voice') return `Voice note ${minutes(c.file?.seconds ?? 0)}`;
   return c.kind === 'file' ? c.file?.name ?? 'File' : LABEL[c.kind];

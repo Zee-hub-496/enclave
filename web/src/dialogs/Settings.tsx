@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { native } from '../lib/local';
+import { lessData, native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Theme } from '../types';
@@ -25,6 +25,8 @@ export function Settings() {
         <header className="page-head"><Button className="icon" aria-label="Close" data-close onClick={close}><Icon name="back" /></Button><h2 id="settings-title">Settings</h2></header>
         <Profile />
         <Appearance />
+        <DataUse />
+        <Privacy />
         <Rest />
       </>}
     </Dialog>
@@ -68,6 +70,41 @@ function Appearance() {
   );
 }
 
+/** Dheeme ya mehnge internet ke liye. Sirf is device par. */
+function DataUse() {
+  const on = useApp((s) => s.lessData);
+  return (
+    <div id="data-use" className="lines">
+      <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
+        <Icon name="save" /><span>Use less data</span><i className="switch" /></Button>
+      <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
+    </div>
+  );
+}
+
+/** Dono taraf barabar: jo chhupata hai woh doosron ka bhi nahi dekhta. */
+function Privacy() {
+  const me = useMe();
+  const [busy, setBusy] = useState(false);
+  const save = async (change: { hidePresence?: boolean; noReceipts?: boolean }) => {
+    setBusy(true);
+    try {
+      await api('privacy', { hidePresence: me.hidePresence, noReceipts: me.noReceipts, ...change });
+      await resync();
+    } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div id="privacy" className="lines">
+      <h3>Privacy</h3>
+      <Button id="hide-presence" className="line" role="switch" aria-checked={me.hidePresence} disabled={busy} onClick={() => void save({ hidePresence: !me.hidePresence })}>
+        <Icon name="eye" /><span>Hide online and last seen</span><i className="switch" /></Button>
+      <Button id="no-receipts" className="line" role="switch" aria-checked={me.noReceipts} disabled={busy} onClick={() => void save({ noReceipts: !me.noReceipts })}>
+        <Icon name="two" /><span>Turn off read receipts</span><i className="switch" /></Button>
+      <p className="hint privacy-note">If you hide these, you cannot see them for other people either.</p>
+    </div>
+  );
+}
+
 function Rest() {
   const me = useMe();
   const server = useApp((s) => s.server);
@@ -99,10 +136,47 @@ function Rest() {
         <Install className="line-install" />
       </div>
       <div className="lines">
+        <Line id="password-open" icon="lock" onClick={() => set({ settings: false, password: true })}>Change password</Line>
         <Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line>
         {!me.isAdmin && <Line id="delete-open" icon="bin" danger onClick={() => set({ settings: false, deleting: true })}>Delete my account</Line>}
       </div>
     </>
+  );
+}
+
+export function ChangePassword() {
+  const open = useApp((s) => s.password);
+  return (
+    <Dialog id="password-dialog" className="bottom" labelledby="password-title" open={open} onClose={() => set({ password: false })}>{open && <PasswordForm />}</Dialog>
+  );
+}
+function PasswordForm() {
+  const { busy, error, onSubmit } = useForm(async ({ current = '', next = '', again = '' }) => {
+    if (next.length < 10) throw failure('local', 'Use a new password of at least 10 characters.');
+    if (next !== again) throw failure('local', 'The new passwords do not match.');
+    if (next === current) throw failure('local', 'Choose a password different from the current one.');
+    const me = get().me!;
+    const { salt } = await api<{ salt: string }>('salt', { username: me.username });
+    const fresh = crypt.rewrap(next, me.secretKey);
+    try {
+      const { loggedOut } = await api<{ loggedOut: number }>('password', { authKey: crypt.loginKeys(current, salt).authKey, salt: fresh.salt, newAuthKey: fresh.authKey, wrappedKey: fresh.wrappedKey });
+      set({ password: false });
+      toast(loggedOut ? `Password changed. ${loggedOut === 1 ? 'Your other device was' : `${loggedOut} other devices were`} logged out.` : 'Password changed.');
+    } catch (e) {
+      if (codeOf(e) === 'bad_password') throw failure('local', 'The current password is not correct.');
+      throw e;
+    }
+  });
+  return (
+    <form id="password-form" noValidate onSubmit={onSubmit}>
+      <h2 id="password-title">Change password</h2>
+      <p className="hint">Your messages stay readable. Other devices are logged out and need the new password.</p>
+      <label>Current password <input name="current" type="password" autoComplete="current-password" /></label>
+      <label>New password <input name="next" type="password" autoComplete="new-password" /></label>
+      <label>New password again <input name="again" type="password" autoComplete="new-password" /></label>
+      {error}
+      <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
+    </form>
   );
 }
 

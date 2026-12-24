@@ -2,27 +2,30 @@
 import { create } from 'zustand';
 import type { FileInfo } from '../types';
 import { decryptFile } from './crypto';
+import { SPEEDS, voiceSpeed } from './local';
 import { codeOf, download, failure } from './net';
 import { stopTransfers, track } from './transfers';
 
 export interface Opened { url: string; blob: Blob }
 const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
 
-export function fileBlob(file: FileInfo): Promise<Opened> {
+export function fileBlob(file: FileInfo, once = false): Promise<Opened> {
   const { id, key } = file;
   if (!id || !key) return Promise.reject(failure('no_file'));
   let job = urls.get(id);
   if (!job) {
-    const mine = job = fetchFile(id, key, file);
+    const mine = job = fetchFile(id, key, file, once);
     job.catch(() => { if (urls.get(id) === mine) urls.delete(id); });
     urls.set(id, job);
   }
   return job;
 }
-async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opened> {
+/** File pehle se utri hui hai (ya utar rahi hai): dikhane mein koi data nahi lagta. */
+export const hasFile = (id: string) => urls.has(id);
+async function fetchFile(id: string, key: string, file: FileInfo, once: boolean): Promise<Opened> {
   const job = track(id, file.size);
   try {
-    const data = await download(id, job);
+    const data = await download(id, job, once);
     await job.locking(data.length);
     if (job.signal.aborted) throw failure('stopped');
     const blob = new Blob([decryptFile(data, key) as BufferSource], { type: safeType(file.type) });
@@ -36,6 +39,11 @@ async function fetchFile(id: string, key: string, file: FileInfo): Promise<Opene
 }
 export const rememberBlob = (id: string, blob: Blob) => urls.set(id, Promise.resolve({ blob, url: URL.createObjectURL(blob) }));
 
+/** Ek dafa wali photo band hote hi is device ki yaad se bhi nikal jati hai. */
+export function forgetFile(id: string) {
+  urls.get(id)?.then((f) => URL.revokeObjectURL(f.url), () => {});
+  urls.delete(id);
+}
 export function forgetFiles() {
   stopTransfers();
   for (const job of urls.values()) job.then((f) => URL.revokeObjectURL(f.url), () => {});
@@ -107,12 +115,17 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
   audio.createMediaStreamSource(stream).connect(analyser);
   const samples = new Uint8Array(analyser.fftSize);
   const levels: number[] = [];
-  const began = Date.now();
+  // Ruki hui awaz ka waqt nahi ginte: sirf jitna bola gaya.
+  let spent = 0;
+  let since = Date.now();
+  let paused = false;
+  const elapsed = () => (spent + (paused ? 0 : Date.now() - since)) / 1000;
   const timer = setInterval(() => {
+    if (paused) return;
     analyser.getByteTimeDomainData(samples);
     const level = Math.max(...samples.map((v) => Math.abs(v - 128))) / 128;
     levels.push(level);
-    onTick((Date.now() - began) / 1000, level);
+    onTick(elapsed(), level);
   }, 100);
   recorder.start();
 
@@ -127,8 +140,25 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
   });
   return {
     cancel: stop,
+    pause() {
+      if (paused || recorder.state !== 'recording') return;
+      recorder.pause();
+      spent += Date.now() - since;
+      paused = true;
+    },
+    resume() {
+      if (!paused || recorder.state !== 'paused') return;
+      recorder.resume();
+      since = Date.now();
+      paused = false;
+    },
+    /** Ab tak ki awaz, bhejne se pehle sunne ke liye. Recording chalti rehti hai. */
+    peek: () => new Promise<Blob>((resolve) => {
+      recorder.addEventListener('dataavailable', () => resolve(new Blob(chunks, { type })), { once: true });
+      recorder.requestData();
+    }),
     async finish() {
-      const seconds = (Date.now() - began) / 1000;
+      const seconds = elapsed();
       await stop();
       return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 36) };
     },
@@ -146,7 +176,7 @@ export function squeeze(levels: number[], count: number) {
 }
 
 // ---------- player: ek waqt mein ek hi awaz ----------
-export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: 1 }));
+export const usePlayer = create(() => ({ cid: null as string | null, playing: false, at: 0, speed: voiceSpeed.get() }));
 let audio: HTMLAudioElement | null = null;
 function speaker() {
   if (audio) return audio;
@@ -170,8 +200,9 @@ export function seekVoice(cid: string, seconds: number) {
   if (usePlayer.getState().cid === cid) speaker().currentTime = seconds;
 }
 export function nextSpeed() {
-  const speed = ({ 1: 1.5, 1.5: 2 } as Record<number, number>)[usePlayer.getState().speed] ?? 1;
+  const speed = SPEEDS[SPEEDS.indexOf(usePlayer.getState().speed) + 1] ?? 1;
   speaker().playbackRate = speed;
+  voiceSpeed.set(speed); // agle voice notes bhi isi raftar se
   usePlayer.setState({ speed });
 }
 export function stopPlayer() {

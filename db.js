@@ -84,13 +84,76 @@ const V5 = `
   CREATE INDEX hidden_message ON hidden (message);
 `;
 
+// Raaz ki settings, poll ke vote, ghaib hone wale messages aur group admins. Poll ke vote (reaction ki tarah lock shuda: server ko pata nahi kis ko vote diya).
+const V6 = `
+  ALTER TABLE users ADD COLUMN hide_presence INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN no_receipts INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE votes (
+    message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+    username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL,
+    PRIMARY KEY (message, username));
+  -- Ghaib hone wale messages: chat ka timer (seconds), aur har message ki apni muddat jo bhejte waqt lagti hai.
+  ALTER TABLE chats ADD COLUMN ttl INTEGER;
+  ALTER TABLE msgs ADD COLUMN expires INTEGER;
+  CREATE INDEX msgs_expires ON msgs (expires) WHERE expires IS NOT NULL;
+  -- Group ke admins (JSON list). Malik hamesha admin hai, is list mein nahi.
+  ALTER TABLE chats ADD COLUMN admins TEXT;
+  -- Baad mein jane wale messages: bhejne wale ke device par lock ho chuke, server waqt aane tak rakhta hai.
+  CREATE TABLE scheduled (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+    sender TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, due INTEGER NOT NULL,
+    UNIQUE (sender, cid));
+  CREATE INDEX scheduled_due ON scheduled (due);
+`;
+
+// Version 6 ki kuch pehli shaklein (jo kisi ne beech mein chalayin) mein sab kuch nahi tha.
+// Yeh qadam sirf woh daalta hai jo maujood nahi, is liye version 6 ya 7 ki kisi bhi shakal par chal sakta hai.
+function fillGaps(db) {
+  const has = (table, column) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+  const add = (table, column, type) => { if (!has(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`); };
+  add('users', 'hide_presence', 'INTEGER NOT NULL DEFAULT 0');
+  add('users', 'no_receipts', 'INTEGER NOT NULL DEFAULT 0');
+  add('chats', 'ttl', 'INTEGER');
+  add('chats', 'admins', 'TEXT');
+  add('msgs', 'expires', 'INTEGER');
+  // Version 8. once: photo jo har shakhs sirf ek dafa khol sakta hai, aur opened: kis ne khol li. closes: poll band hone ka waqt.
+  add('msgs', 'once', 'INTEGER NOT NULL DEFAULT 0');
+  add('msgs', 'closes', 'INTEGER');
+  // Version 9. sender bhi index mein hai: na parhe hue ginne aur group ke log dhoondne ke liye poore messages disk se nahi parhne parte.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS votes (
+      message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL,
+      PRIMARY KEY (message, username));
+    CREATE INDEX IF NOT EXISTS msgs_expires ON msgs (expires) WHERE expires IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS scheduled (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+      sender TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, due INTEGER NOT NULL,
+      UNIQUE (sender, cid));
+    CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled (due);
+    CREATE INDEX IF NOT EXISTS msgs_chat_sender ON msgs (chat, id, sender);
+    DROP INDEX IF EXISTS msgs_chat;
+    CREATE INDEX IF NOT EXISTS msgs_once ON msgs (file) WHERE once = 1;
+    CREATE TABLE IF NOT EXISTS opened (
+      message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      PRIMARY KEY (message, username));
+  `);
+}
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 5) return db;
+  if (version >= 9) return db;
 
   db.exec('BEGIN');
   try {
@@ -100,8 +163,10 @@ export function openDb(path) {
     }
     if (version < 3) db.exec(V3);
     if (version < 4) db.exec(V4);
-    db.exec(V5);
-    db.exec('PRAGMA user_version = 5; COMMIT');
+    if (version < 5) db.exec(V5);
+    if (version < 6) db.exec(V6);
+    fillGaps(db);
+    db.exec('PRAGMA user_version = 9; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

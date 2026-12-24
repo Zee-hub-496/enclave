@@ -1,6 +1,6 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { front, groups, muted, native, pins, saved as kept, session, stars } from '../lib/local';
+import { archived, folders, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
 import { messageOut, passage } from '../lib/motion';
 import { api, codeOf, failure } from '../lib/net';
@@ -10,7 +10,7 @@ import { forgetList, keepList, keepNews, keptList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { emptyOutbox, flush } from './outbox';
 import { dropRecording } from './recorder';
-import { readGroup, readMessage, readProfile, lockFor, type Eyes } from './read';
+import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
@@ -48,33 +48,37 @@ function apply(data: MeResponse) {
   if (newRequest && !first) notifyBrowser('requests', 'Enclave', `${newRequest.name} wants to add you as a contact`);
   first = false;
 
-  const self = crypt.sharedKey(data.me.publicKey, saved.secretKey);
-  const mine = readProfile(data.me.profile, data.me.username, self);
+  // Keys nikalna mehnga hai: jis ki key wohi hai us ki pehle se bani hui istemal hoti hai.
+  const same = s.me?.secretKey === saved.secretKey;
+  const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
+  const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '' };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts };
 
   let known = pins.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
     if (!known[p.username]) known = pins.set(username, p.username, p.publicKey);
     const keyChanged = known[p.username] !== p.publicKey;
-    const shared = crypt.sharedKey(p.publicKey, me.secretKey);
-    const seen = keyChanged ? null : readProfile(profile, p.username, shared);
+    const was = same ? s.people.get(p.username) : undefined;
+    const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
+    const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
     return [p.username, { ...p, keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '' }];
   }));
 
   const see: Eyes = { me, people };
   const chats = new Map<string, Chat>();
+  let kept = groups.all(username);
   for (const raw of data.chats) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
-      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last),
+      members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
-      const before = groups.all(username)[raw.id];
+      const before = kept[raw.id];
       const info = readGroup(see, raw, before);
-      if (info && JSON.stringify(info) !== JSON.stringify(before)) groups.set(username, raw.id, info);
-      Object.assign(chat, { owner: raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [] });
+      if (info && JSON.stringify(info) !== JSON.stringify(before)) kept = groups.set(username, raw.id, info);
+      Object.assign(chat, { owner: info?.owner ?? raw.owner, version: info?.version ?? 0, title: info?.name ?? 'Group', photo: info?.photo ?? null, sealedMembers: info?.members ?? [], admins: info?.admins ?? [], about: info?.about ?? '' });
     }
     chats.set(raw.id, chat);
   }
@@ -89,7 +93,7 @@ function apply(data: MeResponse) {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: kept.all(username), stars: stars.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: savedFiles.all(username), stars: stars.all(username), archived: archived.all(username), removed: removed.all(username), folders: folders.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });
@@ -177,7 +181,19 @@ export async function resync() {
   void flush('text');
   void flush('file');
 }
-export const resyncSoon = () => void resync().catch(onSyncError);
+let syncing = false;
+let once = false;
+/** Kayi khabrein ek sath aayen to har ek par poori list nahi mangwate: jo chal rahi hai us ke baad sirf ek aur. */
+export function resyncSoon() {
+  if (syncing) { once = true; return; }
+  syncing = true;
+  void resync().catch(onSyncError).finally(() => {
+    syncing = false;
+    if (!once) return;
+    once = false;
+    if (get().me) resyncSoon();
+  });
+}
 
 // Notification dabane par app ke paas aksar purani list hoti hai: jo chahiye woh na mile to server se taza list ke baad kholein.
 function openWanted() {
@@ -405,6 +421,7 @@ export function signOut() {
   stopPlayer();
   forgetList();
   forgetFiles();
+  forgetProfiles();
   emptyOutbox();
   rows.clear();
   fresh.clear();

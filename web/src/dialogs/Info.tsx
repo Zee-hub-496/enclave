@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { hue } from '../lib/format';
-import { fileBlob, photoUrl } from '../lib/media';
+import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
-import { forward } from '../state/outbox';
+import { forward, sendTextTo } from '../state/outbox';
+import { ScheduledList } from './Schedule';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
@@ -44,6 +45,8 @@ function View({ info }: { info: InfoView }) {
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
+    case 'contacts': return <Contacts />;
+    case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
 }
 const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -73,9 +76,28 @@ function ChatInfo({ id }: { id: string }) {
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>Status</h3><p className="about" dir="auto">{person.about}</p></section>}
+      {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
       <Photos chat={chat} />
+      <Timer chat={chat} />
+      <ScheduledList chat={id} />
       {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
     </Page>
+  );
+}
+
+/** Ghaib hone wale messages. Group mein sirf malik ya admin badal sakta hai. */
+function Timer({ chat }: { chat: Chat }) {
+  const me = useMe();
+  const can = chat.kind === 'direct' || runsGroup(chat, me.username);
+  return (
+    <section className="lines">
+      <fieldset id="timer" className="segments" disabled={!can}><legend>Disappearing messages</legend>
+        {TIMERS.map(([ttl, label]) => (
+          <label key={ttl}><input type="radio" name="timer" value={ttl} checked={chat.ttl === ttl} onChange={() => void setTimer(chat, ttl)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+      <p className="hint privacy-note">{chat.ttl ? 'New messages disappear for everyone after this time. Messages sent before you turned it on stay.' : 'Messages follow the server setting.'}{!can && ' Only the group owner or an admin can change this.'}</p>
+    </section>
   );
 }
 
@@ -90,7 +112,9 @@ function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
         <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
       </details>
       <section className="lines">
+        <Line icon="save" onClick={() => void exportChat(directId(me.username, person.username))}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
+        <Line icon="bin" danger onClick={() => void deleteChat(directId(me.username, person.username)).then((done) => { if (done) close(); })}>Delete chat</Line>
         <Line icon="minus" danger onClick={() => void removeContact(person)}>Remove contact</Line>
         <Line icon="block" danger onClick={() => void block(person)}>Block</Line>
         <Line icon="flag" danger onClick={() => set({ info: { view: 'report', person } })}>Report</Line>
@@ -104,6 +128,7 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
   const me = useMe();
   const people = useApp((s) => s.people);
   const owner = chat.owner === me.username;
+  const edits = runsGroup(chat, me.username);
   const open = (who: Person) => {
     if (!who.friend) return set({ info: { view: 'person', person: who } });
     close();
@@ -112,20 +137,27 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
   return (
     <>
       <section className="lines">{mute}
-        {owner && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
+        {edits && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
       </section>
       <section className="lines"><h3>Members</h3>
         {[...chat.members.keys()].map((u) => {
           const who = people.get(u);
           return (
-            <Button key={u} className="person" disabled={!who} onClick={() => who && open(who)}>
-              <Face username={u} />
-              <span className="grow cut">{personName({ me, people }, u)}</span>{chat.owner === u && <small>Owner</small>}
-            </Button>
+            <div key={u} className="member-row">
+              <Button className="person" disabled={!who} onClick={() => who && open(who)}>
+                <Face username={u} />
+                <span className="grow cut">{personName({ me, people }, u)}</span>
+                {chat.owner === u ? <small>Owner</small> : chat.admins.includes(u) && <small>Admin</small>}
+              </Button>
+              {owner && u !== me.username && (
+                <Button className="quiet small-act" onClick={() => void setAdmin(chat, u, !chat.admins.includes(u))}>{chat.admins.includes(u) ? 'Remove admin' : 'Make admin'}</Button>
+              )}
+            </div>
           );
         })}
       </section>
       <section className="lines">
+        <Line icon="save" onClick={() => void exportChat(chat.id)}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(chat.id)}>Clear chat</Line>
         <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
       </section>
@@ -141,6 +173,7 @@ function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;
   const [url, setUrl] = useState(() => photoUrl(file.thumb!));
   useEffect(() => {
+    if (get().lessData && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
     let gone = false;
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
     return () => { gone = true; };
@@ -194,6 +227,32 @@ function Requests() {
   );
 }
 
+/** Saare contacts, naam ke hisaab se. Naam yaad na ho to yahan se chat kholein, chahe chat mita di gayi ho. */
+function Contacts() {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const [word, setWord] = useState('');
+  const all = [...people.values()].filter((p) => p.friend).sort((a, b) => a.name.localeCompare(b.name));
+  const w = word.trim().toLowerCase();
+  const list = w ? all.filter((p) => p.name.toLowerCase().includes(w) || p.username.includes(w)) : all;
+  const open = (username: string) => { close(); void openChat(directId(me.username, username)); };
+  return (
+    <Sheet title={`Contacts${all.length ? `, ${all.length}` : ''}`}>
+      {all.length > 5 && <label className="forward-note">Find a contact <input id="contacts-find" type="search" autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} /></label>}
+      <div id="contacts-list" className="people contacts-all">
+        {list.map((p) => (
+          <Button key={p.username} className="person" onClick={() => open(p.username)}>
+            <Face username={p.username} />
+            <span className="row-main"><strong className="cut" dir="auto">{p.name}</strong><small>@{p.username}{p.online ? ' · online' : ''}</small></span>
+          </Button>
+        ))}
+      </div>
+      {!all.length && <p className="hint info-hint">No contacts yet. Add someone with the add contact button.</p>}
+      {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
+    </Sheet>
+  );
+}
+
 function Blocked() {
   const blocked = useApp((s) => s.server.blocked);
   const done = () => { if (!get().server.blocked.length) close(); };
@@ -227,15 +286,46 @@ function Report({ person }: { person: Stub }) {
 
 function Forward({ item }: { item: Item }) {
   const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  const [note, setNote] = useState('');
   return (
     <Sheet title="Forward to">
+      <label className="forward-note">Add a message (optional) <input id="forward-note" maxLength={2000} dir="auto" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <div className="people">
         {list.map((c) => (
-          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id); void openChat(c.id); }}>
+          <Button key={c.id} className="person" onClick={() => { close(); void forward(item, c.id).then(() => sendTextTo(c.id, note)); void openChat(c.id); }}>
             <Avatar photo={c.photo} seed={c.id} className="small" />{c.title}
           </Button>
         ))}
       </div>
+    </Sheet>
+  );
+}
+
+// ---------- message ki maloomat: kis ne parha, kis tak pohancha ----------
+function MessageInfo({ chatId, cid }: { chatId: string; cid: string }) {
+  const me = useMe();
+  const chat = useApp((s) => s.chats.get(chatId));
+  const item = chat?.items.get(cid);
+  const preview = useApp((s) => (item ? previewIn(s, chat, item.content) : ''));
+  const people = useApp((s) => s.people);
+  if (!chat || !item?.id) return <Sheet title="Message info"><p className="hint info-hint">This message is no longer in the chat.</p></Sheet>;
+  const id = item.id;
+  const others = [...chat.members.values()].filter((m) => m.username !== me.username);
+  const groups: [string, typeof others][] = [
+    ['Read by', others.filter((m) => m.read >= id)],
+    ['Delivered to', others.filter((m) => m.read < id && m.delivered >= id)],
+    ['Not delivered yet', others.filter((m) => m.delivered < id && m.read < id)],
+  ];
+  return (
+    <Sheet title="Message info">
+      <p className="info-preview cut" dir="auto">{preview}</p>
+      <p className="hint info-hint">Sent {whenText(item.ts)}</p>
+      {groups.filter(([, list]) => list.length).map(([title, list]) => (
+        <section key={title} className="lines"><h3>{title}</h3>
+          {list.map((m) => <PersonLine key={m.username} person={{ username: m.username, name: personName({ me, people }, m.username) }} />)}
+        </section>
+      ))}
+      {me.noReceipts && <p className="hint info-hint">You turned off read receipts, so you cannot see who read your messages.</p>}
     </Sheet>
   );
 }

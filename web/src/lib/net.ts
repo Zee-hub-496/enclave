@@ -16,7 +16,10 @@ const ERRORS: Record<string, string> = {
   no_chat: 'You can only message people who are your contacts.',
   not_contact: 'You can only add your own contacts to a group.',
   too_many_contacts: 'The limit of 500 contacts has been reached.',
+  bad_time: 'Choose a time between one minute and 30 days from now.',
+  too_many_scheduled: 'You can have up to 100 scheduled messages. Cancel some first.',
   too_many_pins: 'You can pin up to 3 messages in a chat. Unpin one first.',
+  poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
   admin_stays: 'The admin account cannot be deleted.',
   offline: 'Cannot reach the server. Check your internet connection.',
@@ -78,7 +81,7 @@ export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track
   });
 }
 
-export async function download(id: string, { moved, signal }: Track) {
+export async function download(id: string, { moved, signal }: Track, once = false) {
   const parts: Uint8Array[] = [];
   let got = 0;
   const still = new AbortController(); // 30 second kuch na aaye to rasta band samjhein
@@ -87,7 +90,7 @@ export async function download(id: string, { moved, signal }: Track) {
   signal.addEventListener('abort', () => still.abort());
   alive();
   try {
-    const res = await fetch(`/api/file?id=${id}`, { signal: still.signal });
+    const res = await fetch(`/api/file?id=${id}${once ? '&once=1' : ''}`, { signal: still.signal });
     if (!res.ok) throw failure(res.status === 404 ? 'no_file' : 'server');
     const all = Number(res.headers.get('Content-Length'));
     const reader = res.body!.getReader();

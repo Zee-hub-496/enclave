@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -327,6 +327,184 @@ test('apne liye mitana aur chat khali karna: sirf mere liye, doosre ke paas sab 
   live.ws.close();
 });
 
+test('poll ke vote: har shakhs ka ek, badla ja sakta hai, ajnabi nahi de sakta', async () => {
+  const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  const votes = async () => (await ali.call('messages?chat=ali:sara')).messages.find((m) => m.id === id).votes;
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).status, 200);
+  const second = sealed('ali', 'sara');
+  await sara.call('vote', { id, ...second });
+  assert.deepEqual((await votes()).map((v) => [v.from, v.box]), [['sara', second.box]]);
+  assert.equal(typeof (await votes())[0].key, 'string'); // sirf ali ki chaabi
+  assert.equal((await omar.call('vote', { id, ...sealed('omar') })).status, 404);
+  await sara.call('vote', { id });
+  assert.deepEqual(await votes(), []);
+});
+
+test('poll band hone ke baad vote na lagta hai na wapas hota hai', async () => {
+  const poll = async (closes) => (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara'), closes }));
+  const { id } = (await poll(Date.now() + 60_000)).message;
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).status, 200);
+  app.db.prepare('UPDATE msgs SET closes = ? WHERE id = ?').run(Date.now() - 1, id);
+  assert.equal((await sara.call('vote', { id, ...sealed('ali', 'sara') })).error, 'poll_closed');
+  assert.equal((await sara.call('vote', { id })).error, 'poll_closed');
+  assert.equal((await ali.call('messages?chat=ali:sara')).messages.find((m) => m.id === id).votes.length, 1);
+  assert.equal((await poll('kal')).status, 400);
+});
+
+test('ek dafa wali photo: har shakhs ek dafa, bhejne wala kabhi nahi, aur sab dekh lein to file mit jati hai', async () => {
+  const group = `g:${b(16)}`;
+  assert.equal((await ali.call('group', { id: group, ...sealed('ali', 'sara', 'omar') })).status, 200);
+  const put = async () => (await (await fetch(`${base}/api/file?chat=${group}`, { method: 'POST', headers: { cookie: ali.cookie, origin: base }, body: 'band photo' })).json()).id;
+  const file = await put();
+  const fetchAs = async (c, ask = '&once=1') => (await fetch(`${base}/api/file?id=${file}${ask}`, { headers: { cookie: c.cookie } })).status;
+  const all = sealed('ali', 'sara', 'omar');
+  assert.equal((await ali.call('send', { chat: group, ...all, once: true })).status, 400); // file ke baghair nahi
+  const { id } = (await ali.call('send', { chat: group, ...all, file, once: true })).message;
+  const opened = async (c) => (await c.call(`messages?chat=${group}`)).messages.find((m) => m.id === id).opened;
+
+  assert.equal(await fetchAs(sara, ''), 404); // purani app isay aam photo samajhti, is liye use milti hi nahi
+  assert.deepEqual([await fetchAs(ali), await fetchAs(sara), await fetchAs(sara)], [404, 200, 200]); // adhoora download dobara ho sakta hai
+  assert.equal((await ali.call('open', { id })).status, 404);
+  assert.equal((await sara.call('open', { id })).status, 200);
+  assert.equal((await sara.call('open', { id })).status, 200); // dobara khabar aaye to masla nahi
+  assert.deepEqual([await fetchAs(sara), await fetchAs(omar)], [404, 200]);
+  assert.deepEqual([await opened(ali), await opened(sara), await opened(omar)], [['sara'], ['sara'], []]);
+  assert.ok(existsSync(join(dir, 'files', file)));
+
+  assert.equal((await omar.call('open', { id })).status, 200);
+  assert.ok(!existsSync(join(dir, 'files', file)));
+  assert.equal(app.db.prepare('SELECT COUNT(*) n FROM files WHERE id = ?').get(file).n, 0);
+
+  const plain = (await ali.call('send', { chat: group, ...sealed('ali', 'sara', 'omar') })).message;
+  assert.equal(plain.opened, undefined);
+  assert.equal((await sara.call('open', { id: plain.id })).status, 404); // aam message
+  await ali.call('leave', { chat: group });
+});
+
+test('version 7 ka database version 9 ban jata hai, messages samet', () => {
+  const path = join(dir, 'seven.db');
+  const db = openDb(path);
+  db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
+  db.close();
+  const again = openDb(path);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
+  again.prepare('SELECT once, closes FROM msgs').all();
+  again.close();
+});
+
+test('raaz: online aur blue ticks chhupane wala doosron ke bhi nahi dekhta', async () => {
+  const live = await ali.listen();
+  const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  const saraIn = async (c) => (await c.call('me')).members.find((m) => m.username === 'sara');
+  const readBySara = async () => (await chatOf(ali, 'ali:sara')).members.find((m) => m.username === 'sara').read;
+  assert.equal((await sara.call('privacy', { hidePresence: 'haan', noReceipts: false })).status, 400);
+
+  assert.equal((await sara.call('privacy', { hidePresence: true, noReceipts: true })).status, 200);
+  assert.equal('online' in (await saraIn(ali)), false);
+  assert.equal('lastSeen' in (await saraIn(ali)), false);
+  assert.equal('online' in (await sara.call('me')).members.find((m) => m.username === 'ali'), false); // badle mein woh bhi nahi dekhti
+  const me = (await sara.call('me')).me;
+  assert.deepEqual([me.hidePresence, me.noReceipts], [true, true]);
+
+  live.events.length = 0;
+  await sara.call('read', { chat: 'ali:sara', id });
+  await until(() => live.events.some((e) => e.type === 'receipt' && e.username === 'sara'));
+  assert.equal(live.events.find((e) => e.type === 'receipt' && e.username === 'sara').read, undefined);
+  assert.equal(await readBySara(), 0);
+  assert.equal((await chatOf(sara, 'ali:sara')).unread, 0); // apne liye parha hua hi hai
+
+  await sara.call('privacy', { hidePresence: false, noReceipts: false });
+  assert.equal(await readBySara() >= id, true);
+  assert.equal('online' in (await saraIn(ali)), true);
+  live.ws.close();
+});
+
+test('ghaib hone wale messages: timer sirf naye messages par, muddat par sab ke paas se ghaib', async () => {
+  assert.equal((await sara.call('timer', { chat: 'ali:sara', ttl: 5 })).status, 400);
+  assert.equal((await omar.call('timer', { chat: 'ali:sara', ttl: 3600 })).status, 404);
+  assert.equal((await sara.call('timer', { chat: 'ali:sara', ttl: 3600 })).status, 200);
+  assert.equal((await chatOf(ali, 'ali:sara')).ttl, 3600);
+  const { id, ts, expires } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+  assert.equal(expires, ts + 3_600_000);
+  const live = await sara.listen();
+  app.db.prepare('UPDATE msgs SET expires = 1 WHERE id = ?').run(id);
+  app.sweep();
+  await until(() => live.events.some((e) => e.type === 'deleted' && e.id === id));
+  assert.equal((await sara.call('messages?chat=ali:sara')).messages.some((m) => m.id === id), false);
+  await ali.call('timer', { chat: 'ali:sara', ttl: 0 });
+  assert.equal((await chatOf(sara, 'ali:sara')).ttl, 0);
+  assert.equal((await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message.expires, null);
+  live.ws.close();
+});
+
+test('naya password: purana kaam nahi karta, baqi devices log out, key wohi rehti hai', async () => {
+  const zed = new Client();
+  assert.equal((await zed.signup('zed_pw', (await ali.call('invite', {})).code)).status, 200);
+  const other = new Client();
+  assert.equal((await other.call('login', { username: 'zed_pw', authKey: zed.authKey })).status, 200);
+  const live = await other.listen();
+  const fresh = { salt: b(16), newAuthKey: b(32), wrappedKey: b(72) };
+  assert.equal((await zed.call('password', { authKey: b(32), ...fresh })).status, 403);
+  assert.equal((await zed.call('password', { authKey: zed.authKey, ...fresh, salt: 'x' })).status, 400);
+  const done = await zed.call('password', { authKey: zed.authKey, ...fresh });
+  assert.deepEqual([done.status, done.loggedOut], [200, 1]);
+  assert.equal((await zed.call('me')).status, 200); // yeh device chalta rehta hai
+  assert.equal((await other.call('me')).status, 401);
+  await until(() => live.ws.readyState === WebSocket.CLOSED);
+  assert.equal((await new Client().call('login', { username: 'zed_pw', authKey: zed.authKey })).status, 401);
+  const back = await new Client().call('login', { username: 'zed_pw', authKey: fresh.newAuthKey });
+  assert.deepEqual([back.status, back.wrappedKey], [200, fresh.wrappedKey]);
+  assert.equal((await new Client().call('salt', { username: 'zed_pw' })).salt, fresh.salt);
+});
+
+test('group admin: naam aur members badal sakta hai, malik ya doosre admin ko nahi nikal sakta', async () => {
+  const id = `g:${b(16)}`;
+  assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['sara', 'nobody_x'] })).status, 200);
+  assert.deepEqual((await chatOf(sara, id)).admins, ['sara']);
+  assert.equal((await sara.call('group', { id, ...sealed('ali', 'sara', 'omar') })).status, 200);
+  assert.equal((await sara.call('group', { id, ...sealed('sara', 'omar') })).status, 403); // malik ko nahi
+  await sara.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['omar'] }); // admin naye admin nahi bana sakta
+  assert.deepEqual((await chatOf(ali, id)).admins, ['sara']);
+  assert.equal((await omar.call('group', { id, ...sealed('ali', 'sara', 'omar') })).status, 403);
+  assert.equal((await sara.call('timer', { chat: id, ttl: 86_400 })).status, 200);
+  assert.equal((await omar.call('timer', { chat: id, ttl: 0 })).status, 403);
+  await ali.call('group', { id, ...sealed('ali', 'sara', 'omar'), admins: ['sara', 'omar'] });
+  assert.equal((await omar.call('group', { id, ...sealed('ali', 'omar') })).status, 403); // admin doosre admin ko nahi
+  assert.equal((await sara.call('leave', { chat: id })).status, 200);
+  assert.deepEqual((await chatOf(ali, id)).admins, ['omar']);
+  await ali.call('leave', { chat: id });
+});
+
+test('baad mein bhejna: waqt par jata hai, sirf bhejne wala dekhta aur rok sakta hai', async () => {
+  const soon = Date.now() + 60_000;
+  const body = { chat: 'ali:sara', ...sealed('ali', 'sara') };
+  assert.equal((await ali.call('schedule', { ...body, due: Date.now() + 1000 })).error, 'bad_time');
+  assert.equal((await ali.call('schedule', { ...body, due: soon })).status, 200);
+  assert.equal((await omar.call('schedule', { ...sealed('omar'), chat: 'ali:sara', due: soon })).status, 404);
+  const list = (await ali.call('scheduled?chat=ali:sara')).scheduled;
+  assert.deepEqual([list.length, list[0].due, list[0].key], [1, soon, body.keys.ali]);
+  assert.equal((await sara.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  const has = async () => (await sara.call('messages?chat=ali:sara')).messages.some((m) => m.cid === body.cid);
+  app.releaseDue();
+  assert.equal(await has(), false); // abhi waqt nahi
+  const live = await sara.listen();
+  app.db.prepare('UPDATE scheduled SET due = 1').run();
+  app.releaseDue();
+  await until(() => live.events.some((e) => e.type === 'message' && e.message.cid === body.cid));
+  assert.equal(await has(), true);
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  // Rokna
+  const later = { chat: 'ali:sara', ...sealed('ali', 'sara'), due: soon };
+  await ali.call('schedule', later);
+  const [{ id }] = (await ali.call('scheduled?chat=ali:sara')).scheduled;
+  await sara.call('unschedule', { id }); // doosre ka nahi rok sakti
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 1);
+  await ali.call('unschedule', { id });
+  assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 0);
+  live.ws.close();
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
@@ -375,6 +553,19 @@ test('typing sirf us chat ke logon ko jata hai', async () => {
   assert.deepEqual(sa.events.filter((e) => e.type === 'typing'), [{ type: 'typing', chat: 'ali:sara', username: 'ali', kind: 'voice' }]);
   assert.equal([...a.events, ...o.events].some((e) => e.type === 'typing'), false);
   for (const c of [a, sa, o]) c.ws.close();
+});
+
+test('adhoora version 6 bhi poora ho jata hai', () => {
+  const path = join(dir, 'v6-early.db');
+  const db = openDb(path);
+  db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
+  db.close();
+  const again = openDb(path);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
+  assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
+  assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
+  again.close();
 });
 
 test('pehle version ka data naye version mein mehfooz rehta hai', () => {
@@ -535,7 +726,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 5);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 9);
   await b2.close();
 });
 
@@ -584,4 +775,50 @@ test('sodium.js mein libsodium ka WebAssembly harf-ba-harf wohi hai', () => {
   const wasm = (t) => t.match(/AGFzb[\w+/=]{1000,}/)[0];
   assert.equal(wasm(read('../public/sodium.js')), wasm(read('../node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js')));
   assert(read('../public/sodium.js').endsWith(read('../node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js')));
+});
+
+test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak pohanchta hai', async () => {
+  const o = { dbPath: ':memory:', filesPath: join(dir, 'tez'), ttlDays: 0, log: () => {} };
+  const own = createApp(o);
+  const users = Array.from({ length: 12 }, (_, i) => `log_${i}`);
+  const heard = new Map(users.map((u) => [u, []]));
+  try {
+    await new Promise((r) => own.server.listen(0, '127.0.0.1', r));
+    const at = `http://127.0.0.1:${own.server.address().port}`;
+    const sid = b(32);
+    const chat = `g:${b(16)}`;
+    for (const u of users) own.db.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, 0, '', x'00', '', '')").run(u);
+    own.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
+    own.db.prepare("INSERT INTO chats (id, kind, owner) VALUES (?, 'group', ?)").run(chat, users[0]);
+    for (const u of users) own.db.prepare('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(chat, u);
+    // Aakhri shakhs offline hai.
+    for (const u of users.slice(0, -1)) own.sockets.set(u, new Set([{ readyState: 1, send: (t) => heard.get(u).push(JSON.parse(t)), close() {}, sessionHash: Buffer.alloc(32) }]));
+    const post = async (path, body) => {
+      const res = await fetch(`${at}/api/${path}`, { method: 'POST', headers: { cookie: `sid=${sid}`, origin: at, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, ...(await res.json()) };
+    };
+    const first = sealed(...users);
+    const { message } = await post('send', { chat, ...first });
+    const vote = sealed(...users);
+    assert.equal((await post('vote', { id: message.id, ...vote })).status, 200);
+    for (const u of users.slice(0, -1)) {
+      const events = heard.get(u);
+      assert.equal(events[0].type, 'message');
+      assert.equal(events[0].message.key, first.keys[u]);
+      assert.deepEqual(events.filter((e) => e.type === 'receipt').map((e) => e.username).sort(), users.slice(0, -1).sort());
+      assert.deepEqual(events.at(-1).message.votes, [{ from: users[0], cid: vote.cid, box: vote.box, key: vote.keys[u] }]);
+      assert.equal('keys' in events[0].message, false);
+    }
+    assert.equal(own.db.prepare('SELECT delivered_id d FROM chat_members WHERE username = ?').get(users.at(-1)).d, 0);
+    // Kharab vote pehle wale vote ko nahi mitata.
+    assert.equal((await post('vote', { id: message.id, box: 'x' })).status, 400);
+    assert.equal(own.db.prepare('SELECT COUNT(*) n FROM votes').get().n, 1);
+    // Wohi message dobara aaye to kisi ko dobara khabar nahi.
+    const before = heard.get(users[1]).length;
+    assert.equal((await post('send', { chat, ...first })).message.id, message.id);
+    assert.equal(heard.get(users[1]).length, before);
+  } finally {
+    own.sockets.clear();
+    await own.close();
+  }
 });
