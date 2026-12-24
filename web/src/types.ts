@@ -27,6 +27,7 @@ export interface Content {
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
+  album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
 export interface Vote { from: string; choice: number }

@@ -22,6 +22,9 @@ export const onlyAdmins = (s: Pick<State, 'me'>, chat: Chat) => chat.announce &&
 
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
 export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && !i.content.once && i.content.file?.id);
+/** Bari screen par dekhne wali cheezein: photos, aur woh videos jin ki tasveer hai. */
+export const mediaOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.file?.id && !i.content.once && (i.content.kind === 'image' || (i.content.kind === 'video' && !!i.content.file.thumb)));
+export const sameAlbum = (a: Item, b: Item) => a.from === b.from && !!a.content?.album && a.content.album === b.content?.album;
 export const firstSaved = (chat: Chat) => sorted(chat).find((i) => i.id);
 
 // ---------- @mention ----------

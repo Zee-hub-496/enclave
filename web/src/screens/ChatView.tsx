@@ -7,10 +7,11 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
+import { AlbumRow } from './Album';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
 import { MessageRow } from './Message';
@@ -167,8 +168,9 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   );
 }
 
-type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; first: boolean; last: boolean; now: boolean; status: Status | null };
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; now: boolean; status: Status | null };
 
+const ORDER: Status[] = ['clock', 'one', 'two', 'read'];
 function layOut(chat: Chat, me: string): Row[] {
   const list: Row[] = [];
   let day = 0;
@@ -178,7 +180,14 @@ function layOut(chat: Chat, me: string): Row[] {
     if (d !== day) { list.push({ key: `day ${d}`, day: dayName(item.ts) }); previous = ''; }
     day = d;
     if (chat.firstUnread && item.id === chat.firstUnread) { list.push({ key: 'unread', unread: true }); previous = ''; }
-    list.push({ key: item.cid, item, first: previous !== item.from, last: false, now: false, status: item.from === me ? statusOf(me, chat, item) : null });
+    const status = item.from === me ? statusOf(me, chat, item) : null;
+    const before = list.at(-1);
+    if (before && 'item' in before && before.album && sameAlbum(before.item, item)) {
+      before.album.push(item);
+      if (status && ORDER.indexOf(status) < ORDER.indexOf(before.status!)) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
+      continue;
+    }
+    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, now: false, status });
     previous = item.from;
   }
   // Waqt sirf silsile ke aakhri message ke sath; aur abhi jo kaha gaya woh sab se bara dikhta hai.
@@ -214,6 +223,7 @@ function Messages({ chat }: { chat: Chat }) {
       <ol id="messages" ref={ol} className="messages">
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
+            : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
             : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>

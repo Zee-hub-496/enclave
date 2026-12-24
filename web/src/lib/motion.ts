@@ -155,9 +155,10 @@ export function burst(el: HTMLElement, emoji: string) {
 }
 
 // Photo apni jagah se bari ho kar khulti hai, aur wahin wapas jati hai.
-export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false): Promise<unknown> {
+/** start: wapsi kahan se shuru ho (ungli ne photo khiska di thi). */
+export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false, start?: Keyframe): Promise<unknown> {
   const to = img.getBoundingClientRect();
-  if (!from?.width || !to.width || !img.naturalWidth) return Promise.resolve();
+  if (!from?.width || !to.width || !img.naturalWidth) return Promise.resolve(start && settled(move(img, [start, { transform: `${String(start.transform)} translateY(${innerHeight / 2}px)`, opacity: 0 }], { duration: 200 })));
   const fit = Math.min(to.width / img.naturalWidth, to.height / img.naturalHeight);
   const [w, h] = [img.naturalWidth * fit, img.naturalHeight * fit];
   const scale = Math.max(from.width / w, from.height / h);
@@ -165,7 +166,7 @@ export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false)
   const y = from.top + from.height / 2 - (to.top + to.height / 2);
   const small: Keyframe = { transform: `translate(${x}px, ${y}px) scale(${scale})`, opacity: 0.4 };
   const full: Keyframe = { transform: 'none', opacity: 1 };
-  return Promise.resolve(settled(move(img, back ? [full, small] : [small, full], { duration: back ? 220 : 340 })));
+  return Promise.resolve(settled(move(img, back ? [start ?? full, small] : [small, full], { duration: back ? 220 : 340 })));
 }
 
 // Message ko daayein khiskana = jawab dena.

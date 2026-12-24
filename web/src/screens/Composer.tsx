@@ -6,7 +6,7 @@ import { editLast, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/
 import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
 import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
-import { finishRecording, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
+import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
@@ -138,7 +138,8 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
           {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
-        <Button id="mic" className="primary send" aria-label="Record a voice note" hidden={hasText || !!edit} onClick={() => void record()}><Icon name="mic" /></Button>
+        <Button id="mic" className="primary send" aria-label="Record a voice note" title="Tap to record, or hold and let go to send" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => { if (e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (!e.detail) void record(); /* keyboard */ }}><Icon name="mic" /></Button>
       </form>
       {recording && <Recording />}
     </>
@@ -171,7 +172,8 @@ function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: St
 }
 
 function Recording() {
-  const { seconds, levels, paused, hearing } = useMeter();
+  const { seconds, levels, paused, hearing, hold } = useMeter();
+  if (hold) return <Holding seconds={seconds} levels={levels} left={hold.left} />;
   return (
     <div id="recording" className={`composer recording${paused ? ' paused' : ''}`}>
       <div className="box">
@@ -185,6 +187,21 @@ function Recording() {
           : <IconButton id="rec-pause" className="rec-toggle" icon="pause" label="Pause recording" title="Pause" onClick={pauseRecording} />}
       </div>
       <Button id="rec-send" className="primary send" aria-label="Send voice note" onClick={() => void finishRecording(true)}><Icon name="send" /></Button>
+    </div>
+  );
+}
+/** Ungli mic par hai: baayein khiskana = radd, upar = haath chhor kar bolna. */
+function Holding({ seconds, levels, left }: { seconds: number; levels: { n: number; level: number }[]; left: number }) {
+  return (
+    <div id="recording" className="composer recording holding" style={{ '--left': `${-Math.min(left, CANCEL_AT)}px`, '--stay': 1 - Math.min(1, left / CANCEL_AT) } as React.CSSProperties}>
+      <div className="box">
+        <span className="rec-dot" aria-hidden="true" />
+        <span id="rec-time" className="rec-time" role="timer">{minutes(seconds)}</span>
+        <span className="rec-wave" aria-hidden="true">{levels.map((l) => <Bar key={l.n} level={l.level} />)}</span>
+        <span className="slide-off"><Icon name="back" />Slide to cancel</span>
+      </div>
+      <span className="hold-lock" aria-hidden="true"><Icon name="lock" /><Icon name="down" className="up" /></span>
+      <span className="primary send hold-mic"><Icon name="mic" /></span>
     </div>
   );
 }
