@@ -1,13 +1,20 @@
-import { memo, startTransition, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { recentEmoji } from '../lib/local';
+import { drawAll, freshPics, PIC, picOf, usePics } from '../lib/emoji-pics';
 import { hasMouse } from '../lib/motion';
-import { findEmoji, parseEmoji, type EmojiGroup } from '../lib/emoji-find';
+import { findEmoji, linesOf, parseEmoji, ROW, type EmojiGroup, type Line } from '../lib/emoji-find';
 import { Button, Icon } from './basics';
 
 let all: EmojiGroup[] | null = null; // ek dafa utri to agli dafa foran
+let coming: Promise<EmojiGroup[]> | null = null;
+/** Ungli ya mouse button par aate hi utarna shuru, taake khulne tak tayar ho. */
+export const warmEmoji = () => coming ??= import('../lib/emoji').then(({ EMOJI }) => (all = parseEmoji(EMOJI)), (e) => { coming = null; throw e; });
 
-/** Tamam emoji, talash ke sath. Likhne ke khane aur reactions, dono mein yehi. */
+const CELL = 40;
+const AHEAD = 10; // itni qataarein nazar se bahar bhi tayar rehti hain
+/** Tamam emoji, talash ke sath. Likhne ke khane aur reactions, dono mein yehi. Sirf nazar aane wali qataarein banti hain: 1800 button aik sath banana phone ko rok deta tha. */
 export function EmojiPicker({ onPick }: { onPick(e: string): void }) {
+  useState(freshPics);
   const [groups, setGroups] = useState(all);
   const [failed, setFailed] = useState(false);
   const [word, setWord] = useState('');
@@ -15,32 +22,44 @@ export function EmojiPicker({ onPick }: { onPick(e: string): void }) {
   const box = useRef<HTMLDivElement>(null);
   const load = () => {
     setFailed(false);
-    import('../lib/emoji').then(({ EMOJI }) => {
-      all = parseEmoji(EMOJI);
-      startTransition(() => setGroups(all));
-    }, () => setFailed(true));
+    warmEmoji().then(setGroups, () => setFailed(true));
   };
   useEffect(() => { if (!all) load(); }, []);
+  useEffect(() => groups ? drawAll(groups.flatMap((g) => g.list.map(({ e }) => e))) : undefined, [groups]);
   const late = useDeferredValue(word.trim());
   const found = useMemo(() => (late && groups ? findEmoji(groups, late) : null), [late, groups]);
-  useEffect(() => { box.current!.scrollTop = 0; }, [late]);
-  // Jo khane nazar nahi aate woh bante nahi, magar un ki oonchai pakki maloom honi chahiye: warna khane par jump ghalat jagah rukta hai.
-  const [columns, setColumns] = useState(8);
+  const shown = useMemo<EmojiGroup[]>(() => (found ? [{ title: 'Results', sign: '', list: found }]
+    : [...(recent.length ? [{ title: 'Recent', sign: '🕘', list: recent.map((e) => ({ e, words: '' })) }] : []), ...(groups ?? [])]), [found, recent, groups]);
+
+  const [size, setSize] = useState({ columns: 8, height: 240 });
   useLayoutEffect(() => {
     const b = box.current!;
-    const count = () => setColumns(Math.max(1, Math.floor(b.clientWidth / CELL)));
-    count();
-    const watch = new ResizeObserver(count);
+    const measure = () => {
+      const next = { columns: Math.max(1, Math.floor(b.clientWidth / CELL)), height: b.clientHeight };
+      setSize((was) => (was.columns === next.columns && was.height === next.height ? was : next));
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
     watch.observe(b);
     return () => watch.disconnect();
   }, []);
+  const { lines, tall } = useMemo(() => linesOf(shown, size.columns), [shown, size.columns]);
+  const [top, setTop] = useState(0); // poori qataaron mein: har pixel par dobara nahi banta
+  // Nazar aane wali qataarein fauran; aage peeche ki har frame mein aik, taake scroll se pehle tayar hon aur koi frame bhaari na ho.
+  const [ahead, setAhead] = useState(1);
+  useEffect(() => {
+    if (ahead >= AHEAD || !lines.length) return;
+    const next = requestAnimationFrame(() => setAhead(ahead + 1));
+    return () => cancelAnimationFrame(next);
+  }, [ahead, lines]);
+  const scrolled = () => setTop(Math.floor(box.current!.scrollTop / ROW) * ROW);
+  useLayoutEffect(() => { box.current!.scrollTop = 0; setTop(0); setAhead(1); }, [late]);
+  const signs = useMemo(() => shown.map((g) => g.sign).filter(Boolean), [shown]);
+  const signed = usePics(signs);
+  const heads = lines.filter((l) => l.title);
+  const here = heads.findLast((l) => l.y <= top + ROW)?.title;
+
   const pick = (e: string) => { recentEmoji.add(e); onPick(e); };
-  const shown: EmojiGroup[] = found ? [{ title: 'Results', sign: '', list: found }]
-    : [...(recent.length ? [{ title: 'Recent', sign: '🕘', list: recent.map((e) => ({ e, words: '' })) }] : []), ...(groups ?? [])];
-  const go = (i: number) => {
-    const b = box.current!;
-    b.scrollTop += b.children[i]!.getBoundingClientRect().top - b.getBoundingClientRect().top;
-  };
   return (
     <div className="picker">
       <div className="picker-find"><Icon name="search" />
@@ -51,19 +70,26 @@ export function EmojiPicker({ onPick }: { onPick(e: string): void }) {
             const first = word.trim() && groups && findEmoji(groups, word)[0];
             if (first) pick(first.e);
           }} /></div>
-      {!found && <div className="picker-jump" role="group" aria-label="Emoji groups">{shown.map((g, i) => <Button key={g.title} title={g.title} aria-label={g.title} onClick={() => go(i)}>{g.sign}</Button>)}</div>}
-      <div ref={box} className="picker-all" onClick={(e) => { const e2 = (e.target as Element).closest<HTMLElement>('[data-e]')?.dataset.e; if (e2) pick(e2); }}>
-        {shown.map((g) => <Group key={g.title} group={g} columns={columns} />)}
+      {!found && <div className="picker-jump" role="group" aria-label="Emoji groups">{shown.map((g, i) => (
+        <Button key={g.title} title={g.title} aria-label={g.title} aria-current={g.title === here || undefined} onClick={() => { setAhead(1); box.current!.scrollTop = heads[i]!.y; scrolled(); }}><Emoji e={g.sign} as={signed} /></Button>))}</div>}
+      <div ref={box} className="picker-all" onScroll={scrolled} onClick={(e) => { const e2 = (e.target as Element).closest<HTMLElement>('[data-e]')?.dataset.e; if (e2) pick(e2); }}>
+        <div className="picker-lines" style={{ height: tall }}>
+          {lines.filter((l) => l.y > top - ROW * (ahead + 1) && l.y < top + size.height + ROW * (ahead + 1)).map((l) => <Row key={l.key} line={l} columns={size.columns} />)}
+        </div>
         {failed && <p className="hint">Emoji could not be loaded. <Button className="link" onClick={load}>Try again</Button></p>}
         {found && !found.length && <p className="hint" role="status">No emoji found. Try another word, for example "happy".</p>}
       </div>
     </div>
   );
 }
-const [CELL, ROW, HEAD] = [44, 46, 34]; // style.css ke .picker-group wale paimane
-const Group = memo(({ group: { title, list }, columns }: { group: EmojiGroup; columns: number }) => (
-  <section className="picker-group" aria-label={title} style={{ containIntrinsicHeight: HEAD + Math.ceil(list.length / columns) * ROW }}>
-    <h3>{title}</h3>
-    <div style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>{list.map(({ e, words }) => <button key={e} type="button" data-e={e} title={words || undefined}>{e}</button>)}</div>
-  </section>
-), (a, b) => a.group.list === b.group.list && a.columns === b.columns);
+const Emoji = ({ e, as }: { e: string; as: ReturnType<typeof usePics> }) => (as === 'pic' ? <img src={picOf(e)} width={PIC} height={PIC} alt="" draggable={false} /> : as === 'text' ? e : <i />);
+const Row = memo(({ line, columns }: { line: Line; columns: number }) => (line.title ? <h3 style={{ top: line.y }}>{line.title}</h3> : <Cells line={line} columns={columns} />));
+function Cells({ line: { list, y }, columns }: { line: Line; columns: number }) {
+  const names = useMemo(() => list.map(({ e }) => e), [list]);
+  const as = usePics(names);
+  return (
+    <div className="picker-row" style={{ top: y, gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
+      {list.map(({ e, words }) => <button key={e} type="button" data-e={e} aria-label={e} title={words || undefined}><Emoji e={e} as={as} /></button>)}
+    </div>
+  );
+}

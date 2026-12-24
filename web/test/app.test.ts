@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
 import { Character } from '../src/ui/Character';
 import { EMOJI } from '../src/lib/emoji';
-import { findEmoji, parseEmoji } from '../src/lib/emoji-find';
+import { findEmoji, HEAD, linesOf, parseEmoji, ROW } from '../src/lib/emoji-find';
 import { photoName, safeType, squeeze } from '../src/lib/media';
 import { cropOf, nextOf, shotName, troubleOf, zoomIn } from '../src/lib/camera';
 import { strip } from '../src/lib/strip';
@@ -349,6 +349,19 @@ describe('emoji ki talash', () => {
   });
 });
 
+describe('emoji ki qataarein', () => {
+  it('har emoji aik dafa, apni jagah par, kisi bhi chaurai mein', () => {
+    const groups = parseEmoji(EMOJI);
+    for (const columns of [1, 7, 8]) {
+      const { lines, tall } = linesOf(groups, columns);
+      expect(lines.flatMap((l) => l.list)).toEqual(groups.flatMap((g) => g.list));
+      let y = 0;
+      for (const l of lines) { expect(l.y).toBe(y); y += l.title ? HEAD : ROW; }
+      expect(tall).toBe(y);
+    }
+    expect(linesOf([{ title: 'Results', sign: '', list: [] }], 8)).toEqual({ lines: [], tall: 0 });
+  });
+});
 describe('photo ka zoom', () => {
   const [box, photo] = [{ w: 400, h: 800 }, { w: 1600, h: 1200 }]; // screen par 400 x 300
   it('ungliyon ke neeche wali jagah wahin rehti hai', () => {

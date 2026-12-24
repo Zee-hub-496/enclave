@@ -11,7 +11,7 @@ import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
-import { EmojiPicker } from '../ui/EmojiPicker';
+import { EmojiPicker, warmEmoji } from '../ui/EmojiPicker';
 import { Callers, choicesFor, written, type Choice } from './Mention';
 
 export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
@@ -109,7 +109,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
       <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
-          <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
+          <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onPointerEnter={() => { warmEmoji().catch(() => {}); }} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
             aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
             onSelect={listen} onBlur={() => setWord(null)}
@@ -161,14 +161,14 @@ function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: St
     return () => document.removeEventListener('click', outside, true);
   }, []);
   return (
-    <div id="emoji" className="tray">
+    <div className="tray-at"><div id="emoji" className="tray">
       <div className="filters" role="group" aria-label="Emoji or stickers">
         <Button aria-pressed={now === 'emoji'} onClick={() => go('emoji')}>Emoji</Button>
         <Button id="stickers-open" aria-pressed={now === 'stickers'} onClick={() => go('stickers')}>Stickers</Button>
       </div>
       {now === 'emoji' ? <EmojiPicker onPick={onPick} />
-        : <div className="emoji stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
-    </div>
+        : <div className="stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
+    </div></div>
   );
 }
 
