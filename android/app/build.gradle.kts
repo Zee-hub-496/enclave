@@ -35,8 +35,8 @@ android {
         applicationId = "app.baithak"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "5.7"
+        versionCode = 17
+        versionName = "5.8"
         buildConfigField("String", "SERVER", "\"${property("baithak.server")}\"")
     }
     buildFeatures { buildConfig = true }
