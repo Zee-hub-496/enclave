@@ -3,7 +3,8 @@ import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything } from '../state/actions';
-import { openChat, warmUp } from '../state/open';
+import { closeChat, openChat, warmUp } from '../state/open';
+import { resync, signedOut } from '../state/sync';
 import { chatList, contacts, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, Tick, Wordmark, type IconName } from '../ui/basics';
@@ -42,10 +43,27 @@ export function Sidebar() {
   const offline = useApp((s) => s.offline);
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
+  const [busy, setBusy] = useState(false);
+  /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
+  const refresh = async () => {
+    if (busy) return;
+    setBusy(true);
+    setSearch('');
+    setFilter('all');
+    set({ info: null, sheet: null, settings: false, picked: null });
+    if (get().current) closeChat();
+    document.getElementById('chats')?.scrollTo({ top: 0 });
+    try {
+      await resync();
+      toast('Up to date');
+    } catch (e) {
+      if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
+    } finally { setBusy(false); }
+  };
   return (
     <aside className="side">
       <header className="side-head">
-        <h1 className="brand"><Wordmark /></h1>
+        <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
         <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && !stored && filter === 'all'}>
           {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
