@@ -1,7 +1,7 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
 import { autoDownload, type Auto } from '../lib/auto';
-import { appLock, compactList, lessData, type Folder, type Reminder, type Star } from '../lib/local';
+import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 
@@ -31,6 +31,8 @@ export interface Ui {
   add: boolean;
   deleting: boolean;
   emoji: boolean;
+  game: { chat: string; cid: string } | null; // khuli hui Ludo
+  gameMaker: string | null; // nayi game kis chat ke liye
   poll: string | null; // naya poll kis chat ke liye
   password: boolean;
   folder: { id: string | null; chat?: string } | null; // null id = naya folder
@@ -76,10 +78,13 @@ export interface State extends Ui {
   lessData: boolean; // kuch bhi khud nahi utarta, aur chats pehle se nahi aatin
   auto: Auto; // kaun si cheezein chat mein khud utarti hain
   compact: boolean; // chat list chhoti qataaron mein
+  snow: boolean; // sardiyon mein home par barf
+  snowAt: number; // button kab dabaya
+  starry: boolean; // dark mode mein home par tare
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,
@@ -87,7 +92,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

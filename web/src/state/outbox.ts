@@ -1,5 +1,6 @@
 // Bhejna. Internet na ho to messages line mein rehte hain. Photo ki wajah se text nahi rukta: dono ki alag line hai.
 import * as crypt from '../lib/crypto';
+import { GAME_NAMES, type Game } from '../lib/games';
 import { sharp, type Quality } from '../lib/local';
 import type { StickerId } from '../lib/stickers';
 import { fileBlob, photoName, prepareVideo, readyPhoto, rememberBlob, shrinkVideo } from '../lib/media';
@@ -224,6 +225,9 @@ export function answerStory(story: Story, text: string) {
 export function sendPoll(chat: string, question: string, options: string[], multi = false, closes?: number) {
   queue(chat, { kind: 'poll', text: question, options, reply: takeReply(chat), ...(multi && { multi }), ...(closes && { closes }) });
 }
+export function sendGame(chat: string, game: Game) {
+  queue(chat, { kind: 'game', text: GAME_NAMES[game.type], game, reply: takeReply(chat) });
+}
 export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
 }
@@ -269,7 +273,7 @@ export function offerFiles(list: Iterable<File>) {
 }
 
 export async function forward(item: Item, chat: string) {
-  if (!item.content || item.content.once) return;
+  if (!item.content || item.content.once || item.content.game) return;
   const { file, kind, options, multi, closes, sticker } = item.content;
   const text = named(get(), get().chats.get(item.chat), item.content.text); // doosri chat mein username se naam nahi banega
   if (!file) return queue(chat, { kind, text, forwarded: true, ...(options && { options }), ...(multi && { multi }), ...(closes && closes > Date.now() && { closes }), ...(sticker && { sticker }) });

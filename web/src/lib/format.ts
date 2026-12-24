@@ -51,7 +51,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker'>, string> = { image: 'Photo', video: 'Video' };
+const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`' | '|';
 export type Piece = string | { style: Style; inside: Piece[] };
@@ -79,6 +79,7 @@ export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
   if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
+  if (c.kind === 'game') return `🎲 ${c.text}`;
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';
   if (c.text || c.kind === 'text') return plain(c.text);

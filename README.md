@@ -112,6 +112,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - A few words about yourself on your profile
 - Set a mood: happy, tired, busy, chai break or rainy day. Your character shows it to your contacts for as long as you choose
 - Characters react: they look up while typing, talk with a voice note and laugh at a joke. They wear a party hat on a birthday, and a moon and star appear on Eid
+- Play Tic-tac-toe or Ludo inside a chat. Ludo is for 2 to 4 players, and every device checks each move and dice roll
+- Snow and a snowman on the home screen in winter, and stars in dark mode. Both can be turned off
 - An About page with the installed version, whether a newer one is out, and what is new
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - See how much space saved chats take on the device, and clear them

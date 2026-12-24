@@ -1,6 +1,6 @@
 {
   "name": "enclave",
-  "version": "5.8.0",
+  "version": "5.9.0",
   "private": true,
   "description": "Private, end-to-end encrypted chat for a small circle",
   "type": "module",

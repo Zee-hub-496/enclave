@@ -89,6 +89,20 @@ export const compactList = {
   set: (on: boolean) => write(COMPACT, on),
 };
 
+const SNOW = 'baithak.snow';
+/** Sardiyon mein home par barf. */
+export const snowfall = {
+  get: () => typeof window === 'undefined' || read<boolean>(SNOW, true),
+  set: (on: boolean) => write(SNOW, on),
+};
+
+const STARS = 'baithak.stars';
+/** Dark mode mein home par tare. */
+export const starry = {
+  get: () => typeof window === 'undefined' || read<boolean>(STARS, true),
+  set: (on: boolean) => write(STARS, on),
+};
+
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),

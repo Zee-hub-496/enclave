@@ -17,6 +17,7 @@ import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
+import { gameNews } from './games';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
@@ -555,6 +556,7 @@ function changeMessage(chat: Chat, raw: RawMessage) {
   const item = readMessage(eyes(), raw);
   if (chat.last?.id === item.id) keepNews(chat, raw);
   updateInPage(raw);
+  if (item.content?.game) queueMicrotask(() => gameNews(item)); // state badalne ke baad
   const before = chat.items.get(item.cid)?.reactions;
   // Mere message par kisi ne abhi abhi hansi wala reaction diya.
   if (before && item.from === myself().username) for (const r of item.reactions) if (r.from !== item.from && hasLaugh({ text: r.emoji }) && !before.some((b) => b.from === r.from && b.emoji === r.emoji)) laugh(r.from);

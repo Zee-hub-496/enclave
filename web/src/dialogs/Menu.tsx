@@ -47,6 +47,7 @@ export function Menu({ picks }: { picks: Picks }) {
           {!native && matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => phoneCamera('chat')}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
           <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
+          <Act icon="dice" onClick={() => set({ gameMaker: get().current })}>Game</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
           <Act icon="clock" onClick={() => set({ schedule: get().current })}>Schedule a message</Act>
         </div>
@@ -166,7 +167,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     <>
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
       {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-      {(starred || (c && !gone && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+      {(starred || (c && !gone && item.id && !c.once && !c.game)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
       {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
       {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
@@ -192,9 +193,9 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
       )}
       <div className="tiles">
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
-        {c?.text ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
+        {c?.text && !c.game ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
           : file && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-        {usable && !c.once && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
+        {usable && !c.once && !c.game && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {item.id && forAll ? <Button className="danger" onClick={() => show('delete')}><Icon name="bin" />Delete</Button>
           : (item.id || forAll) && <Act icon="bin" danger onClick={() => void (item.id ? hideMessages(chatId, [item]) : removeMessage(item))}>Delete</Act>}
       </div>
