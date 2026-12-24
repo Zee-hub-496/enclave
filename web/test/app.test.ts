@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
@@ -33,6 +34,20 @@ function message(from: string, chat: string, content: object, reader: string, cl
   const s = crypt.seal(content, { from, chat, cid }, lock(from, ['ali', 'sara', 'omar']));
   return { id: 1, chat, cid, from: claimed, ts: 1, box: s.box, key: s.keys[reader], reactions: [] };
 }
+
+describe('khud utarna', () => {
+  it('shuru mein photos aur awaz on, videos aur files off; jo badla woh yaad', () => {
+    const start = { photos: true, videos: false, voice: true, files: false };
+    for (const raw of [null, 'kharab', '[1]', '{"videos":"1"}']) expect(autoFrom(raw)).toEqual(start);
+    expect(autoFrom('{"videos":true,"photos":false}')).toEqual({ ...start, videos: true, photos: false });
+  });
+  it('"kam data" on ho to kuch bhi khud nahi utarta', () => {
+    const auto = autoFrom(null);
+    expect(autoOn({ auto, lessData: false }, 'voice')).toBe(true);
+    expect(autoOn({ auto, lessData: true }, 'voice')).toBe(false);
+    expect(autoOn({ auto: { ...auto, files: false }, lessData: false }, 'files')).toBe(false);
+  });
+});
 
 describe('encryption', () => {
   it('password se wohi key wapas milti hai, ghalat password se nahi', () => {

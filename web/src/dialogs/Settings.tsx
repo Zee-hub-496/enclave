@@ -18,6 +18,7 @@ import { QualityPicker } from '../ui/Quality';
 import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
+import { AutoDownload } from './AutoDownload';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
@@ -239,8 +240,9 @@ function Storage() {
       <div id="data-use" className="lines">
         <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
           <Icon name="photo" /><span>Use less data</span><i className="switch" /></Button>
-        <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
+        <p className="hint privacy-note">Nothing in chats loads until you tap it, and chats are not loaded ahead of time. For this device only.</p>
       </div>
+      <AutoDownload />
       <div className="lines">
         <h3>On the server</h3>
         <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>

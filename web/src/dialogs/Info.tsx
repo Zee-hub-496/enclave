@@ -17,6 +17,7 @@ import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { Notifications } from './Notifications';
 
@@ -289,7 +290,7 @@ function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;
   const [url, setUrl] = useState(() => photoUrl(file.thumb!));
   useEffect(() => {
-    if (get().lessData && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
+    if (!autoOn(get(), 'photos') && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
     let gone = false;
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
     return () => { gone = true; };
