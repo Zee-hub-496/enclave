@@ -1,7 +1,7 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { amountText, clock, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
-import { burst, centre, messageIn, move, onLongPress, onSwipe, toast } from '../lib/motion';
+import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
@@ -12,7 +12,7 @@ import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
-import { Avatar, Button, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
+import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
   const ref = useRef<T>(undefined);
@@ -47,7 +47,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
   const length = c?.text.length ?? 0;
-  const loud = now && !big && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
+  const loud = now && !big && c?.kind !== 'poll' && length > 0 && length <= 220 ? (length <= 70 ? ' loud' : ' clear') : '';
   const wasLoud = usePrevious(loud);
 
   useLayoutEffect(() => {
@@ -125,34 +125,65 @@ function Poll({ item }: { item: Item }) {
   const { closes } = c;
   const [turn, setTurn] = useState(0);
   const over = !!closes && closes <= Date.now();
-  useEffect(() => { // waqt aate hi khud band dikhe
+  useEffect(() => { // baqi waqt taaza rahe, aur waqt aate hi khud band dikhe
     if (!closes || over) return;
-    const timer = setTimeout(() => setTurn(turn + 1), Math.min(closes - Date.now() + 50, 86_400_000));
+    const left = closes - Date.now();
+    const timer = setTimeout(() => setTurn(turn + 1), Math.min(left + 50, left < 3_600_000 ? 20_000 : 600_000));
     return () => clearTimeout(timer);
   }, [closes, over, turn]);
-  const notes = [voters === 1 ? '1 vote' : `${voters} votes`, over ? `closed ${dueText(closes)}` : closes ? `closes ${dueText(closes)}` : '',
-    over || mine.size || !item.id ? '' : c.multi ? 'choose one or more' : 'tap an answer to vote'];
+  const rows = options.map((text, i) => {
+    const by = votes.filter((v) => v.choice === i).map((v) => v.from);
+    return { text, by, own: mine.has(i), share: voters ? Math.round((by.length * 100) / voters) : 0 };
+  });
+  const most = Math.max(0, ...rows.map((r) => r.by.length));
+  const hint = over ? 'Final result' : !item.id ? 'Sending…' : c.multi ? 'Choose one or more' : 'Choose one';
+
+  // Naya poll aaye to jawab ek ek kar ke aate hain. Us ke baad sirf wohi cheez hilti hai jo badli.
+  const list = useRef<HTMLOListElement>(null);
+  const was = useRef<typeof rows>(undefined);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = rows;
+    if (!before) {
+      if (fresh.has(item.cid)) [...list.current!.children].forEach((el, i) => move(el as HTMLElement, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 140 + i * 70, fill: 'backwards' }));
+      return;
+    }
+    rows.forEach((r, i) => {
+      const old = before[i];
+      const el = list.current?.children[i];
+      if (!old || !el) return;
+      const find = (name: string) => el.querySelector<HTMLElement>(name);
+      if (r.own && !old.own) {
+        move(find('.poll-mark'), [{ transform: 'scale(.4) rotate(-40deg)' }, { transform: 'none' }], { duration: 460, easing: SPRING });
+        move(find('.poll-option'), [{ transform: 'scale(.97)' }, { transform: 'none' }], { duration: 420, easing: SPRING });
+      }
+      if (r.share !== old.share) move(find('.poll-share'), [{ opacity: 0, transform: `translateY(${r.share > old.share ? 12 : -12}px)` }, { opacity: 1, transform: 'none' }], { duration: 320 });
+      if (r.by.length > old.by.length) move(find('.poll-faces')?.lastElementChild as HTMLElement | null, [{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
+    });
+  });
   return (
     <div className={`poll${over ? ' over' : ''}`}>
-      <strong className="poll-q" dir="auto">{c.text}</strong>
-      <ol className="poll-options">
-        {options.map((o, i) => {
-          const by = votes.filter((v) => v.choice === i).map((v) => personName({ me, people }, v.from));
-          const share = voters ? Math.round((by.length * 100) / voters) : 0;
-          return (
-            <li key={i}>
-              <Button className={`poll-option${mine.has(i) ? ' own' : ''}${c.multi ? ' multi' : ''}`} aria-pressed={mine.has(i)} aria-disabled={over || undefined} disabled={!item.id} title={by.join(', ')}
-                onClick={() => { if (!over) void vote(item, i); }}>
-                {c.multi && <span className="poll-tick" aria-hidden="true">{mine.has(i) && <Icon name="one" />}</span>}
-                <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden="true" />
-                <span className="poll-label" dir="auto">{o}</span>
-                <span className="poll-count">{by.length}</span>
-              </Button>
-            </li>
-          );
-        })}
+      <div className="poll-head">
+        <strong className="poll-q" dir="auto">{c.text}</strong>
+        <span className="poll-hint"><Icon name="poll" />{hint}</span>
+      </div>
+      <ol className="poll-options" ref={list}>
+        {rows.map(({ text, by, own, share }, i) => (
+          <li key={i}>
+            <Button className={`poll-option${own ? ' own' : ''}${c.multi ? ' multi' : ''}${over && most > 0 && by.length === most ? ' won' : ''}`} aria-pressed={own} aria-disabled={over || undefined} disabled={!item.id}
+              aria-label={`${text}, ${by.length === 1 ? '1 vote' : `${by.length} votes`}, ${share}%`} title={by.map((u) => personName({ me, people }, u)).join(', ')}
+              onClick={() => { if (!over) void vote(item, i); }}>
+              <span className="poll-fill" style={{ width: `${share}%` }} aria-hidden="true" />
+              <span className="poll-mark" aria-hidden="true">{own && <Icon name="one" />}</span>
+              <span className="poll-label" dir="auto">{text}</span>
+              {by.length > 0 && <span className="poll-faces" aria-hidden="true">{by.slice(-3).map((u) => <Face key={u} username={u} className="mini" />)}</span>}
+              {voters > 0 && <span className="poll-share">{share}%</span>}
+            </Button>
+          </li>
+        ))}
       </ol>
-      <small className="poll-total">{notes.filter(Boolean).join(', ')}</small>
+      <p className="poll-total"><span>{voters === 0 ? 'No votes yet' : voters === 1 ? '1 vote' : `${voters} votes`}</span>
+        {closes && <span className="poll-time"><Icon name="clock" />{over ? `Closed ${dueText(closes)}` : closesText(closes)}</span>}</p>
     </div>
   );
 }

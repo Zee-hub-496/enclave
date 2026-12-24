@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, codeFrom, dayName, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, recipients, type Eyes } from '../src/state/read';
 import { chatList, statusOf } from '../src/state/select';
@@ -220,4 +220,12 @@ describe('dikhana', () => {
     expect(ids('groups', '')).toEqual(['g:x']);
     expect(ids('all', 'CRI')).toEqual(['g:x']);
   });
+});
+
+it('poll ka baqi waqt: qareeb ho to minute, warna waqt ya din', () => {
+  const now = new Date(2026, 5, 10, 12, 0).getTime();
+  expect(closesText(now + 20_000, now)).toBe('Closes in a minute');
+  expect(closesText(now + 12 * 60_000, now)).toBe('Closes in 12 min');
+  expect(closesText(now + 3 * 3_600_000, now)).toBe('Closes today at 15:00');
+  expect(closesText(now + 24 * 3_600_000, now)).toMatch(/^Closes .*2026/);
 });
