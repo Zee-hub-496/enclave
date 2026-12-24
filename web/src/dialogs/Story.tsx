@@ -275,7 +275,7 @@ function Maker() {
       )}
       <p className="error" role="alert">{error}</p>
       <Button id="story-share" className="primary" disabled={busy || (!photo && !text.trim())} onClick={() => void share()}>
-        {!busy ? 'Share' : moving?.stage === 'moving' && moving.got ? `Sharing, ${Math.round((moving.got / moving.total) * 100)}%` : 'Sharing…'}</Button>
+        {!busy ? 'Share' : moving?.stage === 'squeezing' ? `Making it smaller, ${Math.round(moving.got * 100)}%` : moving?.stage === 'moving' && moving.got ? `Sharing, ${Math.round((moving.got / moving.total) * 100)}%` : 'Sharing…'}</Button>
     </div>
   );
 }

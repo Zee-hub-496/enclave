@@ -13,7 +13,7 @@
 | Data | Protection |
 |---|---|
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
-| Group names and photos, profile photos, status text | The server cannot open them |
+| Group names and photos, profile photos, the About text | The server cannot open them |
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
 | Stories | The server cannot open them. It sees who posted one, **which contacts it is for**, who watched it and when, and it deletes the story and its file after 24 hours. Someone you remove or block loses access at once |
 | Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |

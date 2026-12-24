@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { minutes } from '../lib/format';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
-import { editLast, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/actions';
+import { editLast, openCamera, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/actions';
 import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
 import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
@@ -135,6 +135,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
             onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); offerFiles(e.clipboardData.files); } }} />
           <IconButton id="attach" icon="clip" label="Attach a photo or file"
             onClick={(e) => set({ sheet: { menu: 'attach', at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } })} />
+          {!hasText && !edit && <IconButton id="camera-open" icon="camera" label="Take a photo" title="Take a photo" disabled={blocked} onClick={() => { if (canWrite()) openCamera('chat'); }} />}
           {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>

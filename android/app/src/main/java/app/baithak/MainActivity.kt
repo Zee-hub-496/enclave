@@ -123,11 +123,13 @@ class MainActivity : Activity() {
         super.onStart()
         visible = true
         web.onResume()
+        nudge = { moved -> if (pageReady) web.evaluateJavascript("window.baithak?.nudge?.($moved)", null) }
         ChatService.wake(this)
     }
 
     override fun onStop() {
         visible = false
+        nudge = null
         web.onPause()
         CookieManager.getInstance().flush()
         super.onStop()
@@ -242,8 +244,10 @@ class MainActivity : Activity() {
         try { startActivity(intent) } catch (_: Exception) { runCatching { startActivity(appPage()) } }
     }
     /** Xiaomi, Oppo, Vivo, Infinix waghera ka "Autostart" safha, agar is phone par hai. */
-    private fun autostart(): Intent? = AUTOSTART.map { (app, page) -> Intent().setClassName(app, page) }
-        .firstOrNull { packageManager.resolveActivity(it, 0) != null }
+    private val autostart: Intent? by lazy {
+        AUTOSTART.map { (app, page) -> Intent().setClassName(app, page) }.firstOrNull { packageManager.resolveActivity(it, 0) != null }
+    }
+    private val notifier by lazy { Notifier(this) }
 
     /** app.js inhein bulata hai. */
     private inner class Bridge {
@@ -261,7 +265,7 @@ class MainActivity : Activity() {
             session.clear()
             ChatService.stop(this@MainActivity)
             WatchJob.stop(this@MainActivity)
-            Notifier(this@MainActivity).clear()
+            notifier.clear()
         }
 
         @JavascriptInterface
@@ -280,9 +284,9 @@ class MainActivity : Activity() {
         /** Settings > Notifications: kya chal raha hai aur kya band hai. */
         @JavascriptInterface
         fun health(): String = JSONObject()
-            .put("allowed", Notifier(this@MainActivity).allowed)
+            .put("allowed", notifier.allowed)
             .put("battery", getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName))
-            .put("autostart", autostart() != null)
+            .put("autostart", autostart != null)
             .put("connected", ChatService.connected).toString()
 
         @JavascriptInterface
@@ -290,7 +294,7 @@ class MainActivity : Activity() {
             when (what) {
                 "allowed" -> open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                 "battery" -> openBattery()
-                "autostart" -> open(autostart() ?: appPage())
+                "autostart" -> open(autostart ?: appPage())
             }
         }
 
@@ -389,6 +393,10 @@ class MainActivity : Activity() {
 
     companion object {
         @Volatile var visible = false
+            private set
+
+        /** Service se khuli app ko, main thread par: network badla (true) ya nayi khabar aayi. App ka apna connection chup chaap mara ho to foran pata chale. */
+        var nudge: ((Boolean) -> Unit)? = null
             private set
 
         private val AUTOSTART = listOf(
