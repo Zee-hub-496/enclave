@@ -44,6 +44,7 @@ export default defineConfig({
     // Naam saada aur aik hi folder mein: server aur Android app dono inhein seedha dete hain (ETag se taaza rehti hain).
     rollupOptions: { output: { entryFileNames: 'app.js', chunkFileNames: '[name].js', assetFileNames: '[name][extname]' } },
   },
+  worker: { format: 'es', rollupOptions: { output: { entryFileNames: '[name].js' } } },
   server: {
     // changeOrigin band: server sirf apne hi pate se aayi request maanta hai.
     proxy: Object.fromEntries(['/api', '/vendor', '/ws'].map((path) => [path, { target: 'http://localhost:3000', changeOrigin: false, ws: path === '/ws' }])),
