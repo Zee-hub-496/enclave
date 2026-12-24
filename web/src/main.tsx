@@ -27,6 +27,7 @@ window.baithak = {
   back() {
     const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
     const s = get();
+    if (s.locked) return false;
     if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape jaisa
     else if (s.emoji) set({ emoji: false });
     else if (s.recording) void finishRecording(false);

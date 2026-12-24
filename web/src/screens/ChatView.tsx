@@ -7,7 +7,7 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sorted, stateText, statusOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Icon, IconButton } from '../ui/basics';
@@ -26,9 +26,7 @@ export function ChatView({ chat }: { chat: Chat }) {
   const theme = useApp((s) => s.theme);
   const shown = useApp((s) => s.current === chat.id);
   const wall = useApp((s) => s.walls[chat.id] ?? '');
-  const me = useMe();
-  // Sirf admin bolen: baqi ke liye likhne ki jagah ek note.
-  const quiet = chat.kind === 'group' && chat.announce && chat.owner !== me.username && !chat.admins.includes(me.username);
+  const quiet = useApp((s) => onlyAdmins(s, chat)); // likhne ki jagah ek note
   const picking = useApp((s) => s.picked?.chat === chat.id);
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
   // Chat band ho to chunna bhi khatam.
@@ -53,6 +51,7 @@ export function ChatView({ chat }: { chat: Chat }) {
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
         </div>
       )}
+      {chat.asking.length > 0 && <AskBar chat={chat} />}
       {chat.pinned.length > 0 && <PinBar chat={chat} blocked={!!changed} />}
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
@@ -83,6 +82,20 @@ function PinBar({ chat, blocked }: { chat: Chat; blocked: boolean }) {
         </span>
       </Button>
       {!blocked && <IconButton id="pin-remove" icon="close" label="Unpin message" title="Unpin" onClick={() => void pinMessage(item, false)} />}
+    </div>
+  );
+}
+
+/** Link se aane ke khwahishmand: sirf group chalane wale ko. Dabane par manzoori wali jagah. */
+function AskBar({ chat }: { chat: Chat }) {
+  const who = useApp((s) => personName(s, chat.asking[0]!));
+  const more = chat.asking.length;
+  return (
+    <div className="pinbar">
+      <Button id="ask-open" className="pin-main" onClick={() => set({ info: { view: 'chat', chat: chat.id } })}>
+        <Icon name="add" />
+        <span className="row-main"><strong className="cut">{more > 1 ? `${more} people want to join` : `${who} wants to join`}</strong><span className="cut">Approve or decline</span></span>
+      </Button>
     </div>
   );
 }

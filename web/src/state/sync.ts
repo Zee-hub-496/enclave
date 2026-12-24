@@ -68,6 +68,7 @@ function apply(data: MeResponse) {
   }));
 
   const see: Eyes = { me, people };
+  let asked: [chat: string, who: string] | undefined; // abhi abhi kis ne group mein aane ki darkhwast di
   const chats = new Map<string, Chat>();
   let kept = groups.all(username);
   for (const raw of data.chats) {
@@ -78,6 +79,9 @@ function apply(data: MeResponse) {
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
+      const waiting = same ? s.chats.get(raw.id)?.asking : undefined;
+      const someone = waiting && chat.asking.find((u) => !waiting.includes(u));
+      if (someone) asked = [raw.id, someone];
       const before = kept[raw.id];
       const info = readGroup(see, raw, before);
       if (info && JSON.stringify(info) !== JSON.stringify(before)) kept = groups.set(username, raw.id, info);
@@ -101,6 +105,7 @@ function apply(data: MeResponse) {
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });
   if (s.current && !chats.has(s.current)) closeChat();
+  if (asked) toast(`${personName(see, asked[1])} wants to join ${chats.get(asked[0])!.title}`);
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
   if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
@@ -200,12 +205,15 @@ export function resyncSoon() {
 
 // Notification dabane par app ke paas aksar purani list hoti hai: jo chahiye woh na mile to server se taza list ke baad kholein.
 function openWanted() {
+  // "join:" group mein shamil hone ki darkhwast ki notification: wahin le jata hai jahan manzoori hoti hai.
+  const ask = !!wanted?.startsWith('join:');
   const s = get();
   if (!s.me || !wanted) return;
-  if (wanted === 'requests' ? !s.server.requests.length : !s.chats.has(wanted)) return;
-  const id = wanted;
+  const id = ask ? wanted.slice(5) : wanted;
+  if (id === 'requests' ? !s.server.requests.length : !s.chats.has(id)) return;
   wanted = null;
-  if (id === 'requests') set({ info: { view: 'requests' } }); else void openChat(id);
+  if (id === 'requests') set({ info: { view: 'requests' } });
+  else void openChat(id).then(() => { if (ask) set({ info: { view: 'chat', chat: id } }); });
 }
 export function openFromOutside(id: string) {
   wanted = id;
@@ -258,12 +266,13 @@ function remind() {
   const check = () => {
     const s = get();
     if (!s.me) return clearInterval(reminding);
+    if (s.locked) return; // taala khulne ke baad
     for (const [cid, r] of Object.entries(s.reminders)) {
       if (r.at > Date.now()) continue;
       set({ reminders: reminders.set(s.me.username, cid, undefined) });
       const chat = s.chats.get(r.chat);
       const title = chat ? titleOf(s, chat) : 'Enclave';
-      notifyBrowser(r.chat, `Reminder: ${title}`, r.text);
+      notifyBrowser(r.chat, 'Reminder', title); // notification mein message ka text kabhi nahi hota
       toast(`Reminder from ${title}: ${r.text}`);
     }
   };

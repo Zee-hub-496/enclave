@@ -9,7 +9,7 @@ import type { Content, Item, Quote, RawMessage } from '../types';
 import { toUsernames } from '../lib/mention';
 import { recipients } from './read';
 import { addMessage, eyes, fresh, signOut } from './sync';
-import { blockedBy, membersOf, named, previewIn } from './select';
+import { blockedBy, membersOf, named, onlyAdmins, previewIn } from './select';
 import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
@@ -106,7 +106,7 @@ function takeReply(chat: string) {
 export function canWrite() {
   const s = get();
   const chat = s.current ? s.chats.get(s.current) : undefined;
-  return chat && !blockedBy(s, chat) ? chat : null;
+  return chat && !blockedBy(s, chat) && !onlyAdmins(s, chat) ? chat : null;
 }
 
 export async function sendText(text: string) {

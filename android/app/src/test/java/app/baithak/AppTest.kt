@@ -55,6 +55,12 @@ class AppTest {
         assertTrue("Enclave|Zara wants to add you as a contact" in texts())
         n.update(Notifier.parse("""{"members":[],"chats":[]}""", "[]"), appVisible = false)
         assertEquals(2, shown.size)
+        fun join(list: String) = Notifier.parse("""{"members":[{"username":"zara","name":"Zara"}],"chats":[
+            {"id":"g:abc","kind":"group","unread":0,"last":null,"asking":[$list],"askedAt":60}]}""", known).filter { it.chat.startsWith("join:") }
+        n.update(join("\"zara\""), appVisible = false)
+        assertTrue("Chai|Zara wants to join" in texts())
+        n.update(join(""), appVisible = false)
+        assertEquals(2, shown.size)
 
         n.clear()
         n.update(chats, appVisible = false)

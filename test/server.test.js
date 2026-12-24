@@ -388,7 +388,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 11);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -526,7 +526,12 @@ test('purani likhai, typing chhupana aur khamosh message', async () => {
   typer.ws.send(JSON.stringify({ typing: 'text', chat: 'ali:sara' }));
   await until(() => live.events.some((e) => e.type === 'typing'));
   assert.equal((await ali.call('send', { ...body, ...sealed('ali', 'sara'), silent: 'haan' })).status, 400);
+  const brief = async () => (await sara.call('me?brief=1')).chats.find((c) => c.id === 'ali:sara');
+  const loud = await brief();
   assert.equal((await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara'), silent: true })).status, 200);
+  // Notification ki ginti aur aakhri message wohi rahe, warna phone phir bhi bajta. App ke andar ginti mein aata hai.
+  assert.deepEqual([(await brief()).unread, (await brief()).last], [loud.unread, loud.last]);
+  assert.equal((await chatOf(sara, 'ali:sara')).unread, loud.unread + 1);
   live.ws.close(); typer.ws.close();
 });
 
@@ -543,6 +548,16 @@ test('sirf admin bolen, dheema group, aur group ka link se darkhwast', async () 
   await ali.call('group-settings', { chat: id, announce: false, slow: 60 });
   assert.equal((await say(sara)).status, 200);
   assert.equal((await say(sara)).error, 'slow_mode');
+  // Waqt par jane wala message slow mode mein khota nahi, apni bari par jata hai.
+  assert.equal((await sara.call('schedule', { chat: id, ...sealed('ali', 'sara'), due: Date.now() + 60_000, silent: true })).status, 200);
+  const waiting = () => app.db.prepare('SELECT COUNT(*) n FROM scheduled WHERE chat = ?').get(id).n;
+  app.db.prepare('UPDATE scheduled SET due = 1 WHERE chat = ?').run(id);
+  app.releaseDue();
+  assert.equal(waiting(), 1);
+  app.db.prepare('UPDATE msgs SET ts = ts - 61000 WHERE chat = ?').run(id);
+  app.releaseDue();
+  assert.equal(waiting(), 0);
+  assert.equal(app.db.prepare('SELECT silent FROM msgs WHERE chat = ? ORDER BY id DESC').get(id).silent, 1);
   assert.equal((await say(ali)).status, 200);
 
   // Link: sirf chalane wala banata hai; kholne wala darkhwast deta hai; manzoori group ki nayi maloomat se
@@ -551,6 +566,7 @@ test('sirf admin bolen, dheema group, aur group ka link se darkhwast', async () 
   assert.equal((await omar.call('join-group', { code: 'ghalat' })).error, 'bad_group_link');
   assert.equal((await omar.call('join-group', { code })).asked, true);
   assert.deepEqual((await chatOf(ali, id)).asking, ['omar']);
+  assert.ok((await ali.call('me?brief=1')).chats.find((c) => c.id === id).askedAt > 0);
   assert.equal((await chatOf(sara, id)).asking, undefined);
   assert.equal((await names(ali)).includes('omar'), true);
   assert.equal(await chatOf(omar, id), undefined);
@@ -624,7 +640,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 11);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -789,7 +805,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 11);
   await b2.close();
 });
 
