@@ -1,6 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import * as crypt from '../lib/crypto';
-import { archived, folders, removed, front, groups, muted, native, pins, saved, stars } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
 import { previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
@@ -8,7 +8,7 @@ import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
-import { checked, lockFor, recipients } from './read';
+import { checked, lockFor, recipients, sharedWith } from './read';
 import { directId, editable, folderList, membersOf, named, personName, sorted, titleOf } from './select';
 import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
@@ -17,13 +17,22 @@ export const focusText = () => document.getElementById('text')?.focus();
 
 let lastTyping = 0;
 export function sendTyping(typing: 'text' | 'voice') {
-  if (Date.now() - lastTyping < 2500) return;
+  if (get().me?.hideTyping || Date.now() - lastTyping < 2500) return;
   lastTyping = Date.now();
   say({ typing, chat: get().current });
 }
 export const stoppedTyping = () => { lastTyping = 0; };
 
 // ---------- messages ----------
+/** Group ke message ka jawab us shakhs ki apni chat mein. */
+export async function replyPrivately(item: Item) {
+  const { username } = myself();
+  const id = directId(username, item.from);
+  if (!get().people.get(item.from)?.friend) return toast('You can only reply privately to your contacts.');
+  await openChat(id);
+  patchDraft(id, { reply: item, edit: null });
+  focusText();
+}
 export function replyTo(item: Item) {
   patchDraft(item.chat, { reply: item, edit: null });
   focusText();
@@ -330,6 +339,65 @@ export async function loadEverything() {
   }
 }
 
+// ---------- yaad dihani ----------
+export const REMIND: [number, string][] = [[20 * 60_000, 'In 20 minutes'], [3_600_000, 'In 1 hour'], [3 * 3_600_000, 'In 3 hours']];
+export function remindMe(item: Item, after: number | 'tomorrow') {
+  const at = after === 'tomorrow' ? new Date(new Date().setHours(33, 0, 0, 0)).getTime() : Date.now() + after; // kal subah 9 baje
+  const text = previewOf(item.content).slice(0, 120);
+  set({ reminders: reminders.set(myself().username, item.cid, { chat: item.chat, at, text }) });
+  toast(`Reminder set for ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. Keep Enclave open to get it on time.`);
+}
+export const cancelReminder = (cid: string) => set({ reminders: reminders.set(myself().username, cid, undefined) });
+
+// ---------- purani likhai ----------
+export async function loadEdits(item: Item): Promise<{ ts: number; text: string }[]> {
+  const { edits } = await api<{ edits: (Sealed & { ts: number })[] }>(`edits?id=${item.id}`);
+  const shared = sharedWith(eyes(), item.from);
+  return edits.map((e) => ({ ts: e.ts, text: (shared && checked(crypt.unseal(e, { from: item.from, chat: item.chat }, shared))?.text) || 'This version could not be opened' }));
+}
+
+// ---------- group chalana ----------
+export const SLOW: [number, string][] = [[0, 'Off'], [10, '10 s'], [30, '30 s'], [60, '1 min'], [300, '5 min'], [900, '15 min']];
+export async function setGroupRules(chat: Chat, change: { announce?: boolean; slow?: number }) {
+  const next = { announce: chat.announce, slow: chat.slow, ...change };
+  try {
+    await api('group-settings', { chat: chat.id, ...next });
+    patchChat(chat.id, () => next);
+  } catch (e) { toast(errorText(e)); }
+}
+export const groupLinkOf = (code: string) => `${location.origin}/#group=${code}`;
+export async function makeGroupLink(chat: Chat) {
+  const { code } = await api<{ code: string }>('group-link', { chat: chat.id });
+  return groupLinkOf(code);
+}
+export async function stopGroupLink(chat: Chat) {
+  try { await api('group-link', { chat: chat.id, off: true }); toast('The old link no longer works.'); } catch (e) { toast(errorText(e)); }
+}
+/** Manzoori: group ki maloomat naye member ke liye bhi lock ho kar dobara jati hai. */
+export async function letIn(chat: Chat, username: string) {
+  try {
+    await saveGroup(chat, chat.title, chat.photo, [...chat.members.keys(), username].filter((u) => u !== myself().username));
+  } catch (e) { toast(errorText(e)); }
+}
+export async function keepOut(chat: Chat, username: string) {
+  try { await api('group-decline', { chat: chat.id, username }); patchChat(chat.id, (c) => ({ asking: c.asking.filter((u) => u !== username) })); } catch (e) { toast(errorText(e)); }
+}
+
+// ---------- app ka taala ----------
+export function setPin(pin: string) {
+  appLock.set(crypt.pinHash(pin));
+  toast('App lock is on.');
+}
+export function checkPin(pin: string) {
+  const lock = appLock.get();
+  return !!lock && crypt.pinHash(pin, lock.salt).hash === lock.hash;
+}
+export function removePin() {
+  appLock.clear();
+  set({ locked: false });
+  toast('App lock is off.');
+}
+
 export async function leaveGroup(chat: Chat, owner: boolean) {
   if (!await ask(owner ? 'This deletes the group and its messages for everyone. Continue?' : 'Leave this group?', owner ? 'Delete group' : 'Leave')) return;
   try {
@@ -360,6 +428,33 @@ export const dropFolder = (id: string) => set({ folders: folders.set(myself().us
 export function toggleInFolder(id: string, chat: string) {
   const f = get().folders[id];
   if (f) set({ folders: folders.set(myself().username, id, { ...f, chats: f.chats.includes(chat) ? f.chats.filter((c) => c !== chat) : [...f.chats, chat] }) });
+}
+export function markUnread(id: string, on = !get().marked[id]) {
+  set({ marked: marked.set(myself().username, id, on ? Date.now() : undefined) });
+}
+/** Khamosh bhejna: jab tak band na karein, is chat ke naye messages notification ke baghair. */
+export function toggleHush(id: string) {
+  set((s) => {
+    const hush = { ...s.hush };
+    if (hush[id]) delete hush[id]; else hush[id] = true;
+    return { hush };
+  });
+}
+/** Apna rakha hua naam: sirf is device par, sirf mujhe dikhta hai. Khali = asli naam. */
+export function setNickname(username: string, name: string) {
+  const { username: me } = myself();
+  nicknames.set(me, username, name.trim() ? name.trim().slice(0, 40) : undefined);
+  set((s) => {
+    const p = s.people.get(username);
+    if (!p) return s;
+    const real = p.realName ?? p.name;
+    const own = name.trim().slice(0, 40);
+    return { people: new Map(s.people).set(username, { ...p, name: own || real, realName: own ? real : undefined }) };
+  });
+}
+export const WALLPAPERS: [string, string][] = [['', 'None'], ['dots', 'Dots'], ['grid', 'Grid'], ['waves', 'Waves'], ['stars', 'Stars'], ['sun', 'Sunset']];
+export function setWallpaper(chat: string, name: string) {
+  set({ walls: wallpapers.set(myself().username, chat, name || undefined) });
 }
 export function toggleMute(id: string) {
   set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });

@@ -34,7 +34,22 @@ export const saved = perUser<number>('saved');      // jo files is device par ut
 export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
 export const stars = perUser<Star>('stars');
 export const archived = perUser<number>('archived');
-export const removed = perUser<number>('removed'); // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas // list se hati hui chats, aur kab        // cid ke hisaab se
+export const removed = perUser<number>('removed');
+export const marked = perUser<number>('marked');     // "na parha" ka nishan, aur kab
+export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
+export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
+/** Kisi message ki yaad dihani. Sirf is device par, aur app khuli ho tab. */
+export interface Reminder { chat: string; at: number; text: string }
+export const reminders = perUser<Reminder>('reminders'); // cid ke hisaab se
+
+/** App ka taala: PIN ka hash, is device par. Yeh parda hai, encryption nahi. */
+export interface Lock { salt: string; hash: string }
+const LOCK = 'baithak.lock';
+export const appLock = {
+  get: () => (typeof window === 'undefined' ? null : read<Lock | null>(LOCK, null)),
+  set: (l: Lock) => write(LOCK, l),
+  clear: () => localStorage.removeItem(LOCK),
+}; // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas // list se hati hui chats, aur kab        // cid ke hisaab se
 
 /** List ke upar apne khane: Family, Uni, Work. */
 export interface Folder { name: string; at: number; chats: string[] }

@@ -9,7 +9,7 @@ import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
-import { ChangePassword, DeleteAccount, Settings } from './dialogs/Settings';
+import { ChangePassword, DeleteAccount, LockScreen, PinDialog, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
@@ -62,6 +62,8 @@ function Main() {
       <AddContact />
       <DeleteAccount />
       <ChangePassword />
+      <PinDialog />
+      <LockScreen />
       {inputs}
     </>
   );

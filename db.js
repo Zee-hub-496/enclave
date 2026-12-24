@@ -145,6 +145,24 @@ function fillGaps(db) {
       username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
       PRIMARY KEY (message, username));
   `);
+  // Version 10. Typing chhupana; sirf admin bolen (announce) aur dheema group (slow, seconds);
+  // purani likhai (edits, lock shuda); group ka link aur us se aayi darkhwastein.
+  add('users', 'no_typing', 'INTEGER NOT NULL DEFAULT 0');
+  add('chats', 'announce', 'INTEGER NOT NULL DEFAULT 0');
+  add('chats', 'slow', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS edits (
+      message INTEGER NOT NULL REFERENCES msgs ON DELETE CASCADE,
+      box TEXT NOT NULL, keys TEXT NOT NULL, ts INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS edits_message ON edits (message, ts);
+    CREATE TABLE IF NOT EXISTS group_links (
+      hash BLOB PRIMARY KEY, chat TEXT NOT NULL UNIQUE REFERENCES chats ON DELETE CASCADE, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS group_requests (
+      chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      ts INTEGER NOT NULL, PRIMARY KEY (chat, username));
+    CREATE INDEX IF NOT EXISTS group_requests_user ON group_requests (username);
+  `);
 }
 
 export function openDb(path) {
@@ -153,7 +171,7 @@ export function openDb(path) {
   // WAL: backup aur likhna aik sath chal sakte hain. FULL: bijli jane par bhi bheja hua message mehfooz rehta hai.
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
-  if (version >= 9) return db;
+  if (version >= 10) return db;
 
   db.exec('BEGIN');
   try {
@@ -166,7 +184,7 @@ export function openDb(path) {
     if (version < 5) db.exec(V5);
     if (version < 6) db.exec(V6);
     fillGaps(db);
-    db.exec('PRAGMA user_version = 9; COMMIT');
+    db.exec('PRAGMA user_version = 10; COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;

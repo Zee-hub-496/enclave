@@ -116,6 +116,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     }
     q('DELETE FROM sessions WHERE expires < ?').run(now);
     q('DELETE FROM invites WHERE expires < ?').run(now);
+    q('DELETE FROM group_links WHERE expires < ?').run(now);
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     // WAL file mein delete kiya hua data para rehta hai: use khali karein.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -175,13 +176,16 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           JOIN chat_members o ON o.chat = c.id WHERE m.username = ?1 AND o.username != ?1`).all(u).map((r) => r.username),
     ...q(`SELECT DISTINCT s.sender FROM chat_members m JOIN chats c ON c.id = m.chat AND c.kind = 'group'
           JOIN msgs s ON s.chat = c.id AND s.id > m.since WHERE m.username = ?1 AND s.sender != ?1`).all(u).map((r) => r.sender),
+    // Group chalane wale ko link se aaye logon ki key chahiye, taake manzoori par group ki maloomat un ke liye lock ho.
+    ...q(`SELECT r.username FROM group_requests r JOIN chats c ON c.id = r.chat
+          WHERE c.owner = ?1 OR EXISTS (SELECT 1 FROM json_each(COALESCE(c.admins, '[]')) WHERE value = ?1)`).all(u).map((r) => r.username),
   ]);
   const pushAll = (usernames, data) => {
     const text = JSON.stringify(data); // sab ko wohi baat: ek hi dafa likhi jati hai
     for (const u of usernames) sendText(u, text);
   };
   // Raaz: jo apna online/last seen ya "parh liya" chhupata hai, woh doosron ka bhi nahi dekhta.
-  const settingsOf = (u) => q('SELECT hide_presence, no_receipts FROM users WHERE username = ?').get(u) ?? { hide_presence: 0, no_receipts: 0 };
+  const settingsOf = (u) => q('SELECT hide_presence, no_receipts, no_typing FROM users WHERE username = ?').get(u) ?? { hide_presence: 0, no_receipts: 0, no_typing: 0 };
   const hidesPresence = (u) => !!settingsOf(u).hide_presence;
   const hidesReceipts = (u) => !!settingsOf(u).no_receipts;
   const readSeenBy = (viewer, reader) => viewer === reader || (!hidesReceipts(viewer) && !hidesReceipts(reader));
@@ -310,7 +314,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     .run(id, chat, username).changes > 0;
   const tellDelivered = (chat, username, id) => pushChat(chat, { type: 'receipt', chat, username, delivered: id });
   // Message chat mein daalna aur sab ko batana. Abhi bheja ho ya waqt par (scheduled).
-  const post = (sender, chat, { cid, box, keys }, { file = null, once = false, closes = null } = {}) => {
+  const post = (sender, chat, { cid, box, keys }, { file = null, once = false, closes = null, silent = false } = {}) => {
     // Wohi cid dobara aaye (network retry) to message double nahi hota.
     const now = Date.now();
     const { m, users, arrived } = together(() => {
@@ -323,15 +327,27 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     });
     if (users.length) pushMessage('message', m);
     for (const u of arrived) tellDelivered(chat.id, u, m.id);
-    for (const u of users) if (u !== sender) wake(u, chat.id);
+    if (!silent) for (const u of users) if (u !== sender) wake(u, chat.id); // khamosh message: notification nahi
     return m;
+  };
+  /** Sirf admin bolen, aur dheema group. Malik aur admins par yeh paabandi nahi. */
+  const SLOW = [0, 10, 30, 60, 300, 900];
+  const mayPost = (chat, username) => {
+    if (chat.kind !== 'group' || runsGroup(chat, username)) return;
+    if (chat.announce) fail(403, 'announce_only');
+    if (chat.slow) {
+      const last = q('SELECT MAX(ts) ts FROM msgs WHERE chat = ? AND sender = ?').get(chat.id, username).ts ?? 0;
+      if (Date.now() - last < chat.slow * 1000) fail(429, 'slow_mode');
+    }
   };
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
   const releaseDue = () => {
     for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) {
       q('DELETE FROM scheduled WHERE id = ?').run(s.id);
       const chat = findChat(s.sender, s.chat);
-      if (chat) post(s.sender, chat, s);
+      if (!chat) continue;
+      try { mayPost(chat, s.sender); } catch { continue; } // ab sirf admin bol sakte hain
+      post(s.sender, chat, s);
     }
   };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
@@ -428,7 +444,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (newest && setDelivered(c.id, me.username, newest.id)) arrived.push([c.id, newest.id]);
         const info = c.info && JSON.parse(c.info);
         return {
-          id: c.id, kind: c.kind, owner: c.owner, ttl: c.ttl ?? 0, admins: adminsOf(c),
+          id: c.id, kind: c.kind, owner: c.owner, ttl: c.ttl ?? 0, admins: adminsOf(c), announce: !!c.announce, slow: c.slow ?? 0,
+          ...(c.kind === 'group' && runsGroup(c, me.username) ? { asking: q('SELECT username FROM group_requests WHERE chat = ? ORDER BY ts').all(c.id).map((r) => r.username) } : {}),
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
             .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
@@ -449,7 +466,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
           profile: brief ? null : sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
-          hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts,
+          hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
         },
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
         canInvite: !!me.is_admin || setting('join') === 'open',
@@ -484,9 +501,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (file !== null && !q('SELECT 1 FROM files WHERE id = ? AND chat = ? AND owner = ?').get(String(file), chat.id, me.username)) {
         fail(400, 'no_file');
       }
-      const { once = false, closes = null } = body;
-      if (typeof once !== 'boolean' || (once && file === null) || (closes !== null && !Number.isSafeInteger(closes))) fail(400, 'bad_request');
-      return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, { file: file && String(file), once, closes })) };
+      const { once = false, closes = null, silent = false } = body;
+      if (typeof once !== 'boolean' || typeof silent !== 'boolean' || (once && file === null) || (closes !== null && !Number.isSafeInteger(closes))) fail(400, 'bad_request');
+      // Retry par wohi message: paabandi dobara na lage.
+      if (!q('SELECT 1 FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid)) mayPost(chat, me.username);
+      return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, { file: file && String(file), once, closes, silent })) };
     },
 
     'POST /api/schedule'({ me, body }) {
@@ -495,6 +514,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const { cid, box, keys } = checkSealed(body);
       const now = Date.now();
       if (!Number.isSafeInteger(body.due) || body.due < now + 30_000 || body.due > now + 30 * DAY) fail(400, 'bad_time');
+      if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only');
       if (q('SELECT COUNT(*) n FROM scheduled WHERE sender = ?').get(me.username).n >= 100) fail(400, 'too_many_scheduled');
       q('INSERT OR IGNORE INTO scheduled (chat, sender, cid, box, keys, due) VALUES (?, ?, ?, ?, ?, ?)').run(chat.id, me.username, cid, box, keys, body.due);
       return { ok: true };
@@ -517,9 +537,22 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       requireChat(me, m.chat);
       const { cid, box, keys } = checkSealed(body);
       if (m.sender !== me.username || m.cid !== cid) fail(404, 'no_message');
-      q('UPDATE msgs SET box = ?, keys = ?, edited = 1 WHERE id = ?').run(box, keys, m.id);
+      together(() => {
+        q('INSERT INTO edits (message, box, keys, ts) VALUES (?, ?, ?, ?)').run(m.id, m.box, m.keys ?? '{}', Date.now());
+        q('UPDATE msgs SET box = ?, keys = ?, edited = 1 WHERE id = ?').run(box, keys, m.id);
+      });
       pushMessage('update', messageById(m.id));
       return { ok: true };
+    },
+
+    // Purani likhai: wohi cid, har shakhs ki apni chaabi. Sab se purani pehle.
+    'GET /api/edits'({ me, url }) {
+      const m = messageById(Number(url.searchParams.get('id')));
+      if (requireChat(me, m.chat).since >= m.id) fail(404, 'no_message');
+      return {
+        edits: q('SELECT * FROM edits WHERE message = ? ORDER BY ts').all(m.id)
+          .map((e) => ({ ts: e.ts, cid: m.cid, box: e.box, key: JSON.parse(e.keys)[me.username] ?? null })),
+      };
     },
 
     'POST /api/react'({ me, body }) {
@@ -638,9 +671,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     'POST /api/privacy'({ me, body }) {
-      const { hidePresence, noReceipts } = body;
-      if (typeof hidePresence !== 'boolean' || typeof noReceipts !== 'boolean') fail(400, 'bad_request');
-      q('UPDATE users SET hide_presence = ?, no_receipts = ? WHERE username = ?').run(Number(hidePresence), Number(noReceipts), me.username);
+      const { hidePresence, noReceipts, hideTyping = !!me.no_typing } = body;
+      if (typeof hidePresence !== 'boolean' || typeof noReceipts !== 'boolean' || typeof hideTyping !== 'boolean') fail(400, 'bad_request');
+      q('UPDATE users SET hide_presence = ?, no_receipts = ?, no_typing = ? WHERE username = ?')
+        .run(Number(hidePresence), Number(noReceipts), Number(hideTyping), me.username);
       // Sab ki list taaza: kis ka online aur kis ke blue ticks dikhte hain, badal gaya.
       pushAll([me.username, ...visibleTo(me.username)], { type: 'chats' });
       return { ok: true };
@@ -690,7 +724,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       admins = admins.filter((a) => wanted.includes(a));
       const before = usersIn(id);
       // Kisi ajnabi ko us ki marzi ke baghair group mein nahi dala ja sakta.
-      for (const u of wanted) if (u !== me.username && !before.includes(u) && !areFriends(me.username, u)) fail(403, 'not_contact');
+      const asking = new Set(existing ? q('SELECT username FROM group_requests WHERE chat = ?').all(id).map((r) => r.username) : []);
+      for (const u of wanted) if (u !== me.username && !before.includes(u) && !asking.has(u) && !areFriends(me.username, u)) fail(403, 'not_contact');
       if (existing) q('UPDATE chats SET info = ?, admins = ? WHERE id = ?').run(info, JSON.stringify(admins), id);
       else q("INSERT INTO chats (id, kind, owner, info, admins) VALUES (?, 'group', ?, ?, ?)").run(id, me.username, info, JSON.stringify(admins));
 
@@ -700,7 +735,52 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         q('INSERT OR IGNORE INTO chat_members (chat, username, since, read_id, delivered_id) VALUES (?1, ?2, ?3, ?3, ?3)').run(id, u, since);
       }
       for (const u of before) if (!wanted.includes(u)) q('DELETE FROM chat_members WHERE chat = ? AND username = ?').run(id, u);
+      for (const u of wanted) q('DELETE FROM group_requests WHERE chat = ? AND username = ?').run(id, u);
       for (const u of new Set([...before, ...wanted])) push(u, { type: 'chats' });
+      return { ok: true };
+    },
+
+    // Sirf admin bolen / dheema group. Malik ya admin.
+    'POST /api/group-settings'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      if (chat.kind !== 'group' || !runsGroup(chat, me.username)) fail(403, 'not_owner');
+      if (typeof body.announce !== 'boolean' || !SLOW.includes(body.slow)) fail(400, 'bad_request');
+      q('UPDATE chats SET announce = ?, slow = ? WHERE id = ?').run(Number(body.announce), body.slow, chat.id);
+      pushChat(chat.id, { type: 'chats' });
+      return { ok: true };
+    },
+
+    // Group ka link: kayi log istemal kar sakte hain, 7 din. Naya banane se purana band.
+    'POST /api/group-link'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      if (chat.kind !== 'group' || !runsGroup(chat, me.username)) fail(403, 'not_owner');
+      if (body.off === true) { q('DELETE FROM group_links WHERE chat = ?').run(chat.id); return { ok: true }; }
+      const code = token(16);
+      q('INSERT OR REPLACE INTO group_links (hash, chat, expires) VALUES (?, ?, ?)').run(sha256(code), chat.id, Date.now() + 7 * DAY);
+      return { code, days: 7 };
+    },
+
+    // Link kholne wala darkhwast deta hai; group chalane wala manzoor kare to andar.
+    'POST /api/join-group'({ me, body }) {
+      limit(`join|${me.username}`, 30);
+      const link = typeof body.code === 'string' && body.code.length < 100 && q('SELECT * FROM group_links WHERE hash = ? AND expires > ?').get(sha256(body.code), Date.now());
+      if (!link) fail(404, 'bad_group_link');
+      if (usersIn(link.chat).includes(me.username)) return { member: true, chat: link.chat };
+      if (usersIn(link.chat).length >= MAX_GROUP) fail(400, 'group_full');
+      if (q('SELECT COUNT(*) n FROM group_requests WHERE chat = ?').get(link.chat).n >= 100) fail(400, 'too_many_requests');
+      const chat = q('SELECT * FROM chats WHERE id = ?').get(link.chat);
+      const blockedBy = [chat.owner, ...adminsOf(chat)].some((a) => linkOf(a, me.username)?.state === 'blocked');
+      if (!blockedBy) {
+        q('INSERT OR IGNORE INTO group_requests (chat, username, ts) VALUES (?, ?, ?)').run(link.chat, me.username, Date.now());
+        for (const a of [chat.owner, ...adminsOf(chat)]) { push(a, { type: 'members' }); wake(a, link.chat); }
+      }
+      return { asked: true };
+    },
+    'POST /api/group-decline'({ me, body }) {
+      const chat = requireChat(me, body.chat);
+      if (chat.kind !== 'group' || !runsGroup(chat, me.username) || !isUsername(body.username)) fail(403, 'not_owner');
+      q('DELETE FROM group_requests WHERE chat = ? AND username = ?').run(chat.id, body.username);
+      for (const a of [chat.owner, ...adminsOf(chat)]) push(a, { type: 'chats' });
       return { ok: true };
     },
 
@@ -1032,6 +1112,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
         if (isObject(m) && m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
         if (!isObject(m) || !['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
+        if (settingsOf(name).no_typing) return; // "likh raha hai" chhupaya hua
         if (findChat(name, m.chat)) for (const u of usersIn(m.chat)) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });
       });
       ws.on('close', () => {

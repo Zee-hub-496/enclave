@@ -177,6 +177,13 @@ describe('dikhana', () => {
     expect([0.2, 34.1, 61, 4000].map(leftText)).toEqual(['1 s left', '35 s left', '2 min left', '2 h left']);
   });
 
+  it('||chhupi baat|| list aur notification mein bhi nahi dikhti', () => {
+    expect(styled('ab ||raaz|| hai')).toEqual(['ab ', { style: '|', inside: ['raaz'] }, ' hai']);
+    expect(styled('a || b')).toEqual(['a || b']);
+    expect(plain('kal ||party|| hai, *zaroor* aana')).toBe('kal ▒▒▒ hai, zaroor aana');
+    expect(checked({ kind: 'text', text: 'shh', silent: true })?.silent).toBe(true);
+    expect(checked({ kind: 'text', text: 'shh', silent: 'haan' })?.silent).toBeUndefined();
+  });
   it('din, naam, links, emoji', () => {
     const now = new Date(2026, 11, 22, 1, 0).getTime();
     expect(dayName(now - 30 * 60_000, now)).toBe('Today');
