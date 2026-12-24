@@ -70,6 +70,15 @@ export const lessData = {
   set: (on: boolean) => write(LESS, on),
 };
 
+const QUALITY = 'baithak.quality';
+/** Photo kitni bari jaye. original: jaisi hai waisi, sirf chhupi baatein (jagah waghera) nikal kar. */
+export const QUALITIES = ['saver', 'standard', 'high', 'original'] as const;
+export type Quality = (typeof QUALITIES)[number];
+export const photoQuality = {
+  get: (): Quality => (typeof window === 'undefined' ? 'standard' : QUALITIES.find((q) => q === read<string>(QUALITY, 'standard')) ?? 'standard'),
+  set: (q: Quality) => write(QUALITY, q),
+};
+
 const COMPACT = 'baithak.compact';
 /** Chhoti qataaron wali chat list, bare chehron ki jagah. */
 export const compactList = {

@@ -1,6 +1,8 @@
 // Bhejne se pehle dekhna, aur ek dafa wali photo.
 import { useEffect, useState } from 'react';
 import { sizeText } from '../lib/format';
+import { photoQuality, type Quality } from '../lib/local';
+import { readyPhoto } from '../lib/media';
 import { whenText } from '../screens/Message';
 import { closeOnce } from '../state/actions';
 import { sendFiles } from '../state/outbox';
@@ -8,6 +10,7 @@ import { personName, tintOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
 
 export function Preview() {
   const files = useApp((s) => s.preview);
@@ -23,6 +26,9 @@ function Chosen({ files: given }: { files: File[] }) {
   const [files, setFiles] = useState(given);
   const [at, setAt] = useState(0);
   const [once, setOnce] = useState(false);
+  const [quality, setQuality] = useState(photoQuality.get); // sirf is dafa ke liye; hamesha ke liye Settings > Storage
+  const [picking, setPicking] = useState(false);
+  const weight = useWeight(files, quality);
   const photos = files.every((f) => f.type.startsWith('image/')); // ek dafa sirf photos ke liye
   const [chat] = useState(() => { const s = get(); return s.chats.get(s.current!)!; });
   const title = useApp((s) => titleOf(s, chat));
@@ -36,7 +42,7 @@ function Chosen({ files: given }: { files: File[] }) {
   const url = urls.get(shown);
   const send = async () => {
     set({ preview: null });
-    await sendFiles(chat.id, files, caption.trim(), once && photos);
+    await sendFiles(chat.id, files, caption.trim(), once && photos, quality);
   };
   const drop = (f: File) => {
     if (files.length === 1) return set({ preview: null });
@@ -61,6 +67,11 @@ function Chosen({ files: given }: { files: File[] }) {
           ))}
         </ul>
       )}
+      {files.some(changeable) && <>
+        <Button id="quality-open" className="quality-open" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+          <Icon name="photo" /><span>{QUALITY_NAMES[quality]}</span><small role="status">{weight ? (weight.after < weight.before * 0.95 ? `${sizeText(weight.after)}, was ${sizeText(weight.before)}` : sizeText(weight.after)) : 'Checking size…'}</small><Icon name="down" className={picking ? 'up' : ''} /></Button>
+        {picking && <QualityPicker value={quality} onPick={setQuality} />}
+      </>}
       <div className="chosen-foot">
         <input id="caption" maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" autoFocus value={caption} onChange={(e) => setCaption(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void send(); }} />
@@ -69,6 +80,28 @@ function Chosen({ files: given }: { files: File[] }) {
       </div>
     </div>
   );
+}
+
+const changeable = (f: File) => f.type.startsWith('image/') && f.type !== 'image/gif';
+/** Chuni hui photos ka asal wazan, pehle aur baad. Aik aik kar ke banti hain, taake phone ki yaad na bhare. */
+function useWeight(files: readonly File[], quality: Quality) {
+  const [weight, setWeight] = useState<{ before: number; after: number } | null>(null);
+  useEffect(() => {
+    let off = false;
+    setWeight(null);
+    void (async () => {
+      const sum = { before: 0, after: 0 };
+      for (const f of files.filter(changeable)) {
+        const size = await readyPhoto(f, quality, get().server.maxFile).then((p) => p.blob.size, () => f.size);
+        if (off) return;
+        sum.before += f.size;
+        sum.after += size;
+      }
+      setWeight(sum);
+    })();
+    return () => { off = true; };
+  }, [files, quality]);
+  return weight;
 }
 
 /** Ek dafa wali photo: na save, na agli pichhli. App peeche jate hi band. */

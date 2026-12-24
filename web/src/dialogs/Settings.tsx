@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { hue, sizeText } from '../lib/format';
-import { appLock, lessData } from '../lib/local';
+import { appLock, lessData, photoQuality } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
@@ -14,6 +14,7 @@ import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
 import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
+import { QualityPicker } from '../ui/Quality';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
 
@@ -193,6 +194,7 @@ function Storage() {
   const on = useApp((s) => s.lessData);
   const server = useApp((s) => s.server);
   const [size, setSize] = useState<{ chats: number; bytes: number } | null>(null);
+  const [quality, setQuality] = useState(photoQuality.get);
   const measure = () => keptSize().then(setSize, () => {}); // private window mein yeh jagah hoti hi nahi
   useEffect(() => { void measure(); }, []);
   const clear = async () => {
@@ -210,6 +212,10 @@ function Storage() {
         <p className="line"><Icon name="save" /><span id="kept">Chats saved for offline reading</span><small>{size ? (size.chats ? sizeText(size.bytes) : 'None') : ''}</small></p>
         <Line id="clear-kept" icon="bin" disabled={!size?.chats} onClick={() => void clear()}>Clear saved chats</Line>
         <p className="hint privacy-note">The latest messages of your recent chats, kept encrypted so that Enclave opens quickly and works offline.</p>
+      </div>
+      <div id="photo-quality" className="lines">
+        <h3>Sending</h3>
+        <QualityPicker value={quality} onPick={(q) => { photoQuality.set(q); setQuality(q); }} />
       </div>
       <div id="data-use" className="lines">
         <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>

@@ -2,7 +2,8 @@
 import { create } from 'zustand';
 import type { FileInfo } from '../types';
 import { decryptFile } from './crypto';
-import { SPEEDS, voiceSpeed } from './local';
+import { SPEEDS, voiceSpeed, type Quality } from './local';
+import { strip } from './strip';
 import { codeOf, download, failure } from './net';
 import { stopTransfers, track } from './transfers';
 
@@ -83,15 +84,55 @@ function draw(source: ImageBitmap, w: number, h: number, crop = { x: 0, y: 0, w:
   return canvas;
 }
 
-// Photo ko dobara banane se us mein chhupi location (GPS) bhi nikal jati hai.
-export async function preparePhoto(blob: Blob) {
+const SIZES: Record<Exclude<Quality, 'original'>, [side: number, quality: number]> = { saver: [1280, 0.66], standard: [1600, 0.78], high: [2560, 0.86] };
+/** WebP usi shakal ki JPEG se chhoti hoti hai. Jo browser (Safari) WebP nahi bana sakta woh JPEG banata hai. */
+async function packed(canvas: HTMLCanvasElement, quality: number) {
+  const webp = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/webp', quality));
+  return webp?.type === 'image/webp' ? webp : canvasBlob(canvas, Math.min(0.95, quality + 0.04));
+}
+/** Bhejne wali photo. Location (GPS) kisi bhi quality mein nahi jati: dobara banane se khud nikal jati hai, asli mein se strip() nikalta hai. */
+export async function preparePhoto(blob: Blob, quality: Quality = 'standard', most = Infinity) {
   const img = await createImageBitmap(blob);
-  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const [w, h] = [Math.max(1, Math.round(img.width * scale)), Math.max(1, Math.round(img.height * scale))];
-  const out = blob.type === 'image/gif' ? blob : await canvasBlob(draw(img, w, h), 0.82);
-  const t = 32 / Math.max(w, h);
-  const thumb = await toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(w * t)), Math.max(1, Math.round(h * t))), 0.5));
-  return { blob: out, w, h, thumb };
+  try {
+    const long = Math.max(img.width, img.height);
+    const sized = (side: number) => { const s = Math.min(1, side / long); return [Math.max(1, Math.round(img.width * s)), Math.max(1, Math.round(img.height * s))] as const; };
+    const bare = blob.type === 'image/gif' ? { bytes: null, type: '' } : strip(new Uint8Array(await blob.arrayBuffer()));
+    const whole = bare?.bytes ? new Blob([bare.bytes as BufferSource], { type: bare.type }) : null;
+    let [w, h] = sized(Infinity);
+    let out: Blob | null = null;
+    if (blob.type === 'image/gif') out = blob; // dobara banane se harkat khatam ho jati
+    else if (quality === 'original') out = whole ?? await canvasBlob(draw(img, w, h), 0.95);
+    const reduced = quality === 'original' && !!out && out.size > most && blob.type !== 'image/gif'; // server itni bari nahi leta
+    if (!out || reduced) {
+      const [side, q] = SIZES[quality === 'original' ? 'high' : quality];
+      const small = await packed(draw(img, ...sized(side)), q);
+      // Pehle se chhoti photo dobara banane se bari ho jaye to asli hi behtar hai.
+      if (whole && long <= side && whole.size <= small.size) out = whole;
+      else { out = small; [w, h] = sized(side); }
+    }
+    const thumb = await toBase64(await canvasBlob(draw(img, ...sized(32)), 0.5));
+    return { blob: out, w, h, thumb, reduced };
+  } finally { img.close(); }
+}
+type Prepared = Awaited<ReturnType<typeof preparePhoto>>;
+const ready = new WeakMap<Blob, Map<Quality, Promise<Prepared>>>();
+/** Dekhte waqt bani hui photo hi bhejte waqt jati hai, dobara nahi banti. */
+export function readyPhoto(f: Blob, quality: Quality, most: number) {
+  const known = ready.get(f) ?? new Map<Quality, Promise<Prepared>>();
+  ready.set(f, known);
+  let job = known.get(quality);
+  if (!job) {
+    known.set(quality, job = preparePhoto(f, quality, most));
+    job.catch(() => known.delete(quality));
+  }
+  return job;
+}
+const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+/** Shakal badli ho to naam bhi: warna WebP file .jpg ke naam se save hoti. */
+export function photoName(name: string, type: string) {
+  const end = ENDINGS[type];
+  if (!end || (end === 'jpg' ? /\.jpe?g$/i : new RegExp(`\\.${end}$`, 'i')).test(name)) return name;
+  return `${name.replace(/\.[^.]{1,5}$/, '')}.${end}`;
 }
 
 /** Story ki khirki mein dikhne wali chhoti tasveer. Yeh lock shuda dabbe ke andar jati hai, is liye file utaare baghair nazar aati hai. */
