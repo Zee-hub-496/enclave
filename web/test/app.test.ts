@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { amountText, deviceName, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -405,5 +405,17 @@ describe('apna character', () => {
     expect(tintOf({ ...s, people }, 'ali:sara')).toBe(other);
     expect(tintOf({ ...s, people }, 'g:sara')).toBe(tintOf(s, 'g:sara'));
     expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
+  });
+});
+
+describe('login ki fehrist', () => {
+  it('browser ke taaruf se saaf naam', () => {
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36')).toBe('Chrome on Windows');
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0')).toBe('Edge on Windows');
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36')).toBe('Chrome on Android');
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1')).toBe('Safari on iOS');
+    expect(deviceName('Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0')).toBe('Firefox on Linux');
+    expect(deviceName(null)).toBe('Unknown device');
+    expect(deviceName('curl/8')).toBe('Unknown device');
   });
 });

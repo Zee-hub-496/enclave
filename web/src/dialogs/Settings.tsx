@@ -183,6 +183,7 @@ function Privacy() {
       <h3>Security</h3>
       <Line id="pin-open" icon="shield" note={appLock.get() ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>App lock</Line>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
+      <Line id="devices-open" icon="grid" onClick={() => set({ settings: null, info: { view: 'devices' } })}>Logged-in devices</Line>
       <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
     </div>
     </>

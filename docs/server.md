@@ -110,5 +110,6 @@ With Docker Compose the daily backups are in the `backups` volume, and `restore.
 
 - **Passwords cannot be reset.** The password unlocks the encryption key. If someone forgets it, the admin can remove the account and send a new invite, but old messages are lost.
 - **Verify your contacts.** Tap the name at the top of a chat and compare the security number in person or on a call.
+- **See where you are logged in.** Settings > Privacy > Logged-in devices lists every login, and can log out one device or all the others. Logins made before this version show "Logged in earlier".
 - **Log out** on computers that are not yours. The key stays in the browser while you are logged in, and so does the last list of chats (names, and the newest message of each chat, still encrypted), so that Enclave opens at once. Logging out removes both.
 - When updating from version 2, everyone who was already a member stays in everyone else's contacts.

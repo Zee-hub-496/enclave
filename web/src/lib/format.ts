@@ -9,6 +9,14 @@ export const amountText = (got: number, total: number) => (total < 1048576 ? `${
 export const leftText = (s: number) => (s < 60 ? `${Math.max(1, Math.ceil(s))} s left` : s < 3600 ? `${Math.ceil(s / 60)} min left` : `${Math.ceil(s / 3600)} h left`);
 export const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 
+/** Browser ke apne taaruf se "Chrome on Windows" jaisa naam. Pehchan na ho to "Unknown device". */
+export function deviceName(agent: string | null) {
+  if (!agent) return 'Unknown device';
+  const os = /Android/i.test(agent) ? 'Android' : /iPhone|iPad|iPod/i.test(agent) ? 'iOS' : /Windows/i.test(agent) ? 'Windows' : /Mac OS X|Macintosh/i.test(agent) ? 'macOS' : /CrOS/i.test(agent) ? 'ChromeOS' : /Linux/i.test(agent) ? 'Linux' : '';
+  const app = /Baithak|Enclave/i.test(agent) ? 'Enclave app' : /Edg\//i.test(agent) ? 'Edge' : /OPR\/|Opera/i.test(agent) ? 'Opera' : /Firefox\/|FxiOS/i.test(agent) ? 'Firefox' : /Chrome\/|CriOS/i.test(agent) ? 'Chrome' : /Safari\//i.test(agent) ? 'Safari' : '';
+  return app && os ? `${app} on ${os}` : app || os || 'Unknown device';
+}
+
 export function dayName(ts: number, now = Date.now()) {
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';

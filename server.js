@@ -256,7 +256,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const startSession = (req, res, username) => {
     const sid = token(32);
-    q('INSERT INTO sessions VALUES (?, ?, ?)').run(sha256(sid), username, Date.now() + SESSION_MS);
+    const device = String(req.headers['user-agent'] ?? '').slice(0, 200) || null; // sirf is login ki fehrist ke liye
+    q('INSERT INTO sessions (hash, username, expires, created, device) VALUES (?, ?, ?, ?, ?)').run(sha256(sid), username, Date.now() + SESSION_MS, Date.now(), device);
     res.setHeader('Set-Cookie', cookie(req, sid, SESSION_MS / 1000));
   };
   // Jo app istemal hoti rahe us ka login khatam nahi hota.
@@ -769,6 +770,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       for (const h of others) q('DELETE FROM sessions WHERE hash = ?').run(h);
       for (const ws of sockets.get(me.username) ?? []) if (!ws.sessionHash.equals(mine)) ws.close(4001);
       return { ok: true, loggedOut: others.length };
+    },
+
+    // Login ki fehrist: kahan kahan login hai. id sirf pehchan ke liye hai, us se login nahi ho sakta.
+    'GET /api/devices'({ me, req }) {
+      const mine = sessionHash(req);
+      const list = q('SELECT hash, created, device, expires FROM sessions WHERE username = ? AND expires > ? ORDER BY COALESCE(created, 0) DESC').all(me.username, Date.now());
+      return { devices: list.map((s) => ({ id: Buffer.from(s.hash).toString('hex').slice(0, 16), created: s.created, device: s.device, current: Buffer.from(s.hash).equals(mine) })) };
+    },
+    // Aik device (id) ya apne ke ilawa sab (others) se log out. Apna device logout se hota hai.
+    'POST /api/device-end'({ me, req, body }) {
+      const mine = sessionHash(req);
+      const all = q('SELECT hash FROM sessions WHERE username = ?').all(me.username).map((s) => Buffer.from(s.hash));
+      let gone;
+      if (body.others === true) gone = all.filter((h) => !h.equals(mine));
+      else if (typeof body.id === 'string' && /^[0-9a-f]{16}$/.test(body.id)) gone = all.filter((h) => h.toString('hex').slice(0, 16) === body.id && !h.equals(mine));
+      else fail(400, 'bad_request');
+      if (body.others !== true && !gone.length) fail(404, 'not_found');
+      for (const h of gone) q('DELETE FROM sessions WHERE hash = ?').run(h);
+      for (const ws of sockets.get(me.username) ?? []) if (gone.some((h) => h.equals(ws.sessionHash))) ws.close(4001);
+      return { ok: true, loggedOut: gone.length };
     },
 
     'POST /api/privacy'({ me, body }) {
