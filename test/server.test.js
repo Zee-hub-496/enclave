@@ -388,7 +388,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 10);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -506,6 +506,68 @@ test('baad mein bhejna: waqt par jata hai, sirf bhejne wala dekhta aur rok sakta
   live.ws.close();
 });
 
+test('purani likhai, typing chhupana aur khamosh message', async () => {
+  const body = { chat: 'ali:sara', ...sealed('ali', 'sara') };
+  const { id } = (await ali.call('send', body)).message;
+  const first = (await ali.call('messages?chat=ali:sara')).messages.find((m) => m.id === id).box;
+  await ali.call('edit', { id, ...sealed('ali', 'sara'), cid: body.cid });
+  const { edits } = await sara.call(`edits?id=${id}`);
+  assert.deepEqual([edits.length, edits[0].box, edits[0].cid, edits[0].key], [1, first, body.cid, body.keys.sara]);
+  assert.equal((await omar.call(`edits?id=${id}`)).status, 404);
+
+  const live = await sara.listen();
+  const typer = await ali.listen();
+  await ali.call('privacy', { hidePresence: false, noReceipts: false, hideTyping: true });
+  assert.equal((await ali.call('me')).me.hideTyping, true);
+  typer.ws.send(JSON.stringify({ typing: 'text', chat: 'ali:sara' }));
+  await new Promise((r) => setTimeout(r, 150));
+  assert.equal(live.events.some((e) => e.type === 'typing'), false);
+  await ali.call('privacy', { hidePresence: false, noReceipts: false, hideTyping: false });
+  typer.ws.send(JSON.stringify({ typing: 'text', chat: 'ali:sara' }));
+  await until(() => live.events.some((e) => e.type === 'typing'));
+  assert.equal((await ali.call('send', { ...body, ...sealed('ali', 'sara'), silent: 'haan' })).status, 400);
+  assert.equal((await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara'), silent: true })).status, 200);
+  live.ws.close(); typer.ws.close();
+});
+
+test('sirf admin bolen, dheema group, aur group ka link se darkhwast', async () => {
+  const id = `g:${b(16)}`;
+  await ali.call('group', { id, ...sealed('ali', 'sara'), admins: [] });
+  const say = (c) => c.call('send', { chat: id, ...sealed('ali', 'sara') });
+  assert.equal((await sara.call('group-settings', { chat: id, announce: true, slow: 0 })).status, 403);
+  assert.equal((await ali.call('group-settings', { chat: id, announce: true, slow: 7 })).status, 400);
+  assert.equal((await ali.call('group-settings', { chat: id, announce: true, slow: 0 })).status, 200);
+  assert.deepEqual([(await chatOf(sara, id)).announce, (await chatOf(sara, id)).slow], [true, 0]);
+  assert.equal((await say(sara)).error, 'announce_only');
+  assert.equal((await say(ali)).status, 200); // malik bol sakta hai
+  await ali.call('group-settings', { chat: id, announce: false, slow: 60 });
+  assert.equal((await say(sara)).status, 200);
+  assert.equal((await say(sara)).error, 'slow_mode');
+  assert.equal((await say(ali)).status, 200);
+
+  // Link: sirf chalane wala banata hai; kholne wala darkhwast deta hai; manzoori group ki nayi maloomat se
+  assert.equal((await sara.call('group-link', { chat: id })).status, 403);
+  const { code } = await ali.call('group-link', { chat: id });
+  assert.equal((await omar.call('join-group', { code: 'ghalat' })).error, 'bad_group_link');
+  assert.equal((await omar.call('join-group', { code })).asked, true);
+  assert.deepEqual((await chatOf(ali, id)).asking, ['omar']);
+  assert.equal((await chatOf(sara, id)).asking, undefined);
+  assert.equal((await names(ali)).includes('omar'), true);
+  assert.equal(await chatOf(omar, id), undefined);
+  assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara', 'omar') })).status, 200);
+  assert.notEqual(await chatOf(omar, id), undefined);
+  assert.deepEqual((await chatOf(ali, id)).asking, []);
+  assert.equal((await omar.call('join-group', { code })).member, true);
+  // Inkaar
+  await ali.call('group', { id, ...sealed('ali', 'sara') });
+  await omar.call('join-group', { code });
+  assert.equal((await ali.call('group-decline', { chat: id, username: 'omar' })).status, 200);
+  assert.deepEqual((await chatOf(ali, id)).asking, []);
+  await ali.call('group-link', { chat: id, off: true });
+  assert.equal((await omar.call('join-group', { code })).error, 'bad_group_link');
+  await ali.call('leave', { chat: id });
+});
+
 test('group: naya member purane messages nahi dekhta, nikala gaya member naye nahi dekhta', async () => {
   const id = `g:${b(16)}`;
   assert.equal((await ali.call('group', { id, ...sealed('ali', 'sara') })).status, 200);
@@ -562,7 +624,7 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 10);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
@@ -727,7 +789,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 10);
   await b2.close();
 });
 

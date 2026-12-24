@@ -291,6 +291,28 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .brand-button { padding: 0; color: inherit; font: inherit; border-radius: 10px; cursor: pointer; }
 .brand-button:hover { opacity: .85; } .brand-button:active { transform: scale(.97); }
 .brand-button.busy { animation: blink .6s infinite alternate; }
+.spoiler { border-radius: 4px; background: currentColor; color: inherit; cursor: pointer; filter: blur(.5px); }
+.spoiler > * , .spoiler { -webkit-text-fill-color: transparent; } .spoiler.open { background: none; filter: none; cursor: auto; -webkit-text-fill-color: currentColor; }
+.spoiler.open > * { -webkit-text-fill-color: currentColor; }
+.silent-mark { font-size: 11px; margin-right: 2px; }
+.badge.marked { min-width: 12px; width: 12px; height: 12px; padding: 0; border-radius: 50%; }
+.send-notes { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px clamp(14px, 5%, 60px) 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 0 12px; border-radius: 16px; background: var(--deep); color: var(--soft); font-size: 14px; font-weight: 600; }
+.chip .icon { width: 30px; height: 30px; } .chip:not(:has(button)) { padding-right: 12px; padding-block: 6px 4px; }
+.announce-only { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 18px 20px calc(18px + env(safe-area-inset-bottom)); background: var(--deep); color: var(--soft); font-weight: 600; text-align: center; }
+.remind-choices { display: grid; padding-left: 24px; }
+.qr { display: block; width: min(220px, 70%); height: auto; margin: 6px auto; border-radius: 10px; }
+.lock { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 24px; background: var(--ground); }
+.lock-box { display: grid; gap: 12px; width: min(340px, 100%); text-align: center; }
+.lock-box input { text-align: center; font-size: 24px; letter-spacing: .3em; }
+/* chat ka parda */
+.open[data-wall] .scroll { background-attachment: local; }
+.open[data-wall=dots] .scroll { background-image: radial-gradient(color-mix(in oklab, var(--soft) 22%, transparent) 1.4px, transparent 1.6px); background-size: 22px 22px; }
+.open[data-wall=grid] .scroll { background-image: linear-gradient(color-mix(in oklab, var(--soft) 14%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--soft) 14%, transparent) 1px, transparent 1px); background-size: 28px 28px; }
+.open[data-wall=waves] .scroll { background-image: repeating-radial-gradient(circle at 0 100%, transparent 0 18px, color-mix(in oklab, var(--soft) 12%, transparent) 18px 20px); }
+.open[data-wall=stars] .scroll { background-image: radial-gradient(color-mix(in oklab, var(--accent) 45%, transparent) 1px, transparent 1.5px), radial-gradient(color-mix(in oklab, var(--soft) 30%, transparent) 1px, transparent 1.5px); background-size: 60px 60px, 37px 37px; background-position: 0 0, 18px 24px; }
+.open[data-wall=sun] .scroll { background-image: linear-gradient(170deg, color-mix(in oklab, #ff9a5a 16%, transparent), color-mix(in oklab, #b04aff 12%, transparent)); }
+.walls label[data-wall] span { padding-inline: 10px; }
 .scroll { flex: 1; overflow: hidden auto; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll:focus-visible { outline-offset: -3px; }
 .older { display: block; margin: 0 0 14px; font-size: 15px; }

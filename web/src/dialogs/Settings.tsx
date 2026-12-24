@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { lessData, native } from '../lib/local';
+import { appLock, lessData, native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Theme } from '../types';
-import { choosePhoto } from '../state/actions';
+import { checkPin, choosePhoto, removePin, setPin } from '../state/actions';
 import { keepPush } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe } from '../state/store';
@@ -86,10 +86,10 @@ function DataUse() {
 function Privacy() {
   const me = useMe();
   const [busy, setBusy] = useState(false);
-  const save = async (change: { hidePresence?: boolean; noReceipts?: boolean }) => {
+  const save = async (change: { hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean }) => {
     setBusy(true);
     try {
-      await api('privacy', { hidePresence: me.hidePresence, noReceipts: me.noReceipts, ...change });
+      await api('privacy', { hidePresence: me.hidePresence, noReceipts: me.noReceipts, hideTyping: me.hideTyping, ...change });
       await resync();
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
@@ -100,13 +100,16 @@ function Privacy() {
         <Icon name="eye" /><span>Hide online and last seen</span><i className="switch" /></Button>
       <Button id="no-receipts" className="line" role="switch" aria-checked={me.noReceipts} disabled={busy} onClick={() => void save({ noReceipts: !me.noReceipts })}>
         <Icon name="two" /><span>Turn off read receipts</span><i className="switch" /></Button>
-      <p className="hint privacy-note">If you hide these, you cannot see them for other people either.</p>
+      <Button id="hide-typing" className="line" role="switch" aria-checked={me.hideTyping} disabled={busy} onClick={() => void save({ hideTyping: !me.hideTyping })}>
+        <Icon name="edit" /><span>Hide "typing…"</span><i className="switch" /></Button>
+      <p className="hint privacy-note">If you hide online and last seen or read receipts, you cannot see them for other people either.</p>
     </div>
   );
 }
 
 function Rest() {
   const me = useMe();
+  const [locking] = useState(() => appLock.get() !== null);
   const server = useApp((s) => s.server);
   const starred = useApp((s) => Object.keys(s.stars).length);
   const [canAsk, setCanAsk] = useState(!native && !!window.Notification && Notification.permission === 'default');
@@ -137,6 +140,7 @@ function Rest() {
       </div>
       <div className="lines">
         <Line id="password-open" icon="lock" onClick={() => set({ settings: false, password: true })}>Change password</Line>
+        <Line id="pin-open" icon="shield" note={locking ? 'On' : 'Off'} onClick={() => set({ settings: false, pin: true })}>App lock</Line>
         <Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line>
         {!me.isAdmin && <Line id="delete-open" icon="bin" danger onClick={() => set({ settings: false, deleting: true })}>Delete my account</Line>}
       </div>
@@ -177,6 +181,73 @@ function PasswordForm() {
       {error}
       <div className="row"><button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button><Button className="quiet" data-close onClick={() => set({ password: false })}>Cancel</Button></div>
     </form>
+  );
+}
+
+/** App lock: PIN lagana ya hatana. */
+export function PinDialog() {
+  const open = useApp((s) => s.pin);
+  return <Dialog id="pin-dialog" className="bottom" labelledby="pin-title" open={open} onClose={() => set({ pin: false })}>{open && <PinForm />}</Dialog>;
+}
+function PinForm() {
+  const has = appLock.get() !== null;
+  const { busy, error, onSubmit } = useForm(async ({ current = '', pin = '', again = '' }) => {
+    if (has) {
+      if (!checkPin(current)) throw failure('local', 'That PIN is not correct.');
+      removePin();
+      return set({ pin: false });
+    }
+    if (!/^\d{4,8}$/.test(pin)) throw failure('local', 'Use 4 to 8 digits.');
+    if (pin !== again) throw failure('local', 'The PINs do not match.');
+    setPin(pin);
+    set({ pin: false });
+  });
+  return (
+    <form id="pin-form" noValidate onSubmit={onSubmit}>
+      <h2 id="pin-title">App lock</h2>
+      {has ? <>
+        <p className="hint">Enter your PIN to turn app lock off.</p>
+        <label>PIN <input name="current" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
+      </> : <>
+        <p className="hint">Enclave asks for this PIN when it opens, and after one minute in the background. It is kept on this device only. If you forget it, log out and log in again.</p>
+        <label>New PIN (4 to 8 digits) <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
+        <label>PIN again <input name="again" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
+      </>}
+      {error}
+      <div className="row"><button className="primary" disabled={busy}>{has ? 'Turn off' : 'Turn on'}</button><Button className="quiet" data-close onClick={() => set({ pin: false })}>Cancel</Button></div>
+    </form>
+  );
+}
+
+/** Taale ka parda: app ke upar, PIN ke baghair kuch nazar nahi aata. */
+export function LockScreen() {
+  const locked = useApp((s) => s.locked && s.phase === 'app');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let away = 0;
+    const watch = () => {
+      if (document.hidden) away = Date.now();
+      else if (away && Date.now() - away > 60_000 && appLock.get()) set({ locked: true });
+    };
+    document.addEventListener('visibilitychange', watch);
+    return () => document.removeEventListener('visibilitychange', watch);
+  }, []);
+  if (!locked) return null;
+  const unlock = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const box = e.currentTarget.elements.namedItem('pin') as HTMLInputElement;
+    if (checkPin(box.value)) { setError(''); set({ locked: false }); } else { setError('That PIN is not correct.'); box.value = ''; }
+  };
+  return (
+    <div id="lock" className="lock" role="dialog" aria-modal="true" aria-labelledby="lock-title">
+      <form className="lock-box" onSubmit={unlock}>
+        <h2 id="lock-title">Enclave is locked</h2>
+        <label>PIN <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} autoFocus /></label>
+        <p className="error" role="alert">{error}</p>
+        <button className="primary">Unlock</button>
+        <Button className="quiet" onClick={() => signOut()}>Forgot PIN? Log out</Button>
+      </form>
+    </div>
   );
 }
 

@@ -6,10 +6,11 @@ import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, deleteChat, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
+import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, titleOf } from '../state/select';
 import { get, set, useApp, useMe, type InfoView } from '../state/store';
@@ -46,6 +47,7 @@ function View({ info }: { info: InfoView }) {
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
+    case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
   }
 }
@@ -79,6 +81,7 @@ function ChatInfo({ id }: { id: string }) {
       {!person && chat.about && <section className="lines"><h3>Description</h3><p className="about" dir="auto">{chat.about}</p></section>}
       <Photos chat={chat} />
       <Timer chat={chat} />
+      <Wallpaper chat={chat} />
       <ScheduledList chat={id} />
       {person ? <Contact person={person} mute={mute} /> : <Group chat={chat} mute={mute} />}
     </Page>
@@ -101,10 +104,40 @@ function Timer({ chat }: { chat: Chat }) {
   );
 }
 
+/** Har chat ka apna parda, sirf is device par. */
+function Wallpaper({ chat }: { chat: Chat }) {
+  const wall = useApp((s) => s.walls[chat.id] ?? '');
+  return (
+    <section className="lines">
+      <fieldset className="segments walls"><legend>Wallpaper</legend>
+        {WALLPAPERS.map(([id, label]) => (
+          <label key={id || 'none'} data-wall={id || undefined}><input type="radio" name="wall" checked={wall === id} onChange={() => setWallpaper(chat.id, id)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+/** Apna rakha hua naam. Sirf mujhe, sirf is device par. */
+function Nickname({ person }: { person: Person }) {
+  const [name, setName] = useState(person.realName ? person.name : '');
+  const save = () => { if (name.trim() !== (person.realName ? person.name : '')) { setNickname(person.username, name); toast(name.trim() ? 'Nickname saved' : 'Nickname removed'); } };
+  return (
+    <section className="lines">
+      <label className="forward-note">Nickname (only you see it)
+        <input id="nickname" maxLength={40} dir="auto" autoComplete="off" placeholder={person.realName ?? person.name} value={name}
+          onChange={(e) => setName(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+      </label>
+      {person.realName && <p className="hint privacy-note">Their own name: {person.realName}</p>}
+    </section>
+  );
+}
+
 function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
   const me = useMe();
   return (
     <>
+      <Nickname person={person} />
       <section className="lines">{mute}</section>
       <details className="lines verify">
         <summary className="line"><Icon name="lock" /><span>Security number</span></summary>
@@ -139,6 +172,9 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
       <section className="lines">{mute}
         {edits && <Line icon="edit" onClick={() => set({ info: null, group: { chat: chat.id } })}>Edit name, photo or members</Line>}
       </section>
+      {edits && <JoinRequests chat={chat} />}
+      {edits && <GroupRules chat={chat} />}
+      {edits && <GroupLink chat={chat} />}
       <section className="lines"><h3>Members</h3>
         {[...chat.members.keys()].map((u) => {
           const who = people.get(u);
@@ -162,6 +198,64 @@ function Group({ chat, mute }: { chat: Chat; mute: ReactNode }) {
         <Line icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Line>
       </section>
     </>
+  );
+}
+
+/** Link se aaye log: manzoori ya inkaar. */
+function JoinRequests({ chat }: { chat: Chat }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  if (!chat.asking.length) return null;
+  return (
+    <section id="join-requests" className="lines"><h3>Want to join</h3>
+      {chat.asking.map((u) => (
+        <div key={u} className="member-row">
+          <PersonLine person={{ username: u, name: personName({ me, people }, u) }} />
+          <Button className="primary small-act" disabled={!people.has(u)} onClick={() => void letIn(chat, u)}>Approve</Button>
+          <Button className="quiet small-act" onClick={() => void keepOut(chat, u)}>Decline</Button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Sirf admin bolen, aur dheema group. */
+function GroupRules({ chat }: { chat: Chat }) {
+  return (
+    <section className="lines">
+      <Button id="announce" className="line" role="switch" aria-checked={chat.announce} onClick={() => void setGroupRules(chat, { announce: !chat.announce })}>
+        <Icon name="bell" /><span>Only admins can send messages</span><i className="switch" /></Button>
+      <fieldset id="slow" className="segments"><legend>Slow mode</legend>
+        {SLOW.map(([s, label]) => <label key={s}><input type="radio" name="slow" checked={chat.slow === s} onChange={() => void setGroupRules(chat, { slow: s })} /><span>{label}</span></label>)}
+      </fieldset>
+      <p className="hint privacy-note">With slow mode, members can send one message per chosen time. The owner and admins are not limited.</p>
+    </section>
+  );
+}
+
+/** Group ka link: kholne wala darkhwast bhejta hai. */
+function GroupLink({ chat }: { chat: Chat }) {
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try { setLink(await makeGroupLink(chat)); } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
+  };
+  const copy = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch { toast('Select the link and copy it.'); } };
+  return (
+    <section id="group-link" className="lines"><h3>Invite link</h3>
+      {!link ? <Line icon="add" disabled={busy} onClick={() => void make()}>Create invite link</Line> : (
+        <div className="invite-ready forward-note">
+          <input readOnly aria-label="Group invite link" value={link} onFocus={(e) => e.currentTarget.select()} />
+          <QR text={link} />
+          <p className="hint">Anyone with the link can ask to join, for 7 days. You approve each person here.</p>
+          <div className="row">
+            <Button className="primary" onClick={() => void copy()}>Copy link</Button>
+            <Button className="quiet danger" onClick={() => { void stopGroupLink(chat); setLink(''); }}>Turn off link</Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -326,6 +420,24 @@ function MessageInfo({ chatId, cid }: { chatId: string; cid: string }) {
         </section>
       ))}
       {me.noReceipts && <p className="hint info-hint">You turned off read receipts, so you cannot see who read your messages.</p>}
+    </Sheet>
+  );
+}
+
+// ---------- purani likhai ----------
+function EditHistory({ chatId, cid }: { chatId: string; cid: string }) {
+  const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
+  const [list, setList] = useState<{ ts: number; text: string }[] | null>(null);
+  useEffect(() => { if (item?.id) loadEdits(item).then(setList, (e: unknown) => { toast(errorText(e)); setList([]); }); }, [item?.id]);
+  if (!item) return <Sheet title="Edit history"><p className="hint info-hint">This message is no longer in the chat.</p></Sheet>;
+  return (
+    <Sheet title="Edit history">
+      <section className="lines"><h3>Now</h3><p className="about" dir="auto">{item.content?.text}</p></section>
+      {list === null && <p className="hint info-hint">Loading…</p>}
+      {list && !list.length && <p className="hint info-hint">No earlier versions are kept for this message.</p>}
+      {list && [...list].reverse().map((e) => (
+        <section key={e.ts} className="lines"><h3>Before {whenText(e.ts)}</h3><p className="about" dir="auto">{e.text}</p></section>
+      ))}
     </Sheet>
   );
 }

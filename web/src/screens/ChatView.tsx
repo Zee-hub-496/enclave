@@ -25,6 +25,10 @@ export function ChatView({ chat }: { chat: Chat }) {
   const room = useRef<HTMLDivElement>(null);
   const theme = useApp((s) => s.theme);
   const shown = useApp((s) => s.current === chat.id);
+  const wall = useApp((s) => s.walls[chat.id] ?? '');
+  const me = useMe();
+  // Sirf admin bolen: baqi ke liye likhne ki jagah ek note.
+  const quiet = chat.kind === 'group' && chat.announce && chat.owner !== me.username && !chat.admins.includes(me.username);
   const picking = useApp((s) => s.picked?.chat === chat.id);
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [theme, shown]);
   // Chat band ho to chunna bhi khatam.
@@ -36,7 +40,7 @@ export function ChatView({ chat }: { chat: Chat }) {
     return () => removeEventListener('keydown', esc);
   }, [picking]);
   return (
-    <div id="open" ref={room} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
+    <div id="open" ref={room} data-wall={wall || undefined} className={`open k${hue(chat.id)}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }}
       onDrop={(e) => { e.preventDefault(); setDropping(false); if (!changed && e.dataTransfer.files.length) offerFiles(e.dataTransfer.files); }}>
@@ -53,7 +57,9 @@ export function ChatView({ chat }: { chat: Chat }) {
       <Messages chat={chat} />
       {chat.kind === 'group' && <CalledYou chat={chat} />}
       <UnreadJump chat={chat} />
-      {picking ? <PickBar chat={chat} /> : <Composer chat={chat} blocked={!!changed} />}
+      {picking ? <PickBar chat={chat} />
+        : quiet ? <p id="announce-only" className="announce-only"><Icon name="bell" />Only admins can send messages in this group.</p>
+          : <Composer chat={chat} blocked={!!changed} />}
     </div>
   );
 }

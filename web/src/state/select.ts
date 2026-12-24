@@ -86,10 +86,10 @@ export const isRemoved = (s: Pick<State, 'removed' | 'current'>, chat: Chat) =>
 export const folderList = (folders: Readonly<Record<string, Folder>>) => Object.entries(folders).sort((a, b) => a[1].at - b[1].at);
 
 export type Filter = 'all' | 'unread' | 'groups';
-export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'>, filter: Filter, search: string) {
+export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 'front'> & { marked?: State['marked'] }, filter: Filter, search: string) {
   const word = search.trim().toLowerCase();
   return [...s.chats.values()]
-    .filter((c) => filter === 'all' || (filter === 'groups' ? c.kind === 'group' : c.unread > 0 || c.id === s.current))
+    .filter((c) => filter === 'all' || (filter === 'groups' ? c.kind === 'group' : c.unread > 0 || !!s.marked?.[c.id] || c.id === s.current))
     .filter((c) => !word || titleOf(s, c).toLowerCase().includes(word) || (c.kind === 'direct' && peerOf(s, c).includes(word)))
     .sort((a, b) => Number(!!s.front[b.id]) - Number(!!s.front[a.id]) || (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(s, a).localeCompare(titleOf(s, b)));
 }
