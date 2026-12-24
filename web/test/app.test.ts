@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
 import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, splitLinks, styled } from '../src/lib/format';
+import { EMOJI } from '../src/lib/emoji';
+import { findEmoji, parseEmoji } from '../src/lib/emoji-find';
 import { safeType, squeeze } from '../src/lib/media';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
@@ -282,6 +284,28 @@ describe('wapas aane par sirf nayi cheezein', () => {
     const page = [{ id: 1, ts: 0 }, { id: 2, ts: 9 * 86_400_000, expires: 5 }, { id: 3, ts: 9 * 86_400_000 }] as RawMessage[];
     expect(stillThere(page, 7, 10 * 86_400_000).map((m) => m.id)).toEqual([3]);
     expect(stillThere(page, 0, 10 * 86_400_000).map((m) => m.id)).toEqual([1, 3]);
+  });
+});
+
+describe('emoji ki talash', () => {
+  const groups = parseEmoji(EMOJI);
+  const first = (word: string) => findEmoji(groups, word)[0]?.e;
+  it('naam, milte julte lafz aur adhoora lafz', () => {
+    expect(first('pizza')).toBe('🍕');
+    expect(first('PIZ')).toBe('🍕');
+    expect(findEmoji(groups, 'lol').map((e) => e.e)).toContain('😂');
+    expect(first('red heart')).toBe('❤️');
+    expect(first('heart')).toBe('❤️');
+    expect(findEmoji(groups, 'pakistan').map((e) => e.e)).toEqual(['🇵🇰']);
+    expect(findEmoji(groups, 'kuchbhinahi')).toEqual([]);
+    expect(findEmoji(groups, '  ')).toEqual([]);
+  });
+  it('har emoji reaction mein poora jata hai aur akela ho to bara dikhta hai', () => {
+    const all = groups.flatMap((g) => g.list);
+    expect(all.length).toBeGreaterThan(1800);
+    expect(new Set(all.map((e) => e.e)).size).toBe(all.length);
+    expect(all.filter((e) => e.e.length > 16 || !e.words || !isBigEmoji(e.e)).map((e) => e.e)).toEqual([]); // read.ts 16 par kaat deta hai
+    for (const text of ['1', '123', '#', 'a😀', '😀😀😀😀', '🇵']) expect(isBigEmoji(text)).toBe(false);
   });
 });
 

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { minutes } from '../lib/format';
-import { recentEmoji } from '../lib/local';
 import { centre, hasMouse, move } from '../lib/motion';
 import type { Chat } from '../types';
 import { editLast, sendTyping, SLOW, stoppedTyping, toggleHush } from '../state/actions';
@@ -12,15 +11,8 @@ import { membersOf, personName, previewIn, titleOf } from '../state/select';
 import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
+import { EmojiPicker } from '../ui/EmojiPicker';
 import { Callers, choicesFor, written, type Choice } from './Mention';
-
-const EMOJI: Record<string, string> = {
-  Smileys: '😀😁😂🤣😊😇🙂😉😍🥰😘😋😜🤪😎🤓🥳🤗🤔🤨😐😏🙄😬😴🤤😷🤒😮😳🥺😢😭😤😡🤯😱😰😈💀🤡👻',
-  People: '👍👎👌🤞🤟🤘🤙👋👏🙌🙏💪🤝👊🤛🤜👉👈👆👇🤷🤦🙋🏃💃🕺👶👦👧👨👩👴👵',
-  Symbols: '💛💚💙💜🖤🤍💔💕💖💯🔥✨💥💫⭐✅❌❓❗💤🎵🔔🔒🔑',
-  'Food and nature': '🍵🍛🍕🍔🍟🍗🍖🍎🥭🍉🍇🍓🍰🎂🍩🍪🍫🥤🌹🌸🌻🌳🌙🌞🌈🌊🐱🐶🐄🐐🐓🦁',
-  Things: '🎉🎁🎈🏏⚽🏀🎮🎬📷📱💻📚📝📞💰💳🚗🏠🚀🛫🕌🏥🏫⏰📅📍🛒👕👟💍',
-};
 
 export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
@@ -86,7 +78,6 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     const t = box.current!;
     t.setRangeText(e, t.selectionStart, t.selectionEnd, 'end');
     patchDraft(chat.id, { text: t.value });
-    recentEmoji.add(e);
   };
   /** Ctrl B, Ctrl I: chune hue lafzon ke gird nishan. Dobara dabane par hat jata hai. */
   const wrap = (sign: '*' | '_') => {
@@ -116,7 +107,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       )}
       {emoji && <Tray onPick={insert} onSticker={(id) => { set({ emoji: false }); if (!blocked) sendSticker(chat.id, id); }} />}
       {choices.length > 0 && !recording && <Callers chat={chat} list={choices} at={Math.min(at, choices.length - 1)} onPick={call} onAim={setAt} />}
-      <form id="composer" className={`composer${group ? ' many' : ''}`} hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
           <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onClick={() => set({ emoji: !get().emoji })} />
           <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
@@ -173,18 +164,10 @@ function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: St
         <Button aria-pressed={now === 'emoji'} onClick={() => go('emoji')}>Emoji</Button>
         <Button id="stickers-open" aria-pressed={now === 'stickers'} onClick={() => go('stickers')}>Stickers</Button>
       </div>
-      {now === 'emoji' ? <div className="emoji"><Emoji onPick={onPick} /></div>
+      {now === 'emoji' ? <EmojiPicker onPick={onPick} />
         : <div className="emoji stickers">{(Object.keys(STICKERS) as StickerId[]).map((id) => <Button key={id} title={STICKERS[id]} onClick={() => onSticker(id)}><Sticker id={id} /></Button>)}</div>}
     </div>
   );
-}
-
-function Emoji({ onPick }: { onPick(e: string): void }) {
-  const [recent] = useState(recentEmoji.get); // khula ho to jagah na badle
-  const parts: [string, string[]][] = [['Recent', recent], ...Object.entries(EMOJI).map(([k, v]): [string, string[]] => [k, [...v]])];
-  return parts.filter(([, list]) => list.length).map(([title, list]) => [
-    <h3 key={title}>{title}</h3>, ...list.map((e) => <Button key={title + e} onClick={() => onPick(e)}>{e}</Button>),
-  ]);
 }
 
 function Recording() {

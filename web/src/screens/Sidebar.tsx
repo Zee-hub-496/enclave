@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS } from '../state/actions';
+import { goToMessage, loadEverything, MAX_FOLDERS, setCompact } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -30,12 +30,14 @@ function Tally() {
 function Rooms() {
   const tab = useApp((s) => s.tab);
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
+  const compact = useApp((s) => s.compact);
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
-  return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}</div>;
+  return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
+    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
 function rowsOf(spans: number[], columns: number) {
@@ -140,6 +142,7 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
     .filter((c) => search.trim() || (!isRemoved({ removed, current }, c)
       && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, marked, filter, search]);
   const nav = useRef<HTMLElement>(null);
+  const compact = useApp((s) => s.compact) && list.length > 0;
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
   const beside = !!current;
@@ -156,13 +159,13 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
     const watch = new ResizeObserver(count);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [beside]);
+  }, [beside, compact]);
   const alone = !list.length && !search.trim() && filter === 'all';
-  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread ? Math.min(2, wall.columns) : 1)), wall.columns);
+  const rows = rowsOf(alone ? [Math.min(2, wall.columns)] : list.map((c) => (c.unread && !compact ? Math.min(2, wall.columns) : 1)), wall.columns);
   const fits = rows <= Math.floor(wall.rows);
-  useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200);
+  useFlip(nav, current, `${beside} ${list.map((c) => c.id + (c.unread ? '+' : '')).join(' ')}`, !search && list.length <= 200, compact);
   return (
-    <nav id="chats" ref={nav} className={`chats${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
+    <nav id="chats" ref={nav} className={`chats${compact ? ' compact' : ''}${fits && (list.length || alone) ? ' still' : ''}`} aria-label="Chats">
       {list.map((c) => <ChatRow key={c.id} chat={c} open={c.id === current} />)}
       {!list.length && <Empty text={search.trim() ? 'No chats found.' : folder ? 'No chats in this folder yet. Add some with the pencil above.' : { all: '', unread: 'You have read everything.', groups: 'No groups yet.', archived: 'No archived chats.' }[filter as Filter | 'archived']} />}
     </nav>
@@ -218,7 +221,8 @@ const Empty = ({ text }: { text: string }) => (text ? <p className="empty">{text
 
 /** Tarteeb ya jagah badle to khirkiyan apni nayi jagah (aur size) tak khisakti hain. */
 type Place = [x: number, y: number, high: number, wide: number];
-function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean) {
+function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | null, order: string, on: boolean, compact: boolean) {
+  const wasCompact = useRef(compact);
   const places = useRef(new Map<Element, Place>());
   const last = useRef<{ current: string | null; scroll: number }>({ current: null, scroll: 0 });
   useEffect(() => {
@@ -229,6 +233,8 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
   }, []);
   useLayoutEffect(() => {
     if (!parent.current!.offsetWidth) return; // phone par chat ke waqt list chhupi hoti hai
+    if (wasCompact.current !== compact) places.current = new Map(); // shakal hi badal gayi: khiskana nahi, nayi list
+    wasCompact.current = compact;
     const was = places.current;
     const nav = parent.current!;
     // Jis khirki se kaam hai (khuli hui, ya jise abhi band kiya) woh jagah badal kar nazar se ojhal ya aadhi na rahe.
@@ -262,7 +268,7 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
       }
     }
     places.current = now;
-  }, [order]);
+  }, [order, compact]);
 }
 
 const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolean }) {
@@ -277,6 +283,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const markedOn = useApp((s) => !!s.marked[chat.id]);
   const first = useApp((s) => !!s.front[chat.id]);
   const draft = useApp((s) => (open ? '' : s.drafts.get(chat.id)?.text.trim()));
+  const compact = useApp((s) => s.compact);
   const { last } = chat;
   const mine = last?.from === me.username;
   const sender = useApp((s) => (last && !mine && chat.kind === 'group' ? `${personName(s, last.from)}: ` : ''));
@@ -285,7 +292,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread || markedOn ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread || markedOn ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">

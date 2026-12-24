@@ -1,6 +1,6 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
-import { appLock, lessData, type Folder, type Reminder, type Star } from '../lib/local';
+import { appLock, compactList, lessData, type Folder, type Reminder, type Star } from '../lib/local';
 import type { Chat, Item, Me, Person, Settings, Story, Stub, Theme } from '../types';
 
 export interface Draft { text: string; reply: Item | null; edit: Item | null }
@@ -15,7 +15,7 @@ export interface Spot { x: number; y: number }
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
-  sheet: ({ menu: 'message'; chat: string; cid: string } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' }) & { at: Spot | null } | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null } | null;
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
@@ -69,6 +69,7 @@ export interface State extends Ui {
   toEnd: number; // barhe to khuli chat neeche tak chali jati hai
   theme: Theme;
   lessData: boolean; // photos khud nahi utartin, dabane par aati hain
+  compact: boolean; // chat list chhoti qataaron mein
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
@@ -80,7 +81,7 @@ const nobody = {
   people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
-  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, theme: 'system', lessData: lessData.get(), today: new Date().setHours(0, 0, 0, 0),
+  ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, theme: 'system', lessData: lessData.get(), compact: compactList.get(), today: new Date().setHours(0, 0, 0, 0),
 }));
 export const get = useApp.getState;
 export const set = useApp.setState;

@@ -70,6 +70,13 @@ export const lessData = {
   set: (on: boolean) => write(LESS, on),
 };
 
+const COMPACT = 'baithak.compact';
+/** Chhoti qataaron wali chat list, bare chehron ki jagah. */
+export const compactList = {
+  get: () => typeof window !== 'undefined' && read<boolean>(COMPACT, false),
+  set: (on: boolean) => write(COMPACT, on),
+};
+
 export const recentEmoji = {
   get: () => read<string[]>('baithak.emoji', []),
   add: (e: string) => write('baithak.emoji', [e, ...recentEmoji.get().filter((x) => x !== e)].slice(0, 16)),
