@@ -407,3 +407,15 @@ describe('apna character', () => {
     expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
   });
 });
+
+describe('security code', () => {
+  it('dono taraf se aik hi number, 12 hisse, aur key badle to badal jata hai', () => {
+    const a = { username: 'ali', publicKey: pub('ali') };
+    const b = { username: 'sara', publicKey: pub('sara') };
+    const one = crypt.safetyNumber(a, b);
+    expect(one).toHaveLength(12);
+    expect(one.every((g) => /^\d{5}$/.test(g))).toBe(true);
+    expect(crypt.safetyNumber(b, a)).toEqual(one);
+    expect(crypt.safetyNumber(a, { ...b, publicKey: pub('omar') })).not.toEqual(one);
+  });
+});

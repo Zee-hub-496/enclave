@@ -647,6 +647,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 [aria-checked=true] .switch { background: var(--lamp); box-shadow: none; } [aria-checked=true] .switch::after { transform: translateX(21px); background: var(--on-lamp); }
 .verify summary { cursor: pointer; list-style: none; } .verify summary::-webkit-details-marker { display: none; }
 .verify .hint { padding: 0 26px; }
+.verified-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--firoza); font-weight: 600; } .verified-tag svg, .verified-mark svg { width: 1em; height: 1em; }
+.verified-mark { display: inline-flex; margin-left: 6px; color: var(--firoza); vertical-align: -1px; }
+.verify-qr { display: grid; justify-items: center; margin: 4px 26px 10px; } .verify-qr .qr { width: min(200px, 60%); border-radius: 8px; }
+.verify-buttons { padding: 4px 26px 14px; } .verify-lost { color: var(--bad); }
 .safety { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px 10px; margin: 12px 26px 14px; font-size: calc(21px * var(--text)); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* message ka menu */

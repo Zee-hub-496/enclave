@@ -89,6 +89,8 @@ export interface Person {
   online: boolean;
   lastSeen?: number | null;
   keyChanged: boolean;
+  verified: boolean;    // maine number milaya aur key wahi hai
+  wasVerified: boolean; // milaya tha, magar ab key badal gayi
   shared: Uint8Array;
   photo: string | null;
   about: string;
@@ -145,7 +147,7 @@ export interface Settings {
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
+  members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }

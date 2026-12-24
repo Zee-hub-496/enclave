@@ -36,6 +36,7 @@ export const stars = perUser<Star>('stars');
 export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab
 export const removed = perUser<number>('removed');   // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas
 export const marked = perUser<number>('marked');     // "na parha" ka nishan, aur kab
+export const verified = perUser<string>('verified'); // jis dost ka security number maine milaya: us waqt ki uski key
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
 export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
