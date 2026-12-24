@@ -4,8 +4,9 @@ import { clock, dayName, hue } from '../lib/format';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
 import { goToMessage, loadEverything, MAX_FOLDERS } from '../state/actions';
-import { openChat, warmUp } from '../state/open';
-import { chatList, contacts, folderList, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { closeChat, openChat, warmUp } from '../state/open';
+import { resync, signedOut } from '../state/sync';
+import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 
@@ -47,10 +48,27 @@ export function Sidebar() {
   const offline = useApp((s) => s.offline);
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
+  const [busy, setBusy] = useState(false);
+  /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
+  const refresh = async () => {
+    if (busy) return;
+    setBusy(true);
+    setSearch('');
+    setFilter('all');
+    set({ info: null, sheet: null, settings: false, picked: null });
+    if (get().current) closeChat();
+    document.getElementById('chats')?.scrollTo({ top: 0 });
+    try {
+      await resync();
+      toast('Up to date');
+    } catch (e) {
+      if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
+    } finally { setBusy(false); }
+  };
   return (
     <aside className="side">
       <header className="side-head">
-        <h1 className="brand"><Wordmark /></h1>
+        <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
         <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={!many && !stored && filter === 'all'}>
           {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
@@ -89,6 +107,7 @@ function Ground({ children }: { children: ReactNode }) {
       {children}
       <Button id="requests" className="icon" title="Contact requests" aria-label="Contact requests" onClick={() => set({ info: { view: 'requests' } })}>
         <Icon name="inbox" /><b id="requests-count" className="badge" hidden={!waiting}>{waiting}</b></Button>
+      <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
       <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
       <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
       <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: true })}>
@@ -98,11 +117,12 @@ function Ground({ children }: { children: ReactNode }) {
 }
 
 function ChatList({ search, filter }: { search: string; filter: View }) {
-  const { me, people, chats, current, front, archived, folders } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders })));
+  const { me, people, chats, current, front, archived, folders, removed } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders, removed: s.removed })));
   const folder = folders[folderIn(filter) ?? ''];
-  // Archive ki chats list mein nahi, sirf apne khane mein. Talash mein sab.
+  // Archive ki chats list mein nahi, sirf apne khane mein. Mitayi hui chats kahin nahi, jab tak naya message na aaye. Talash mein sab.
   const list = useMemo(() => chatList({ me, people, chats, current, front }, folder || filter === 'archived' ? 'all' : filter as Filter, search)
-    .filter((c) => search.trim() || (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id)))), [me, people, chats, current, front, archived, folder, filter, search]);
+    .filter((c) => search.trim() || (!isRemoved({ removed, current }, c)
+      && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.

@@ -33,7 +33,8 @@ export const saved = perUser<number>('saved');      // jo files is device par ut
 /** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */
 export interface Star { chat: string; id: number; from: string; ts: number; at: number; box: string; key: string }
 export const stars = perUser<Star>('stars');
-export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab        // cid ke hisaab se
+export const archived = perUser<number>('archived');
+export const removed = perUser<number>('removed'); // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas // list se hati hui chats, aur kab        // cid ke hisaab se
 
 /** List ke upar apne khane: Family, Uni, Work. */
 export interface Folder { name: string; at: number; chats: string[] }

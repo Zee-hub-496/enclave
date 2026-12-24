@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone } from '../lib/motion';
-import { block, clearChat, copyText, exportChat, leaveGroup, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { block, clearChat, deleteChat, copyText, exportChat, leaveGroup, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
 import { blockedBy, named, peer } from '../state/select';
@@ -83,7 +83,8 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
       {!inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
       <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
       <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>
-      {inside && chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
+      {chat.kind === 'direct' && <Act icon="bin" danger onClick={() => void deleteChat(id)}>Delete chat</Act>}
+      {chat.kind === 'group' && <Act icon={owner ? 'bin' : 'exit'} danger onClick={() => void leaveGroup(chat, owner)}>{owner ? 'Delete group' : 'Leave group'}</Act>}
       {inside && person && <Act icon="block" danger onClick={() => void block(person)}>Block</Act>}
     </div>
   );
