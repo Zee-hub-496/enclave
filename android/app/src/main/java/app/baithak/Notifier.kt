@@ -23,6 +23,7 @@ class Notifier(private val context: Context) {
     init {
         manager.createNotificationChannel(
             NotificationChannel(MESSAGES, "Messages", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
         )
@@ -88,6 +89,21 @@ class Notifier(private val context: Context) {
             .setContentIntent(openApp(null)).setAutoCancel(true).build(),
     )
 
+    /** Settings ka test: server se aaya, is liye app khuli ho tab bhi dikhta hai. */
+    fun test() = manager.notify(
+        TEST_ID,
+        Notification.Builder(context, MESSAGES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(context.getColor(R.color.teal))
+            .setContentTitle("Enclave")
+            .setContentText("Notifications are working on this phone.")
+            .setContentIntent(openApp(null)).setAutoCancel(true).build(),
+    )
+
+    /** Phone ne ijazat di hui hai, aur "Messages" wali qism bhi band nahi? */
+    val allowed get() = manager.areNotificationsEnabled() &&
+        manager.getNotificationChannel(MESSAGES)?.importance != NotificationManager.IMPORTANCE_NONE
+
     fun clear() = manager.cancelAll()
 
     private fun openApp(chat: String?): PendingIntent = PendingIntent.getActivity(
@@ -105,6 +121,7 @@ class Notifier(private val context: Context) {
         private const val MESSAGE_ID = 1
         private const val SIGN_IN_ID = 2
         const val CONNECTION_ID = 3
+        private const val TEST_ID = 4
         private const val REQUESTS = "requests"
         private const val JOIN = "join:"
 

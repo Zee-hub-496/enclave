@@ -9,7 +9,7 @@ import { brotliCompress, gzip, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
 import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
-import { directId, openDb } from './db.js';
+import { directId, openDb, watchChanges } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +19,7 @@ const INVITE_MS = 7 * DAY;
 const MAX_BOX = 90_000; // base64 characters
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_GROUP = 64;
+const MAX_STORIES = 30; // ek waqt mein har shakhs ki
 const MAX_CONTACTS = 500;
 const PAGE = 50;
 
@@ -110,6 +111,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       dropFiles(gone.filter((m) => m.file).map((m) => ({ id: m.file })));
       for (const m of gone) tellGone(m);
     }
+    const old = q('SELECT id, file FROM stories WHERE expires <= ?').all(now);
+    if (old.length) {
+      q('DELETE FROM stories WHERE expires <= ?').run(now);
+      dropFiles(old.filter((s) => s.file).map((s) => ({ id: s.file })));
+    }
     if (ttlDays) {
       q('DELETE FROM msgs WHERE ts < ?').run(now - ttlDays * DAY);
       dropFiles(q('SELECT id FROM files WHERE ts < ?').all(now - ttlDays * DAY));
@@ -129,6 +135,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     if (++a.n > max) fail(429, 'too_many');
   };
   sweep();
+  watchChanges(db);
+  const run = token(9); // server ki yeh dafa: doosri dafa ki ginti ka yahan koi matlab nahi
 
   // ---------- roz ka backup ----------
   let backup = null;
@@ -200,14 +208,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
 
   // iPhone aur browsers: app band ho to push service ke zariye khabar.
+  const RETRY = [15_000, 3000];
+  const signal = (s, left = RETRY.length) => pusher.wake(s.endpoint, s.site).then(
+    (alive) => { if (!alive && !closing) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); },
+    () => { if (left) setTimeout(() => { if (!closing) signal(s, left - 1); }, RETRY[left - 1]).unref(); },
+  );
   const wake = (username, chat) => {
     const awake = [...(sockets.get(username) ?? [])].filter((ws) => !ws.background);
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) {
-      // Jis device par app khuli hai usay ishara nahi chahiye.
-      if (awake.some((ws) => ws.sessionHash.equals(s.session)) || JSON.parse(s.muted).includes(chat)) continue;
-      pusher.wake(s.endpoint, s.site)
-        .then((alive) => { if (!alive) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); }, () => {});
+      if (JSON.parse(s.muted).includes(chat)) continue;
+      // Jis device par app khuli hai usay ishara nahi chahiye. Magar connection chup chaap mara hua bhi ho sakta hai:
+      // jab tak device kuch na bole, chat yaad rakhte hain, aur connection toota nikle to ishara tab jata hai.
+      const here = awake.filter((ws) => ws.sessionHash.equals(s.session));
+      if (here.length) for (const ws of here) ws.unsure.add(chat); else signal(s);
     }
+  };
+  /** Connection jawab diye baghair mar gaya: is dauran jo aaya us ki khabar is device ko nahi mili. */
+  const wakeMissed = (username, ws) => {
+    const waiting = (chat) => chat === 'requests' || q('SELECT 1 FROM msgs JOIN chat_members m ON m.chat = msgs.chat WHERE msgs.chat = ? AND m.username = ? AND sender != ? AND msgs.id > m.read_id AND NOT silent LIMIT 1').get(chat, username, username);
+    if (![...ws.unsure].some(waiting) || [...(sockets.get(username) ?? [])].some((o) => !o.background && o.sessionHash.equals(ws.sessionHash))) return;
+    for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) if (ws.sessionHash.equals(s.session)) signal(s);
   };
 
   // ---------- helpers ----------
@@ -240,7 +260,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   const extendSession = (req, res) => {
     const h = sessionHash(req);
     const { expires } = q('SELECT expires FROM sessions WHERE hash = ?').get(h);
-    if (expires - Date.now() > SESSION_MS - 7 * DAY) return;
+    if (expires - Date.now() > SESSION_MS - 7 * DAY) return false;
+    if (!res) return true; // live connection par cookie nahi di ja sakti: app aik aam request karti hai
     q('UPDATE sessions SET expires = ? WHERE hash = ?').run(Date.now() + SESSION_MS, h);
     res.setHeader('Set-Cookie', cookie(req, /(?:^|;\s*)sid=([A-Za-z0-9_-]+)/.exec(req.headers.cookie)[1], SESSION_MS / 1000));
   };
@@ -351,6 +372,12 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if (!no) post(s.sender, chat, s, { silent: !!s.silent }); // warna ab chat nahi, ya sirf admin bol sakte hain
     }
   };
+  // Story kaun dekh sakta hai: bhejne wala khud, ya woh jis ke liye lock hui aur jo ab bhi contact hai (block ya hataya hua nahi).
+  const mayWatch = (s, username) => s.owner === username || (Object.hasOwn(JSON.parse(s.keys), username) && areFriends(s.owner, username));
+  const storyById = (me, id) => {
+    const s = Number.isSafeInteger(id) && q('SELECT * FROM stories WHERE id = ? AND expires > ?').get(id, Date.now());
+    return s && mayWatch(s, me.username) ? s : fail(404, 'no_story');
+  };
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
@@ -435,9 +462,13 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
 
   const secured = {
     'GET /api/me'({ me, req, res, url }) {
-      extendSession(req, res);
+      const renew = extendSession(req, res);
       // brief: sirf notification banane ke liye, photos aur messages ke baghair.
       const brief = url.searchParams.has('brief');
+      // since: app ke paas is nishan tak ki list hai. Jo tab se nahi badla us ki sirf khabar jati hai ke wohi hai.
+      const asked = brief ? null : /^([\w-]+)\.(\d{1,15})$/.exec(url.searchParams.get('since') ?? '');
+      const since = asked?.[1] === run ? Number(asked[2]) : null;
+      const same = (key) => since !== null && !q('SELECT 1 FROM changed WHERE key = ? AND n > ?').get(key, since);
       const arrived = [];
       // Notification sirf un messages ki jo khamosh nahi bheje gaye.
       const loudest = (c) => q(`SELECT id, sender AS "from", ts FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} AND NOT silent ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username) ?? null;
@@ -447,6 +478,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       };
       const chats = together(() => q(`SELECT c.*, m.since, m.read_id FROM chats c JOIN chat_members m ON m.chat = c.id
                        WHERE m.username = ?`).all(me.username).filter((c) => findChat(me.username, c.id)).map((c) => {
+        const unread = q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
+          .get(c.id, me.username, c.read_id, c.since, me.username).n;
+        if (same(`chat ${c.id}`)) return { id: c.id, same: true, unread };
         const newest = q(`SELECT * FROM msgs WHERE chat = ? AND id > ? AND ${NOT_HIDDEN} ORDER BY id DESC LIMIT 1`).get(c.id, c.since, me.username);
         if (newest && setDelivered(c.id, me.username, newest.id)) arrived.push([c.id, newest.id]);
         const info = c.info && JSON.parse(c.info);
@@ -456,8 +490,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
           info: brief ? null : info && { from: info.from, ...sealedFor(me.username, info) },
           members: q('SELECT username, read_id AS read, delivered_id AS delivered FROM chat_members WHERE chat = ?').all(c.id)
             .map((m) => ({ ...m, read: readSeenBy(me.username, m.username) ? m.read : 0 })),
-          unread: q(`SELECT COUNT(*) n FROM msgs WHERE chat = ? AND sender != ? AND id > ? AND id > ? AND ${NOT_HIDDEN}${brief ? ' AND NOT silent' : ''}`)
-            .get(c.id, me.username, c.read_id, c.since, me.username).n,
+          unread,
           pinned: brief ? [] : pinsOf(me.username, c.id, c.since),
           last: brief ? loudest(c) : newest ? messageFor(me.username, newest) : null,
         };
@@ -469,20 +502,23 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       const blocked = new Set(links.filter((l) => l.state === 'blocked').map((l) => l.peer));
       const nameOf = (l) => ({ username: l.peer, name: q('SELECT name FROM users WHERE username = ?').get(l.peer).name, ts: l.ts });
       const pending = (mine) => links.filter((l) => l.state === 'pending' && (l.by === me.username) === mine).map(nameOf);
+      const sameMe = same(`user ${me.username}`);
       return {
+        ...(!brief && { token: `${run}.${q('SELECT n FROM clock').get().n}` }), ...(since !== null && { base: asked[0] }),
         me: {
           username: me.username, name: me.name, isAdmin: !!me.is_admin, publicKey: me.public_key,
-          profile: brief ? null : sealedFor(me.username, profile), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
+          ...(sameMe ? { same: true } : { profile: brief ? null : sealedFor(me.username, profile) }), profileFor: profile ? Object.keys(JSON.parse(profile.keys)) : [],
           hidePresence: !!me.hide_presence, noReceipts: !!me.no_receipts, hideTyping: !!me.no_typing,
         },
+        ...(renew && !res && { renew }),
         ttlDays, maxFile: MAX_FILE, vapid: pusher.publicKey,
         canInvite: !!me.is_admin || setting('join') === 'open',
         reports: me.is_admin ? q('SELECT COUNT(*) n FROM reports').get().n : 0,
         members: [...visibleTo(me.username)].map((name) => q('SELECT * FROM users WHERE username = ?').get(name)).map((u) => ({
           username: u.username, name: u.name, publicKey: u.public_key, friend: friends.has(u.username),
+          ...(same(`user ${u.username}`) ? { same: true } : { profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)) }),
           // Online aur last seen sirf contacts ko.
           ...(friends.has(u.username) && !u.hide_presence && !me.hide_presence ? { online: isOnline(u.username), lastSeen: u.last_seen } : {}),
-          profile: brief || blocked.has(u.username) ? null : sealedFor(me.username, u.profile && JSON.parse(u.profile)),
         })),
         requests: pending(false), sent: pending(true),
         blocked: links.filter((l) => l.state === 'blocked' && l.by === me.username).map(nameOf),
@@ -513,6 +549,54 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       // Retry par wohi message: paabandi dobara na lage.
       if (!q('SELECT 1 FROM msgs WHERE sender = ? AND cid = ?').get(me.username, cid)) mayPost(chat, me.username);
       return { message: messageFor(me.username, post(me.username, chat, { cid, box, keys }, { file: file && String(file), once, closes, silent })) };
+    },
+
+    // ---------- stories ----------
+    'GET /api/stories'({ me }) {
+      const mine = friendsOf(me.username);
+      const rows = [me.username, ...mine].flatMap((u) => q('SELECT * FROM stories WHERE owner = ? AND expires > ? ORDER BY id').all(u, Date.now()));
+      return {
+        stories: rows.filter((s) => mayWatch(s, me.username)).map((s) => ({
+          id: s.id, from: s.owner, ts: s.ts, expires: s.expires, ...sealedFor(me.username, s),
+          ...(s.owner === me.username
+            ? { seen: true, views: q('SELECT username, ts FROM story_views WHERE story = ? ORDER BY ts DESC').all(s.id).filter((v) => readSeenBy(me.username, v.username)) }
+            : { seen: !!q('SELECT 1 FROM story_views WHERE story = ? AND username = ?').get(s.id, me.username) }),
+        })),
+      };
+    },
+    'POST /api/story'({ me, body }) {
+      limit(`story|${me.username}`, 60, 3_600_000);
+      const { cid, box, keys } = checkSealed(body);
+      const readers = Object.keys(body.keys).filter((u) => u !== me.username);
+      if (!Object.hasOwn(body.keys, me.username) || readers.some((u) => !areFriends(me.username, u))) fail(403, 'not_contact');
+      const file = body.file ?? null;
+      if (file !== null && !q("SELECT 1 FROM files WHERE id = ? AND chat = 'stories' AND owner = ?").get(String(file), me.username)) fail(400, 'no_file');
+      const now = Date.now();
+      // Wohi cid dobara aaye (network retry) to story double nahi hoti.
+      if (!q('SELECT 1 FROM stories WHERE owner = ? AND cid = ?').get(me.username, cid)) {
+        if (q('SELECT COUNT(*) n FROM stories WHERE owner = ? AND expires > ?').get(me.username, now).n >= MAX_STORIES) fail(400, 'too_many_stories');
+        q('INSERT INTO stories (owner, cid, box, keys, file, ts, expires) VALUES (?, ?, ?, ?, ?, ?, ?)').run(me.username, cid, box, keys, file && String(file), now, now + DAY);
+        pushAll([me.username, ...readers], { type: 'stories' });
+      }
+      return { ok: true };
+    },
+    'POST /api/story-seen'({ me, body }) {
+      const s = storyById(me, body.id);
+      if (s.owner === me.username) return { ok: true };
+      const { changes } = q('INSERT OR IGNORE INTO story_views VALUES (?, ?, ?)').run(s.id, me.username, Date.now());
+      if (changes) {
+        push(me.username, { type: 'stories' }); // mere doosre devices par bhi dekhi hui
+        if (readSeenBy(s.owner, me.username)) push(s.owner, { type: 'stories' });
+      }
+      return { ok: true };
+    },
+    'POST /api/story-delete'({ me, body }) {
+      const s = storyById(me, body.id);
+      if (s.owner !== me.username) fail(404, 'no_story');
+      q('DELETE FROM stories WHERE id = ?').run(s.id);
+      if (s.file) dropFiles([{ id: s.file }]);
+      pushAll(Object.keys(JSON.parse(s.keys)), { type: 'stories' });
+      return { ok: true };
     },
 
     'POST /api/schedule'({ me, body }) {
@@ -920,6 +1004,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       return { ok: true };
     },
 
+    /** Usi raste se jis se asli khabar aati hai: Android service ka connection, ya browser ki push service. */
+    'POST /api/test-notification'({ me, req }) {
+      limit(`test|${me.username}`, 20);
+      const h = sessionHash(req);
+      const service = [...(sockets.get(me.username) ?? [])].filter((ws) => ws.service && ws.sessionHash.equals(h));
+      for (const ws of service) ws.send('{"type":"test"}');
+      const subs = q('SELECT * FROM push_subs WHERE username = ?').all(me.username).filter((s) => h.equals(s.session));
+      for (const s of subs) signal(s);
+      return { sent: service.length + subs.length };
+    },
+
     'POST /api/delete-account'({ me, body }) {
       limit(`login|${me.username}`, 60);
       if (!isB64(body.authKey, 32) || !timingSafeEqual(sha256(body.authKey), Buffer.from(me.auth_hash))) fail(403, 'bad_password');
@@ -960,7 +1055,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- photos, voice notes, files (pehle se lock shuda) ----------
   const upload = async (req, me, url) => {
     limit(`file|${me.username}`, 60, 60_000);
-    const chat = chatFor(me, url.searchParams.get('chat'));
+    const to = url.searchParams.get('chat');
+    const chat = to === 'stories' ? { id: 'stories' } : chatFor(me, to);
     if (Number(req.headers['content-length'] ?? 0) > MAX_FILE + 100) fail(413, 'too_big');
     if (q('SELECT COALESCE(SUM(size), 0) n FROM files').get().n > maxStorageMb * 1024 * 1024) fail(507, 'storage_full');
     if (q('SELECT COALESCE(SUM(size), 0) n FROM files WHERE owner = ?').get(me.username).n > maxUserMb * 1048576) fail(507, 'quota_full');
@@ -982,7 +1078,10 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const download = (res, me, url) => {
     const f = q('SELECT * FROM files WHERE id = ?').get(url.searchParams.get('id') ?? '') ?? fail(404, 'no_file');
-    requireChat(me, f.chat);
+    if (f.chat === 'stories') {
+      const s = q('SELECT * FROM stories WHERE file = ? AND expires > ?').get(f.id, Date.now());
+      if (!s || !mayWatch(s, me.username)) fail(404, 'no_file');
+    } else requireChat(me, f.chat);
     const shot = q('SELECT id, sender FROM msgs WHERE file = ? AND once = 1').get(f.id);
     // once=1: app khud batati hai ke woh aisi photo ko samajhti hai. Purani app isay aam photo ki tarah hamesha dikhati rehti.
     if (shot && (url.searchParams.get('once') !== '1' || shot.sender === me.username || q('SELECT 1 FROM opened WHERE message = ? AND username = ?').get(shot.id, me.username))) fail(404, 'no_file');
@@ -1046,6 +1145,11 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     return body;
   };
 
+  const failed = (e) => {
+    if (e instanceof HttpError) return [e.status, { error: e.code }];
+    log('server error:', e);
+    return [500, { error: 'server' }];
+  };
   const handleApi = async (req, res, url) => {
     const key = `${req.method} ${url.pathname}`;
     const ctx = { req, res, url };
@@ -1071,9 +1175,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       try {
         out = await handleApi(req, res, url);
       } catch (e) {
-        if (!(e instanceof HttpError)) log('server error:', e);
-        status = e instanceof HttpError ? e.status : 500;
-        out = { error: e instanceof HttpError ? e.code : 'server' };
+        [status, out] = failed(e);
       }
       if (res.headersSent) return; // file download khud jawab bhejta hai
       let body = Buffer.from(JSON.stringify(out));
@@ -1103,7 +1205,24 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   server.requestTimeout = 30 * 60_000; // dheeme internet par 25 MB ki file bhi poori aa sake
 
   // ---------- WebSocket: server -> app, foran khabar ----------
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
+  const LIVE = ['me', 'messages', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
+    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete'];
+  const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
+  const answer = async (ws, req, m) => {
+    let status = 200, data;
+    try {
+      const url = new URL(`/api/${m.path}`, 'http://x');
+      const key = `${m.body ? 'POST' : 'GET'} ${url.pathname}`;
+      if (!LIVE.includes(url.pathname.slice(5)) || !Object.hasOwn(secured, key)) fail(404, 'not_found');
+      const me = currentUser(req) || fail(401, 'signed_out');
+      data = await secured[key]({ me, req, url, body: m.body });
+    } catch (e) { [status, data] = failed(e); }
+    const text = JSON.stringify({ type: 'answer', id: m.id, status, data });
+    const out = m.zip && text.length > 1400 ? await promisify(gzip)(text) : text;
+    if (ws.readyState === 1) ws.send(out);
+  };
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 400_000 });
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
     const background = req.url === '/ws?background=1';
@@ -1114,32 +1233,48 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       if ((sockets.get(name)?.size ?? 0) >= 20) return ws.close(4008);
       ws.sessionHash = sessionHash(req);
       ws.alive = true;
-      ws.on('pong', () => { ws.alive = true; });
+      ws.unsure = new Set(); // in chats ki khabar bheji, magar abhi pakka nahi ke pohanchi
+      ws.on('pong', () => { ws.alive = true; ws.unsure.clear(); });
       ws.on('error', () => {});
-      ws.background = background;
-      const wasOnline = isOnline(name);
-      if (!sockets.has(name)) sockets.set(name, new Set());
-      sockets.get(name).add(ws);
-      if (!background && !wasOnline) { push(name, { type: 'presence', username: name, online: true }); pushPresence(name, { type: 'presence', username: name, online: true }); }
-      // App se sirf ek cheez aati hai: "likh raha hai" / "record kar raha hai".
+      ws.background = ws.service = background;
+      // "Online" tabhi badalta hai jab pehli khirki khule ya aakhri band ho.
+      const change = (act) => {
+        const was = isOnline(name);
+        act();
+        const online = isOnline(name);
+        if (was === online) return;
+        if (online) { push(name, { type: 'presence', username: name, online }); pushPresence(name, { type: 'presence', username: name, online }); return; }
+        const lastSeen = Date.now();
+        q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
+        pushPresence(name, { type: 'presence', username: name, online, lastSeen });
+      };
+      change(() => {
+        if (!sockets.has(name)) sockets.set(name, new Set());
+        sockets.get(name).add(ws);
+      });
+      ws.send(HELLO);
       let lastTyping = 0;
       ws.on('message', (data) => {
         let m;
         try { m = JSON.parse(data); } catch { return; }
-        if (isObject(m) && m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
-        if (!isObject(m) || !['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
+        if (!isObject(m)) return;
+        ws.unsure.clear();
+        if (m.ping) return ws.send('{"type":"pong"}'); // app poochti hai: connection zinda hai?
+        if (Number.isSafeInteger(m.id) && typeof m.path === 'string' && (m.body === undefined || isObject(m.body))) return void answer(ws, req, m);
+        // App peeche gayi: connection thori der rehta hai taake wapsi foran ho, magar "online" nahi, aur notification push se jati hai.
+        if (typeof m.away === 'boolean') return background ? undefined : change(() => { ws.background = m.away; });
+        if (!['text', 'voice'].includes(m.typing) || typeof m.chat !== 'string' || Date.now() - lastTyping < 100) return;
         lastTyping = Date.now();
         if (settingsOf(name).no_typing) return; // "likh raha hai" chhupaya hua
         if (findChat(name, m.chat)) for (const u of usersIn(m.chat)) if (u !== name) push(u, { type: 'typing', chat: m.chat, username: name, kind: m.typing });
       });
-      ws.on('close', () => {
-        const set = sockets.get(name);
-        set.delete(ws);
-        if (!set.size) sockets.delete(name);
-        if (background || isOnline(name)) return;
-        const lastSeen = Date.now();
-        q('UPDATE users SET last_seen = ? WHERE username = ?').run(lastSeen, name);
-        pushPresence(name, { type: 'presence', username: name, online: false, lastSeen });
+      ws.on('close', (code) => {
+        change(() => {
+          const set = sockets.get(name);
+          set.delete(ws);
+          if (!set.size) sockets.delete(name);
+        });
+        if (code === 1006 && !closing) wakeMissed(name, ws);
       });
     });
   });

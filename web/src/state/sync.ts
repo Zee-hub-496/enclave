@@ -2,16 +2,17 @@
 import * as crypt from '../lib/crypto';
 import { appLock, archived, folders, marked, nicknames, reminders, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
-import { messageOut, passage, toast } from '../lib/motion';
-import { api, codeOf, errorText, failure } from '../lib/net';
-import type { Chat, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
-import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
-import { forgetList, keepList, keepNews, keptList } from './keep';
+import { messageOut, onPhone, passage, toast } from '../lib/motion';
+import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
+import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
+import { clearNotice, forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
+import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
-import { emptyOutbox, flush } from './outbox';
+import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, readGroup, readMessage, type Eyes } from './read';
-import { callsMe, contacts, directId, firstSaved, personName, sorted, titleOf } from './select';
+import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
+import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
 let ws: WebSocket | null = null;
@@ -32,13 +33,22 @@ export const eyes = (): Eyes => ({ me: myself(), people: get().people });
 let first = true;
 let asked = 0;
 let shown = 0; // sab se nayi list jo lag chuki; der se aane wala purana jawab use na dabaye
-async function refresh(early?: Promise<MeResponse>) {
+/** Chat kitni dafa badli paayi gayi: messages mangwate mangwate badal jaye to woh jawab purana hai. */
+const outdated = new Map<string, number>();
+async function refresh(early?: Promise<FreshList>) {
   const turn = ++asked;
-  const data = await (early ?? api<MeResponse>('me'));
+  // Wapas aane par server sirf badli hui cheezein deta hai. Milana mumkin na ho to poori list.
+  const { data, changed } = wholeList(await (early ?? api<FreshList>(listPath()))) ?? wholeList(await api<FreshList>('me'))!;
   if (turn < shown) return;
   apply(data);
   shown = turn;
-  if (get().me) keepList(data);
+  if (!get().me) return;
+  if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
+  void loadStories();
+  keepList(data, changed);
+  for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
+  // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
+  set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current || !changed.has(id) ? c : { ...c, loaded: false }])) }));
 }
 function apply(data: MeResponse) {
   const saved = session.get();
@@ -156,7 +166,8 @@ export async function loadOlder(id: string) {
   });
 }
 /** Taaza karna. User ne jitna peeche tak dekha tha utna wapas laate hain, taake us ki jagah na khoye. */
-export async function loadChat(id: string) {
+export async function loadChat(id: string, list?: Promise<unknown>) {
+  let turn = outdated.get(id);
   const chat = get().chats.get(id);
   const oldest = chat && firstSaved(chat)?.id;
   const all: RawMessage[] = [];
@@ -167,20 +178,36 @@ export async function loadChat(id: string) {
     more = data.more;
     if (!oldest || !data.messages.length || all[0]!.id <= oldest) break;
   }
+  // List ke sath mangwaya hua safha usi lamhe ka hai: list ne is chat ko "badli hui" kaha ho to bhi yeh naya hai.
+  if (list) { await list; turn = outdated.get(id); }
   if (!get().me) return;
   patchChat(id, (c) => {
     const items = new Map([...c.items].filter(([, i]) => !i.id)); // jo abhi bheje nahi gaye woh rehte hain
     for (const m of all) items.set(m.cid, readMessage(eyes(), m));
-    return { items, more, loaded: true };
+    return { items, more, loaded: outdated.get(id) === turn };
   });
+  keepPage(id, all);
+}
+/** Device par rakhe hue messages foran dikhana, jab tak server se taaza na aa jayein (ya internet hi na ho). */
+export async function showKept(id: string) {
+  const bare = () => { const c = get().chats.get(id); return !!c && !c.loaded && !firstSaved(c); };
+  if (!bare()) return;
+  const page = await keptPage(id);
+  if (!page.length || !get().me || !bare()) return;
+  patchChat(id, (c) => ({ items: new Map([...page.map((m) => [m.cid, readMessage(eyes(), m)] as const), ...c.items]) }));
+  if (get().current === id) set((s) => ({ toEnd: s.toEnd + 1 }));
 }
 
 export async function resync() {
   await holdingEvents(async () => {
-    await refresh();
-    set((s) => ({ chats: new Map([...s.chats].map(([id, c]) => [id, c.id === s.current ? c : { ...c, loaded: false }])) }));
+    const list = refresh();
+    // Khuli chat list ke sath hi mangwate hain, us ke baad nahi; lagti list ke baad hai.
     const { current } = get();
-    if (current) await loadChat(current);
+    await Promise.all([list, current && loadChat(current, list).catch((e: unknown) => {
+      if (!get().chats.has(current)) return;
+      patchChat(current, () => ({ loaded: false }));
+      throw e;
+    })]);
   });
   if (!get().me) return;
   markRead();
@@ -222,7 +249,7 @@ export function openFromOutside(id: string) {
 }
 
 /** early: safha khulte hi bheji hui request. Tab pichhli dafa ki list foran dikhti hai, aur taaza us ke upar aa jati hai. */
-export async function start(early?: Promise<MeResponse>) {
+export async function start(early?: Promise<FreshList>) {
   const kept = early && await keptList(session.get()?.username ?? '');
   let quick = false;
   if (kept) try { apply(kept); quick = true; } catch { /* kisi aur account ki list */ }
@@ -234,6 +261,7 @@ export async function start(early?: Promise<MeResponse>) {
   const enter = () => set({ phase: 'app' });
   if (door) await passage('into', 'plain', new DOMRect(0, 0, innerWidth, innerHeight), () => door, enter); else enter();
   openWanted();
+  restoreUnsent();
   connect();
   void keepPush();
   native?.signedIn();
@@ -280,28 +308,67 @@ function remind() {
   reminding = window.setInterval(check, 20_000);
 }
 
-let heard = 0;       // server se aakhri khabar kab aayi
-let answers = false; // kya yeh server "zinda ho?" ka jawab deta hai
-let shut = 0;        // lagatar kitni dafa WebSocket khula hi nahi
+let heard = 0;            // server se aakhri khabar kab aayi
+let answers = false;      // kya yeh server "zinda ho?" ka jawab deta hai
+let calls = new Set<string>(); // is server par jo requests isi raste se ja sakti hain; purane server par koi nahi
+let shut = 0;             // lagatar kitni dafa WebSocket khula hi nahi
+let trip = 500;           // server tak ka aik chakkar, ms
+let asking = 0;
+let resting = 0;
+const waiting = new Map<number, { done: (a: { status: number; data: unknown }) => void; fail: () => void }>();
+const zip = 'DecompressionStream' in globalThis;
+
+useRoad((path, body) => {
+  const socket = ws;
+  if (socket?.readyState !== WebSocket.OPEN || !calls.has(path.split('?')[0]!)) return null;
+  const id = ++asking;
+  const text = JSON.stringify({ id, path, body, zip });
+  if (text.length > 300_000) return null;
+  return new Promise((done, fail) => {
+    // Jawab na aaye to yeh connection mar chuka hai: naya bante hi (ya aam raste se) dobara.
+    const timer = setTimeout(() => { if (waiting.has(id)) { if (ws === socket) lost(socket); else drop(); } }, body ? 8000 : 20_000);
+    const drop = () => { clearTimeout(timer); waiting.delete(id); fail(failure('offline')); };
+    waiting.set(id, { done: (a) => { clearTimeout(timer); waiting.delete(id); done(a); }, fail: drop });
+    socket.send(text);
+  });
+});
+const unzip = (data: ArrayBuffer) => new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+
+type Signal = ServerEvent | { type: 'pong' } | { type: 'hello'; calls: string[] } | { type: 'answer'; id: number; status: number; data: unknown };
 function connect() {
-  if (asleep) return;
+  if (asleep || ws) return;
   const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  socket.binaryType = 'arraybuffer';
   ws = socket;
   let open = false;
+  let begun = false;
   setTimeout(() => { if (!open && ws === socket && get().me) set({ offline: true }); }, 3000);
   setTimeout(() => { if (!open) lost(socket); }, 12_000);
+  // Naya server khulte hi "hello" kehta hai; purana chup rehta hai, us ka zyada intezar nahi.
+  const begin = () => {
+    if (begun || ws !== socket) return;
+    begun = true;
+    say({ ping: 1 });
+    pinged = Date.now();
+    resync().then(warmTop, onSyncError);
+  };
   socket.onopen = () => {
     open = true;
     retry = shut = 0;
     heard = Date.now();
+    calls = new Set();
     set({ offline: false });
-    say({ ping: 1 });
-    resync().then(warmTop, onSyncError);
+    setTimeout(begin, 300);
   };
-  socket.onmessage = (e) => {
+  const take = (event: Signal) => {
+    if (event.type === 'hello') { calls = new Set(event.calls); if (document.hidden && (native || pushOn())) say({ away: true }); begin(); }
+    else if (event.type === 'pong') { answers = true; if (pinged) trip = Date.now() - pinged; pinged = 0; }
+    else if (event.type === 'answer') waiting.get(event.id)?.done(event);
+    else onEvent(event);
+  };
+  socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
     heard = Date.now();
-    const event = JSON.parse(e.data as string) as ServerEvent | { type: 'pong' };
-    if (event.type === 'pong') answers = true; else onEvent(event);
+    if (typeof data === 'string') take(JSON.parse(data) as Signal); else unzip(data).then((text) => take(JSON.parse(text) as Signal), () => lost(socket));
   };
   socket.onclose = () => { if (!open) shut++; lost(socket); };
 }
@@ -309,24 +376,32 @@ function connect() {
 function lost(socket: WebSocket) {
   if (ws !== socket) return;
   ws = null;
+  pinged = 0;
   socket.close();
+  for (const w of [...waiting.values()]) w.fail();
   if (!get().me || asleep) return;
+  if (document.hidden && (native || pushOn())) { asleep = true; return; } // peeche: wapsi par naya banega
   set({ offline: true });
   again();
 }
+let pinged = 0;
 function probe(wait: number) {
   const socket = ws;
   if (!answers || socket?.readyState !== WebSocket.OPEN) return;
-  const at = Date.now();
+  const at = pinged = Date.now();
   say({ ping: 1 });
   setTimeout(() => { if (heard < at) lost(socket); }, wait);
 }
+/** Pehli koshish foran, phir har dafa zyada intezar. */
 function again() {
   clearTimeout(retryTimer);
-  retryTimer = window.setTimeout(reconnect, Math.min(15_000, 500 * 2 ** retry++));
+  retryTimer = window.setTimeout(reconnect, retry ? Math.min(15_000, 500 * 2 ** (retry - 1)) : 0);
+  retry++;
 }
 function reconnect() {
-  // Kuch networks WebSocket rok dete hain: tab naye messages isi raste se aate rehte hain.
+  if (ws) return;
+  // Kuch networks WebSocket rok dete hain: tab naye messages aam raste se aate rehte hain. Login khatam hone ka pata bhi wahin chalta hai.
+  if (!shut) return connect();
   (shut > 1 ? resync() : api('me?brief=1')).then(connect, (e) => (codeOf(e) === 'signed_out' ? signOut() : again()));
 }
 function onSyncError(e: unknown) {
@@ -339,24 +414,35 @@ export function say(data: object) {
 }
 
 export function watchConnection() {
+  const now = () => { clearTimeout(retryTimer); retry = 0; reconnect(); };
   const hurry = () => {
-    const s = get();
-    if (!s.me || document.hidden) return;
-    if (!s.offline) return probe(5000); // net badla ho ya device soya raha ho: connection zinda hai?
-    clearTimeout(retryTimer);
-    retry = 0;
-    reconnect();
+    if (!get().me || document.hidden) return;
+    // Device soya raha ho: connection zinda hai? Acha connection aik chakkar mein jawab deta hai.
+    if (ws) probe(Math.min(5000, Math.max(1500, trip * 4))); else now();
   };
   setInterval(() => { if (!document.hidden) probe(10_000); }, 25_000);
-  addEventListener('online', hurry);
+  // Net wapas aaya ya badla: purana connection ab kisi kaam ka nahi.
+  const changed = () => {
+    if (!get().me) return;
+    if (ws?.readyState === WebSocket.OPEN) lost(ws);
+    if (!document.hidden) now();
+  };
+  addEventListener('online', changed);
+  const { connection } = navigator as { connection?: EventTarget & { type?: string } };
+  let kind = connection?.type;
+  connection?.addEventListener('change', () => { if (connection.type !== kind) { kind = connection.type; if (kind !== 'none') changed(); } });
   document.addEventListener('visibilitychange', () => {
     if ((native || pushOn()) && get().me) {
-      asleep = document.hidden;
-      clearTimeout(retryTimer);
-      retry = 0;
-      if (asleep) ws?.close();
-      else if (ws?.readyState === WebSocket.OPEN) hurry();
-      else reconnect();
+      clearTimeout(resting);
+      if (document.hidden) {
+        // Peeche: khabar service ya push deti hai. Connection paanch minute rehta hai, taake wapsi foran ho.
+        const rest = () => { asleep = true; clearTimeout(retryTimer); ws?.close(); };
+        if (calls.size && ws?.readyState === WebSocket.OPEN) { say({ away: true }); resting = window.setTimeout(rest, 300_000); } else rest();
+      } else {
+        asleep = false;
+        say({ away: false });
+        hurry();
+      }
     } else {
       hurry();
     }
@@ -368,6 +454,7 @@ export function watchConnection() {
 function onEvent(e: ServerEvent) {
   const s = get();
   if (!s.me) return;
+  if (e.type === 'stories') return void loadStories();
   if (loading) { held.push(e); return; }
   if (e.type === 'members' || e.type === 'chats') return resyncSoon();
   if (e.type === 'presence') {
@@ -383,6 +470,7 @@ function onEvent(e: ServerEvent) {
       if (e.message.gone && get().stars[e.message.cid]) set({ stars: stars.set(myself().username, e.message.cid, undefined) });
       const item = readMessage(eyes(), e.message);
       if (chat.last?.id === item.id) keepNews(chat, e.message);
+      updateInPage(e.message);
       return patchChat(chat.id, (c) => ({
         items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
         last: c.last?.id === item.id ? item : c.last,
@@ -391,6 +479,7 @@ function onEvent(e: ServerEvent) {
     }
     case 'hidden': {
       dropIds(chat.id, e.ids);
+      dropFromPage(chat.id, e.ids);
       if (chat.last?.id && e.ids.includes(chat.last.id)) resyncSoon(); // list mein us se pichhla message aaye
       return;
     }
@@ -412,6 +501,7 @@ function onEvent(e: ServerEvent) {
       return;
     }
     case 'deleted': {
+      dropFromPage(chat.id, [e.id]);
       const item = [...chat.items.values()].find((i) => i.id === e.id);
       const drop = () => {
         const now = get().chats.get(chat.id);
@@ -447,11 +537,15 @@ export function addMessage(id: string, raw: RawMessage) {
     return { items: new Map(c.items).set(raw.cid, item), last: isNew ? item : c.last, typing, unread: c.unread + Number(isNew && !mine), ...(called && s.current === id ? { called: [...c.called, raw.cid] } : {}) };
   });
   if (isNew) keepNews(get().chats.get(id)!, raw);
+  addToPage(raw);
   if (!isNew || mine) return;
-  if (s.current === id && !document.hidden) markRead();
+  const here = s.current === id && !document.hidden;
+  if (here) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
-  else if (item.content?.silent) return; // khamosh bheja gaya
-  else if (called || !s.muted[id]) notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message');
+  if (item.content?.silent || (!called && s.muted[id])) return; // khamosh bheja gaya
+  notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message');
+  // Phone par aik chat khuli ho to list nazar nahi aati: doosri chat ki baat yahin.
+  if (!here && s.current && !document.hidden && !s.locked && onPhone()) toast(`${titleOf(get(), chat)}: ${previewIn(get(), chat, item.content).slice(0, 80)}`, () => void openChat(id));
 }
 
 export function markRead() {
@@ -462,6 +556,7 @@ export function markRead() {
   if (!last) return;
   patchChat(chat.id, () => ({ unread: 0 }));
   keepNews({ ...chat, unread: 0 });
+  clearNotice(chat.id);
   api('read', { chat: chat.id, id: last.id }).catch(() => {});
 }
 
@@ -479,6 +574,7 @@ export function signOut() {
   forgetList();
   forgetFiles();
   forgetProfiles();
+  outdated.clear();
   emptyOutbox();
   rows.clear();
   fresh.clear();

@@ -29,6 +29,7 @@ export function createPusher(jwkText, send = fetch) {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: `vapid t=${jwt}, k=${publicKey}`, TTL: '86400', Urgency: 'high' },
       });
+      if (res.status === 429 || res.status >= 500) throw new Error(`push service: ${res.status}`); // thori der baad dobara
       return res.status !== 404 && res.status !== 410;
     },
   };

@@ -9,6 +9,7 @@ import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
+import { StoryMaker, StoryViewer } from './dialogs/Story';
 import { ChangePassword, DeleteAccount, LockScreen, PinDialog, Settings } from './dialogs/Settings';
 import { shift, useWide } from './lib/motion';
 import { Auth } from './screens/Auth';
@@ -58,6 +59,8 @@ function Main() {
       <FolderPicker />
       <FolderEditor />
       <ScheduleMaker />
+      <StoryViewer />
+      <StoryMaker />
       <Settings />
       <AddContact />
       <DeleteAccount />

@@ -106,6 +106,13 @@ export interface Me {
   hideTyping: boolean;
 }
 export interface Scheduled { id: number; chat: string; cid: string; due: number; content: Content | null }
+/** 24 ghante wali story. tint: likhai wali ke peeche ka rang (0-7). preview: khirki mein dikhne wali chhoti tasveer. */
+export interface Story {
+  id: number; cid: string; from: string; ts: number; expires: number; seen: boolean;
+  views: { username: string; ts: number }[]; // sirf apni story par
+  kind: 'text' | 'image' | 'video'; text: string; tint: number; file?: FileInfo; preview: string;
+}
+export interface RawStory extends Sealed { id: number; from: string; ts: number; expires: number; seen: boolean; views?: { username: string; ts: number }[] }
 export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
@@ -132,12 +139,22 @@ export interface Settings {
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
+  renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
   chats: RawChat[];
+  token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
+/** GET /api/me ka jawab. base ho to sirf badli hui cheezein: jo wohi hain un par "same". */
+export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
+  base?: string;
+  me: MeResponse['me'] & { same?: true };
+  members: (MeResponse['members'][number] & { same?: true })[];
+  chats: (RawChat | { id: string; same: true; unread: number })[];
+};
 export type ServerEvent =
   | { type: 'members' }
+  | { type: 'stories' }
   | { type: 'chats' }
   | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
   | { type: 'message'; message: RawMessage }
@@ -159,6 +176,8 @@ export interface Native {
   chats(json: string): void;
   theme?(dark: boolean): void;
   room?(colour: string): void; // '' = chat band
+  health?(): string; // notification ka haal, JSON (state/notify.ts ka Health)
+  fix?(what: 'allowed' | 'battery' | 'autostart'): void;
   share(text: string): void;
   copy(text: string): void;
   saveStart(name: string, type: string): void;

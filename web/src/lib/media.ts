@@ -94,6 +94,38 @@ export async function preparePhoto(blob: Blob) {
   return { blob: out, w, h, thumb };
 }
 
+/** Story ki khirki mein dikhne wali chhoti tasveer. Yeh lock shuda dabbe ke andar jati hai, is liye file utaare baghair nazar aati hai. */
+async function storyPreview(img: ImageBitmap) {
+  const t = Math.min(1, 280 / Math.max(img.width, img.height));
+  return toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(img.width * t)), Math.max(1, Math.round(img.height * t))), 0.7));
+}
+export async function prepareStory(f: File) {
+  if (f.type.startsWith('image/')) {
+    const { blob, w, h } = await preparePhoto(f);
+    return { blob, w, h, seconds: 0, preview: await storyPreview(await createImageBitmap(blob)) };
+  }
+  const el = document.createElement('video');
+  const url = URL.createObjectURL(f);
+  const when = (event: string) => new Promise<void>((ok, no) => {
+    const timer = setTimeout(() => no(new Error('video')), 10_000);
+    el.addEventListener(event, () => { clearTimeout(timer); ok(); }, { once: true });
+    el.addEventListener('error', () => { clearTimeout(timer); no(new Error('video')); }, { once: true });
+  });
+  try {
+    const loaded = when('loadeddata');
+    Object.assign(el, { muted: true, playsInline: true, preload: 'auto', src: url });
+    await loaded;
+    const there = when('seeked');
+    el.currentTime = Number.isFinite(el.duration) ? Math.min(0.2, el.duration / 2) : 0.05; // pehla frame aksar kaala hota hai
+    await there;
+    return { blob: f as Blob, w: el.videoWidth, h: el.videoHeight, seconds: Number.isFinite(el.duration) ? el.duration : 0, preview: await storyPreview(await createImageBitmap(el)) };
+  } finally {
+    el.removeAttribute('src');
+    el.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
 export async function prepareAvatar(blob: Blob) {
   const img = await createImageBitmap(blob);
   const side = Math.min(img.width, img.height);

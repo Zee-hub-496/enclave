@@ -1,6 +1,7 @@
 package app.baithak
 
 import android.app.NotificationManager
+import android.app.job.JobScheduler
 import android.content.Context
 import android.net.Uri
 import org.junit.Assert.*
@@ -72,5 +73,23 @@ class AppTest {
         assertEquals(0, shown.size)
         n.update(listOf(one.copy(count = 1, lastId = 10)), appVisible = true)
         assertEquals(0, shown.size)
+
+        n.test()
+        assertEquals(setOf("Enclave|Notifications are working on this phone."), texts())
+    }
+
+    @Test fun ijazatAurPehredar() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        assertTrue(Notifier(context).allowed)
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertFalse(Notifier(context).allowed)
+        val jobs = context.getSystemService(JobScheduler::class.java)
+        WatchJob.start(context)
+        WatchJob.start(context)
+        val job = jobs.allPendingJobs.single()
+        assertTrue(job.isPeriodic && job.isPersisted)
+        assertEquals(15 * 60_000L, job.intervalMillis)
+        WatchJob.stop(context)
+        assertEquals(0, jobs.allPendingJobs.size)
     }
 }

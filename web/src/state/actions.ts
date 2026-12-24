@@ -5,6 +5,7 @@ import { fileBlob, forgetFile, toText } from '../lib/media';
 import { previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
+import { openStory } from './stories';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
@@ -52,7 +53,7 @@ export function editLast(chat: Chat) {
 }
 export function jumpTo(cid: string) {
   const row = rows.get(cid);
-  if (!row?.isConnected) return;
+  if (!row?.isConnected) return openStory(cid); // story ka jawab: hawala us story ka hai
   row.scrollIntoView({ block: 'center' });
   row.classList.remove('flash');
   void row.offsetWidth; // animation dobara shuru ho

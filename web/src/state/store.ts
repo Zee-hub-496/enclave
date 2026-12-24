@@ -1,7 +1,7 @@
 // App ki poori haalat ek jagah. Har tabdeeli naya object banati hai, is liye React sirf badle hue hisse dobara banata hai.
 import { create } from 'zustand';
 import { appLock, lessData, type Folder, type Reminder, type Star } from '../lib/local';
-import type { Chat, Item, Me, Person, Settings, Stub, Theme } from '../types';
+import type { Chat, Item, Me, Person, Settings, Story, Stub, Theme } from '../types';
 
 export interface Draft { text: string; reply: Item | null; edit: Item | null }
 export type InfoView =
@@ -9,7 +9,7 @@ export type InfoView =
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
   | { view: 'forward'; item: Item }
-  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
+  | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
 /** Khule hue dabbe (dialogs) aur menu. */
@@ -31,6 +31,8 @@ export interface Ui {
   folder: { id: string | null; chat?: string } | null; // null id = naya folder
   filing: string | null; // kis chat ke folders
   schedule: string | null; // kis chat ke liye baad mein bhejna
+  watching: { who: string; cid: string; order: readonly string[] } | null; // khuli hui story, aur jin logon ki aage aani hain
+  storyMaker: boolean;
 }
 
 export interface State extends Ui {
@@ -43,6 +45,8 @@ export interface State extends Ui {
   server: Settings;
   people: ReadonlyMap<string, Person>;
   chats: ReadonlyMap<string, Chat>;
+  stories: readonly Story[]; // purani pehle
+  tab: 'chats' | 'stories';
   current: string | null;
   next: string | null; // khirki phailte waqt yeh chat parde ke peeche tayar hoti hai
   drafts: ReadonlyMap<string, Draft>;
@@ -68,12 +72,12 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, group: null, confirm: null, settings: false, go: false, add: false, deleting: false, emoji: false, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
 const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, theme: 'system', lessData: lessData.get(), today: new Date().setHours(0, 0, 0, 0),

@@ -15,6 +15,8 @@
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
 | Group names and photos, profile photos, status text | The server cannot open them |
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
+| Stories | The server cannot open them. It sees who posted one, **which contacts it is for**, who watched it and when, and it deletes the story and its file after 24 hours. Someone you remove or block loses access at once |
+| Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |
 | View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
 | Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
@@ -27,6 +29,8 @@
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted" |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
+| Recent messages and unsent messages on your device | Kept so the app opens without internet: the last 50 messages of up to 40 chats, still locked, and anything not sent yet, locked with your own key. Logging out deletes them. A message deleted for everyone is removed the next time the device connects |
+| Link cards | Made on your device from the link's own text. No website is contacted |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |
@@ -43,6 +47,7 @@ Known limits:
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
 - A view-once photo can still be copied with a screenshot, another camera or a changed app. A photo that someone never opens stays on the server until messages are deleted, and backups may keep the encrypted file for some days.
 - Disappearing messages are cleared from the server every 10 minutes, so one can stay up to 10 minutes longer than its timer. Someone may also have copied, exported or starred it before then.
+- Stories are cleared from the server every 10 minutes, but stop being shown as soon as 24 hours are over. If you or the viewer turned off read receipts, you do not see that they watched. A story can still be copied with a screenshot, and backups may keep the encrypted copy for some days.
 - Hiding your online status does not hide everything: contacts still see when you are typing, and a message they send you still turns to "delivered" when it reaches your device.
 - Backups keep (encrypted) messages for some days after they were deleted. See [Backups](server.md#backups).
 - This code has not been audited by an outside security expert. Where someone's life or freedom is at risk, use Signal.
