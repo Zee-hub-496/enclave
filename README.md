@@ -38,14 +38,14 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Disappearing messages per chat: 1 hour, 1 day or 7 days
 - Hide your online status and last seen, or turn off read receipts. Whoever hides them cannot see them for others either. You can also hide "typing…"
 - App lock with a PIN, and a QR code for your contact invite link
-- Delete for me or for everyone, one message or several at once, and clear a whole chat
-- Contacts by username or invite link, with requests, block and report. There is no public member list
+- Delete for me or for everyone, one message or several at once. Clear a chat, or delete it from your list until someone writes again
+- Contacts by username or invite link, with requests, block and report. All your contacts are in one list, and there is no public member list
 
 **Every device**
 - Computers and phones in the browser, installable, with notifications, in light and dark mode
 - Use less data: a setting for slow or paid internet. Photos load only when you tap them
 - On a computer, drop files straight into a chat
-- A separate Android app
+- An Android app of its own: its notifications come straight from your server, not through Google
 
 **For whoever runs it**
 - An admin page, daily backups with restore, automatic message deletion, and one command to update
