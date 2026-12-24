@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { hue } from '../lib/format';
 import type { Look } from '../lib/look';
@@ -31,8 +31,9 @@ export const IconButton = ({ icon, label, className = '', ...rest }: ButtonProps
   <Button className={`icon ${className}`} aria-label={label} {...rest}><Icon name={icon} /></Button>
 );
 /** Settings aur info ki aik qataar. */
-export const Line = ({ icon, children, note, danger, ...rest }: ButtonProps & { icon: IconName; note?: ReactNode; danger?: boolean }) => (
-  <Button className={`line${danger ? ' danger' : ''}`} {...rest}><Icon name={icon} /><span>{children}</span>{note ? <small>{note}</small> : null}</Button>
+/** tone: icon rangeen paanch-kone mein. */
+export const Line = ({ icon, children, note, danger, tone, ...rest }: ButtonProps & { icon: IconName; note?: ReactNode; danger?: boolean; tone?: number }) => (
+  <Button className={`line${danger ? ' danger' : ''}`} {...rest}>{tone === undefined ? <Icon name={icon} /> : <i className={`tile-icon${tone > 35 && tone < 110 ? ' warm' : ''}`} style={{ '--t': tone } as CSSProperties}><Icon name={icon} /></i>}<span>{children}</span>{note ? <small>{note}</small> : null}</Button>
 );
 
 export const STATUS: Record<Status, string> = { clock: 'Sending', one: 'Sent', two: 'Delivered', read: 'Seen' };
