@@ -1,9 +1,9 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { archived, folders, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, reminders, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
-import { messageOut, passage } from '../lib/motion';
-import { api, codeOf, failure } from '../lib/net';
+import { messageOut, passage, toast } from '../lib/motion';
+import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
 import { forgetPush, keepPush, notifyBrowser, pushOn } from './notify';
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
@@ -60,16 +60,18 @@ function apply(data: MeResponse) {
   const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
 
   let known = pins.all(username);
+  const nick = nicknames.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
     if (!known[p.username]) known = pins.set(username, p.username, p.publicKey);
     const keyChanged = known[p.username] !== p.publicKey;
     const was = same ? s.people.get(p.username) : undefined;
     const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
     const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
-    return [p.username, { ...p, keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '' }];
+    const own = nick[p.username];
+    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '' }];
   }));
 
   const see: Eyes = { me, people };
@@ -79,6 +81,7 @@ function apply(data: MeResponse) {
     const chat = {
       ...(s.chats.get(raw.id) ?? newChat(raw.id, raw.kind)),
       members: new Map(raw.members.map((m) => [m.username, m])), unread: raw.unread, last: raw.last && readMessage(see, raw.last), ttl: raw.ttl ?? 0,
+      announce: !!raw.announce, slow: raw.slow ?? 0, asking: raw.asking ?? [],
       pinned: (raw.pinned ?? []).map((m) => readMessage(see, m)),
     };
     if (raw.kind === 'group') {
@@ -100,7 +103,7 @@ function apply(data: MeResponse) {
   const { info } = s;
   if (s.recording && !chats.has(s.recording)) dropRecording();
   set({
-    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: savedFiles.all(username), stars: stars.all(username), archived: archived.all(username), removed: removed.all(username), folders: folders.all(username),
+    me, people, chats, server: data, muted: muted.all(username), front: front.all(username), saved: savedFiles.all(username), stars: stars.all(username), archived: archived.all(username), removed: removed.all(username), marked: marked.all(username), reminders: reminders.all(username), walls: wallpapers.all(username), folders: folders.all(username),
     ...(info?.view === 'chat' && !chats.has(info.chat) ? { info: null } : {}),
     ...(info?.view === 'person' && !people.has(info.person.username) ? { info: null } : {}),
   });
@@ -244,6 +247,46 @@ export async function start(early?: Promise<FreshList>) {
   connect();
   void keepPush();
   native?.signedIn();
+  void joinFromLink();
+  remind();
+}
+
+// ---------- group ka link ----------
+const GROUP = 'baithak.group';
+/** Link login se pehle khula ho to yaad rakhte hain, aur andar aate hi darkhwast. */
+export function groupLink(code: string) {
+  sessionStorage.setItem(GROUP, code);
+  if (get().me) void joinFromLink();
+}
+async function joinFromLink() {
+  const code = sessionStorage.getItem(GROUP);
+  if (!code || !get().me) return;
+  sessionStorage.removeItem(GROUP);
+  try {
+    const r = await api<{ member?: boolean; chat?: string; asked?: boolean }>('join-group', { code });
+    if (r.member && r.chat) { await resync(); void openChat(r.chat); } else toast('Request sent. A group admin will let you in.');
+  } catch (e) { toast(errorText(e)); }
+}
+
+// ---------- yaad dihani ----------
+let reminding = 0;
+/** App khuli ho to har 20 second dekhte hain. Jo band app mein waqt par aaye, woh agli dafa khulte hi. */
+function remind() {
+  clearInterval(reminding);
+  const check = () => {
+    const s = get();
+    if (!s.me) return clearInterval(reminding);
+    for (const [cid, r] of Object.entries(s.reminders)) {
+      if (r.at > Date.now()) continue;
+      set({ reminders: reminders.set(s.me.username, cid, undefined) });
+      const chat = s.chats.get(r.chat);
+      const title = chat ? titleOf(s, chat) : 'Enclave';
+      notifyBrowser(r.chat, `Reminder: ${title}`, r.text);
+      toast(`Reminder from ${title}: ${r.text}`);
+    }
+  };
+  check();
+  reminding = window.setInterval(check, 20_000);
 }
 
 let heard = 0;       // server se aakhri khabar kab aayi
@@ -419,6 +462,7 @@ export function addMessage(id: string, raw: RawMessage) {
   if (!isNew || mine) return;
   if (s.current === id && !document.hidden) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.
+  else if (item.content?.silent) return; // khamosh bheja gaya
   else if (called || !s.muted[id]) notifyBrowser(id, titleOf(get(), chat), called ? `${personName(s, raw.from)} mentioned you` : 'New message');
 }
 
@@ -436,6 +480,9 @@ export function markRead() {
 // ---------- bahar nikalna ----------
 export function signOut() {
   native?.signedOut();
+  clearInterval(reminding);
+  appLock.clear(); // taala is device ke us account ka tha
+  set({ locked: false });
   if (!native) forgetPush();
   session.clear();
   clearTimeout(retryTimer);

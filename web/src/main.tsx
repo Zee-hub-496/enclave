@@ -15,7 +15,7 @@ import { listPath } from './state/keep';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
-import { openFromOutside, setWanted, signOut, start, watchConnection } from './state/sync';
+import { openFromOutside, setWanted, signOut, start, watchConnection, groupLink } from './state/sync';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
 import { watchInstall } from './ui/Install';
@@ -59,13 +59,20 @@ history.replaceState(null, '');
 // Invite code # ke baad hota hai, is liye link kholne par server ke log mein nahi jata.
 const fromLink = (name: string) => new URLSearchParams(location.hash.slice(1)).get(name) ?? '';
 function linkWhileSignedIn(code: string) {
+  const group = fromLink('group');
   history.replaceState(history.state, '', '/');
   if (code) acceptInvite(code).catch((e: unknown) => toast(errorText(e)));
+  if (group) groupLink(group);
 }
+// Group ka link: login ke baad darkhwast jati hai.
+const groupAtStart = fromLink('group');
+if (groupAtStart) sessionStorage.setItem('baithak.group', groupAtStart);
 const invite = fromLink('invite');
 setWanted(fromLink('open') || null);
 addEventListener('hashchange', () => {
   const code = fromLink('invite');
+  const group = fromLink('group');
+  if (group && !get().me) sessionStorage.setItem('baithak.group', group);
   if (get().me) linkWhileSignedIn(code);
   else if (code) set({ inviteCode: code, auth: 'signup' });
 });

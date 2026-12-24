@@ -28,6 +28,7 @@ const lineUp = (item: Item) => {
 };
 
 function queue(chat: string, content: Content, blob?: Blob) {
+  if (get().hush[chat]) content = { ...content, silent: true };
   const item: Item = { chat, cid: crypt.randomId(), from: myself().username, ts: Date.now(), content, blob, reactions: [] };
   const open = get().current === chat;
   if (open) fresh.add(item.cid);
@@ -88,7 +89,7 @@ async function deliver(at: Waiting) {
   const chat = get().chats.get(at.chat);
   if (!chat) throw failure('no_chat');
   const sealed = crypt.seal(item.content!, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
-  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id, once: item.content!.once, closes: item.content!.closes });
+  const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content!.file?.id, once: item.content!.once, closes: item.content!.closes, silent: !!item.content!.silent });
   addMessage(chat.id, message);
 }
 

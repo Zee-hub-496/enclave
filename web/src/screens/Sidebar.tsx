@@ -20,7 +20,7 @@ const MAC = /Mac|iP/.test(navigator.platform);
 /** Dewar ka khulasa: kitni batiyan jali hain, kitni khirkiyon mein nayi baat hai. */
 function Tally() {
   const online = useApp((s) => contacts(s).filter((p) => p.online).length);
-  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0).length);
+  const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 || s.marked[c.id]).length);
   const parts = [online && `${online} online`, unread && `${unread} unread`].filter(Boolean);
   return <p id="tally" className="tally">{parts.join(', ')}</p>;
 }
@@ -117,12 +117,12 @@ function Ground({ children }: { children: ReactNode }) {
 }
 
 function ChatList({ search, filter }: { search: string; filter: View }) {
-  const { me, people, chats, current, front, archived, folders, removed } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders, removed: s.removed })));
+  const { me, people, chats, current, front, archived, folders, removed, marked } = useApp(useShallow((s) => ({ me: s.me, people: s.people, chats: s.chats, current: s.current, front: s.front, archived: s.archived, folders: s.folders, removed: s.removed, marked: s.marked })));
   const folder = folders[folderIn(filter) ?? ''];
   // Archive ki chats list mein nahi, sirf apne khane mein. Mitayi hui chats kahin nahi, jab tak naya message na aaye. Talash mein sab.
-  const list = useMemo(() => chatList({ me, people, chats, current, front }, folder || filter === 'archived' ? 'all' : filter as Filter, search)
+  const list = useMemo(() => chatList({ me, people, chats, current, front, marked }, folder || filter === 'archived' ? 'all' : filter as Filter, search)
     .filter((c) => search.trim() || (!isRemoved({ removed, current }, c)
-      && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, filter, search]);
+      && (filter === 'archived' ? !!archived[c.id] : !archived[c.id] && (!folder || folder.chats.includes(c.id))))), [me, people, chats, current, front, archived, folder, removed, marked, filter, search]);
   const nav = useRef<HTMLElement>(null);
   const [wall, setWall] = useState({ rows: 0, columns: 1 });
   // Sirf asli chats dikhti hain. Sab ek nazar mein aa jayein to list scroll nahi hoti.
@@ -258,6 +258,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const online = useApp((s) => !!peer(s, chat)?.online);
   const typing = useApp((s) => typingText(s, chat));
   const muted = useApp((s) => !!s.muted[chat.id]);
+  const markedOn = useApp((s) => !!s.marked[chat.id]);
   const first = useApp((s) => !!s.front[chat.id]);
   const draft = useApp((s) => (open ? '' : s.drafts.get(chat.id)?.text.trim()));
   const { last } = chat;
@@ -268,7 +269,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
   return (
-    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${hue(chat.id)}${chat.unread || markedOn ? ' new' : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">
@@ -281,6 +282,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
           <span className={`row-last cut${typing ? ' live' : ''}`} dir="auto">
             {typing ?? (draft || (last ? sender + said : 'No messages yet'))}</span>
           {muted && <Icon name="mute" />}
+          {!chat.unread && markedOn && <span className="badge marked" aria-label="Marked as unread" />}
           {chat.unread > 0 && <span key={chat.unread} className="badge bump" aria-label={`${chat.unread} new messages${called ? ', you were mentioned' : ''}`}>{called ? '@' : ''}{chat.unread}</span>}
         </span>
       </span>

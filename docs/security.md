@@ -20,6 +20,10 @@
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
 | Scheduled messages | Locked on your device when you schedule them. The server cannot open them, but sees **when** they will be sent |
 | Disappearing message timers, group admins | **Visible to the server**, which enforces them |
+| Earlier versions of edited messages | Kept on the server, locked the same way as the message. The server cannot open them |
+| Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
+| Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
+| App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Recent messages and unsent messages on your device | Kept so the app opens without internet: the last 50 messages of up to 40 chats, still locked, and anything not sent yet, locked with your own key. Logging out deletes them. A message deleted for everyone is removed the next time the device connects |
 | Link cards | Made on your device from the link's own text. No website is contacted |

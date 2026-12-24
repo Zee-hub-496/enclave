@@ -22,6 +22,7 @@ export interface Content {
   reply?: Quote | null;
   forwarded?: boolean;
   options?: string[]; // sirf poll: text sawal hai, yeh jawab
+  silent?: boolean;   // khamosh: notification nahi
   multi?: boolean;    // sirf poll: ek se zyada jawab chune ja sakte hain
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
@@ -64,6 +65,9 @@ export interface Chat {
   called: readonly string[]; // jin messages mein mujhe bulaya gaya aur abhi dekhe nahi (khuli chat)
   ttl: number; // ghaib hone ka timer, seconds; 0 = band
   // sirf group
+  announce: boolean; // sirf malik aur admin bol sakte hain
+  slow: number;      // har member kitne second mein ek message
+  asking: readonly string[]; // link se aaye log, manzoori ke intezar mein (sirf chalane wale ko)
   owner?: string;
   admins: readonly string[];
   about: string; // group ka taaruf
@@ -85,6 +89,7 @@ export interface Person {
   shared: Uint8Array;
   photo: string | null;
   about: string;
+  realName?: string; // jab apna rakha hua naam (nickname) ho
 }
 export interface Me {
   username: string;
@@ -97,6 +102,7 @@ export interface Me {
   about: string;
   hidePresence: boolean;
   noReceipts: boolean;
+  hideTyping: boolean;
 }
 export interface Scheduled { id: number; chat: string; cid: string; due: number; content: Content | null }
 export interface Stub { username: string; name: string; ts?: number }
@@ -111,7 +117,7 @@ export interface RawMessage {
 }
 export interface RawChat {
   id: string; kind: 'direct' | 'group'; members: Member[]; unread: number; last: RawMessage | null;
-  owner?: string; info?: (Sealed & { from: string }) | null; ttl?: number; admins?: string[];
+  owner?: string; info?: (Sealed & { from: string }) | null; ttl?: number; admins?: string[]; announce?: boolean; slow?: number; asking?: string[];
   pinned?: RawMessage[]; // purane server ya purani saved list mein nahi hota
 }
 export interface Settings {
@@ -125,7 +131,7 @@ export interface Settings {
   blocked: Stub[];
 }
 export interface MeResponse extends Settings {
-  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean };
+  me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
   members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta

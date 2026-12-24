@@ -9,7 +9,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ## Features
 
 **Talk**
-- Direct chats and groups, with replies, reactions, edit and forward (with a note, if you like)
+- Direct chats and groups, with replies, reactions, edit (with the earlier versions kept) and forward (with a note, if you like)
+- Reply privately to someone's group message, send without sound, and hide text as a ||spoiler||
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
 - View-once photos: each person can open the photo one time, and the server deletes it once everyone has. A screenshot cannot be prevented
 - Stickers: sixteen Enclave characters, one for each mood
@@ -22,6 +23,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - `@name` or `@everyone`, and a button that jumps to the message that mentions you
 - Polls with up to ten answers, and results that update live. You can allow more than one answer and set a closing time
 - Admins chosen by the owner, who can change the name, photo and members
+- Group invite links with a QR code: whoever opens one asks to join, and an admin approves
+- Announcement groups where only admins send, and slow mode
 - Pinned messages (up to three per chat, in direct chats too) and a group description
 
 **Find and keep order**
@@ -30,10 +33,12 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Your own folders, such as Family, Uni or Work, kept on your device
 - Starred messages, an archive, and chats kept at the front
 - Export a chat as a text file
+- Mark a chat as unread, give contacts your own nicknames, pick a wallpaper per chat, and set reminders on messages
 
 **Privacy**
 - Disappearing messages per chat: 1 hour, 1 day or 7 days
-- Hide your online status and last seen, or turn off read receipts. Whoever hides them cannot see them for others either
+- Hide your online status and last seen, or turn off read receipts. Whoever hides them cannot see them for others either. You can also hide "typing…"
+- App lock with a PIN, and a QR code for your contact invite link
 - Delete for me or for everyone, one message or several at once. Clear a chat, or delete it from your list until someone writes again
 - Contacts by username or invite link, with requests, block and report. All your contacts are in one list, and there is no public member list
 

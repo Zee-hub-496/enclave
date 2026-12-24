@@ -37,18 +37,26 @@ export const localTime = (ms: number) => { const d = new Date(ms); return `${d.g
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
-export type Style = '*' | '_' | '~' | '`';
+export type Style = '*' | '_' | '~' | '`' | '|';
 export type Piece = string | { style: Style; inside: Piece[] };
 const STYLED = /(^|[\s([{"'“‘.,!?:;*_~-])([*_~`])(\S|\S[^\n]*?\S)\2(?=$|[\s)\]}"'”’.,!?:;*_~-])/;
+// ||yeh|| chhupa hua (spoiler): dabane par khulta hai.
+const SPOILER = /\|\|(\S|\S[^\n]*?\S)\|\|/;
 export function styled(text: string): Piece[] {
   const m = STYLED.exec(text);
+  const hid = SPOILER.exec(text);
+  if (hid && (!m || hid.index < m.index + m[1]!.length)) {
+    const before = text.slice(0, hid.index);
+    return [...(before ? styled(before) : []), { style: '|', inside: styled(hid[1]!) }, ...styled(text.slice(hid.index + hid[0].length))];
+  }
   if (!m) return text ? [text] : [];
   const [all, lead, sign, inside] = m as unknown as [string, string, Style, string];
   const before = text.slice(0, m.index) + lead;
   return [...(before ? [before] : []), { style: sign, inside: sign === '`' ? [inside] : styled(inside) }, ...styled(text.slice(m.index + all.length))];
 }
 export const plain = (text: string): string => {
-  const flat = (p: Piece): string => (typeof p === 'string' ? p : p.inside.map(flat).join(''));
+  // Chhupi baat notification aur list mein bhi nahi dikhti.
+  const flat = (p: Piece): string => (typeof p === 'string' ? p : p.style === '|' ? '▒▒▒' : p.inside.map(flat).join(''));
   return splitLinks(text).map((part, i) => (i % 2 ? part : styled(part).map(flat).join(''))).join('');
 };
 export function previewOf(c: Content | null | undefined) {

@@ -92,7 +92,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, now, sta
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
-        <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{item.edited && 'edited '}{clock(item.ts)}
+        <span className={`meta${last || item.edited || starred || status === 'clock' ? '' : ' aside'}`}>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
@@ -109,7 +109,7 @@ const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks
   ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
 /** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
 function LinkCard({ text }: { text: string }) {
-  const href = splitLinks(text)[1];
+  const href = text.includes('||') ? undefined : splitLinks(text)[1]; // chhupi hui baat ka unwan card na bata de
   const info = useMemo(() => (href ? linkInfo(href) : null), [href]);
   if (!info) return null;
   return (
@@ -119,11 +119,20 @@ function LinkCard({ text }: { text: string }) {
     </a>
   );
 }
-const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Style, string>;
+const TAG = { '*': 'strong', _: 'em', '~': 's', '`': 'code' } as const satisfies Record<Exclude<Style, '|'>, string>;
 function show(p: Piece, i: number, group: boolean): React.ReactNode {
   if (typeof p === 'string') return group && p.includes('@') ? <Fragment key={i}>{withMentions(p)}</Fragment> : p;
+  if (p.style === '|') return <Spoiler key={i}>{p.inside.map((q, n) => show(q, n, group))}</Spoiler>;
   const Tag = TAG[p.style];
   return <Tag key={i}>{p.inside.map((q, n) => show(q, n, group && p.style !== '`'))}</Tag>;
+}
+
+/** ||chhupi baat||: dabane tak dhundli. Ek dafa khuli to khuli. */
+function Spoiler({ children }: { children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return open ? <span className="spoiler open">{children}</span>
+    : <span className="spoiler" role="button" tabIndex={0} aria-label="Hidden text, tap to show" onClick={(e) => { e.stopPropagation(); setOpen(true); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true); } }}>{children}</span>;
 }
 
 /** Poll: har jawab ki patti utni bhari jitne logon ne use chuna. Apna jawab dobara dabane se vote wapas. */

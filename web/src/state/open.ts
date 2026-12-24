@@ -1,5 +1,6 @@
 // Chat kholna aur band karna. Phone ka back button bhi isi se chalta hai, is liye history sath rakhte hain.
 import { hue } from '../lib/format';
+import { marked } from '../lib/local';
 import { hasMouse, onPhone, passage, settlePassage } from '../lib/motion';
 
 import { finishRecording } from './recorder';
@@ -49,6 +50,7 @@ export async function openChat(id: string) {
   const { chats, recording, current: was } = get();
   const chat = chats.get(id);
   if (going === id || !chat || recording) return;
+  if (get().marked[id]) set({ marked: marked.set(myself().username, id, undefined) }); // khol li to "na parha" ka nishan hata
   going = id;
   const state = { chat: id };
   if ((history.state as { chat?: string } | null)?.chat) history.replaceState(state, '');
