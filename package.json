@@ -1,11 +1,11 @@
 {
   "name": "enclave",
-  "version": "5.3.0",
+  "version": "5.6.0",
   "private": true,
   "description": "Private, end-to-end encrypted chat for a small circle",
   "type": "module",
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.20"
   },
   "scripts": {
     "start": "node server.js",

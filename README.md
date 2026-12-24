@@ -8,7 +8,7 @@
 
 Messages, photos, voice notes and stories are locked on the sender's device.<br>Only the people they are meant for can open them. The server cannot.
 
-![Node.js 22.13+](https://img.shields.io/badge/Node.js-22.13%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
+![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
 
 [Features](#features) · [Quick start](#quick-start) · [Put it online](#put-it-online) · [How it works](#how-it-works) · [Documentation](#documentation)
 
@@ -53,8 +53,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
 - React with any of 1,849 emoji, and find them by name
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
-- Take a photo from the message box: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
-- Choose the photo quality: data saver, standard, high or original. The size is shown before sending, and the location inside a photo is always removed
+- Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
+- Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
 - Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x
 - View-once photos, which the server deletes once everyone has opened them
@@ -80,6 +80,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Search in one chat or in all of them, and `Ctrl K` to go anywhere
+- Copy a link to one message. Whoever is in that chat taps it and lands on the message
 - A large or a compact chat list
 - Folders such as Family, Uni or Work, starred messages, an archive, and chats kept at the front
 - Nicknames, a wallpaper per chat, unread marks and reminders on messages
@@ -95,6 +96,8 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Disappearing messages: 1 hour, 1 day or 7 days, set per chat
 - Hide your online status, last seen, read receipts or "typing…". If you hide your online status, last seen or read receipts, you cannot see them for others either
 - App lock with a PIN
+- Verify a contact by comparing a security code or a QR code, and a mark shows who you have verified
+- See every device that is logged in to your account, and log out one or all of the others
 - Delete for yourself or for everyone, one message or many. Deleting for everyone erases the content from the server and leaves "This message was deleted"
 - Contacts by username, invite link or QR code, with requests, block and report. There is no public member list
 - Link cards are made from the link itself, so no website is contacted
@@ -106,10 +109,13 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 <br>
 
 - Light and dark mode, six colour themes, a pure black mode for AMOLED screens and four text sizes, and notifications
+- A few words about yourself on your profile
+- An About page with the installed version, whether a newer one is out, and what is new
 - Draw your own character: eyes, mouths, hats and colours. It is encrypted like the rest of your profile
 - See how much space saved chats take on the device, and clear them
 - A Notifications page that shows what is switched off on this device, with a button to fix it and a test sent by your server
-- A setting to use less data: photos load only when you tap them
+- Choose what downloads by itself: photos, videos, voice notes, and documents and other files. Photos and voice notes are on at first
+- A setting to use less data: nothing loads until you tap it
 - Drop files straight into a chat on a computer
 
 </details>
@@ -120,7 +126,6 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - An admin page, open or invite-only sign-up, and reports
 - Daily backups with restore, and automatic message deletion
-- Settings > About shows the installed version, whether a newer one is on GitHub, and what is new
 - One command to install and update, or automatic updates from GitHub
 
 </details>
@@ -129,7 +134,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22.13 or later.
+You need [Node.js](https://nodejs.org) 22.20 or later.
 
 ```bash
 git clone https://github.com/sananmalik/enclave.git
@@ -197,6 +202,7 @@ sequenceDiagram
 | Server | Node.js with its own HTTP module, and `ws` for live messages |
 | Database | SQLite in WAL mode, through Node's built-in driver |
 | Encryption | libsodium: X25519, XSalsa20-Poly1305, Argon2id |
+| Smaller videos | WebCodecs, with Mediabunny |
 | Android app | Kotlin, Android 8 or later |
 | Hosting | Docker, with Tailscale Funnel at home or Caddy on a VPS |
 | Tests | Node's test runner for the server, Vitest for the web app |
@@ -245,6 +251,7 @@ Comments and test names in the code are in Roman Urdu.
 
 | Guide | What is in it |
 |---|---|
+| [Architecture](docs/architecture.md) | The parts, encryption, data model, API, sync and design trade-offs |
 | [Running a server](docs/server.md) | Installing, updating, backups and settings |
 | [Phones and computers](docs/devices.md) | Installing the app, notifications, and building the Android app |
 | [Security and privacy](docs/security.md) | What the server can and cannot see, and the known limits |

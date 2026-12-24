@@ -5,7 +5,8 @@ import { decryptFile } from './crypto';
 import { SPEEDS, voiceSpeed, type Quality } from './local';
 import { strip } from './strip';
 import { codeOf, download, failure } from './net';
-import { stopTransfers, track } from './transfers';
+import { planVideo } from './size';
+import { stopTransfers, track, type Track } from './transfers';
 
 export interface Opened { url: string; blob: Blob }
 const urls = new Map<string, Promise<Opened>>(); // file id -> khuli hui file
@@ -168,8 +169,8 @@ async function videoStill(f: Blob, patience = 10_000) {
     URL.revokeObjectURL(url);
   }
 }
-export async function prepareStory(f: File) {
-  if (!f.type.startsWith('image/')) return { blob: f as Blob, ...await videoStill(f) };
+export async function prepareStory(f: Blob) {
+  if (!f.type.startsWith('image/')) return { blob: f, ...await videoStill(f) };
   const { blob, w, h } = await preparePhoto(f);
   return { blob, w, h, seconds: 0, preview: await storyPreview(await createImageBitmap(blob)) };
 }
@@ -178,6 +179,17 @@ export async function prepareVideo(f: File) {
   const { preview, ...shape } = await videoStill(f, 5000);
   if (!shape.w || preview.length > 48_000) throw new Error('video'); // message ka dabba 90 KB tak ka hai
   return { ...shape, thumb: preview };
+}
+
+/** Chhoti ki hui video. null: yeh browser is video ko dobara nahi bana sakta, asal bhejo. */
+export async function shrinkVideo(source: Blob, hd: boolean, max: number, job: Track) {
+  job.squeezing(0);
+  const { squeezeVideo } = await import('./squeeze').catch(() => { throw failure('offline'); });
+  const made = await squeezeVideo(source, (shape) => planVideo(shape, hd, max), job.signal, job.squeezing).catch(() => null);
+  if (made === 'long') throw failure('local', 'This video is too long to send. Cut it shorter and try again.');
+  if (job.signal.aborted) throw failure('stopped');
+  if (!made && source.size > max) throw failure('local', `This device could not make the video smaller. Videos can be up to ${Math.floor(max / 1048576)} MB here.`);
+  return made && made.blob.size <= max ? made : null;
 }
 
 export async function prepareAvatar(blob: Blob) {

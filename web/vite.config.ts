@@ -23,10 +23,19 @@ function smallSodium() {
   return `${whole.replace(old, () => wholeLibrary)}\n${read('libsodium-wrappers-sumo')}`;
 }
 
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+
 export default defineConfig({
+  define: { __VERSION__: JSON.stringify(version) },
   plugins: [react(), {
     name: 'sodium',
     config() { writeFileSync(fileURLToPath(new URL('public/sodium.js', import.meta.url)), smallSodium()); },
+  }, {
+    // mediabunny ka Node wala tukra browser mein khali hota hai. Khali file saaf ESM ho, warna app.js se pehle ek aur chhoti file mangwani parti hai.
+    name: 'video-node',
+    enforce: 'pre' as const,
+    resolveId: (id: string, from?: string) => (/\/node\.js$/.test(id) && from?.includes('mediabunny') ? '\0video-node' : undefined),
+    load: (id: string) => (id === '\0video-node' ? 'export {};' : undefined),
   }, {
     // Purani files hatao, magar APK ko na chhero: woh alag banti hai.
     name: 'clean',

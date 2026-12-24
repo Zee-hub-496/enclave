@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as crypt from './lib/crypto';
+import { readMessageLink } from './lib/format';
 import { comeAlive } from './lib/life';
 import { session } from './lib/local';
 import { toast } from './lib/motion';
@@ -15,7 +16,7 @@ import { listPath } from './state/keep';
 import { finishRecording } from './state/recorder';
 import { get, set } from './state/store';
 import type { FreshList } from './types';
-import { openFromOutside, setWanted, signOut, start, watchConnection, groupLink } from './state/sync';
+import { heardElsewhere, openFromOutside, setWanted, signOut, start, watchConnection, groupLink } from './state/sync';
 import { watchTheme } from './state/theme';
 import { Boundary } from './ui/Boundary';
 import { watchInstall } from './ui/Install';
@@ -24,6 +25,7 @@ import { watchInstall } from './ui/Install';
 window.baithak = {
   // Notification dabane par woh chat khulti hai.
   open: openFromOutside,
+  nudge: heardElsewhere,
   // Phone ka back button. false ka matlab: app khud peeche chali jaye.
   back() {
     const dialog = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].at(-1);
@@ -32,6 +34,7 @@ window.baithak = {
     if (dialog) dialog.dispatchEvent(new Event('cancel', { cancelable: true })); // Escape jaisa
     else if (s.emoji) set({ emoji: false });
     else if (s.recording) void finishRecording(false);
+    else if (s.picked) set({ picked: null });
     else if (s.current) goBack();
     else return false;
     return true;
@@ -69,10 +72,12 @@ function linkWhileSignedIn(code: string) {
 const groupAtStart = fromLink('group');
 if (groupAtStart) sessionStorage.setItem('baithak.group', groupAtStart);
 const invite = fromLink('invite');
-setWanted(fromLink('open') || null);
+setWanted(fromLink('open') || null, readMessageLink(location.href, location.origin)?.cid ?? null);
 addEventListener('hashchange', () => {
+  const there = get().me ? readMessageLink(location.href, location.origin) : null; // app khuli ho aur link address mein aaye
   const code = fromLink('invite');
   const group = fromLink('group');
+  if (there) openFromOutside(there.chat, there.cid);
   if (group && !get().me) sessionStorage.setItem('baithak.group', group);
   if (get().me) linkWhileSignedIn(code);
   else if (code) set({ inviteCode: code, auth: 'signup' });

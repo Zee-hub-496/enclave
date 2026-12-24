@@ -9,6 +9,14 @@ export const amountText = (got: number, total: number) => (total < 1048576 ? `${
 export const leftText = (s: number) => (s < 60 ? `${Math.max(1, Math.ceil(s))} s left` : s < 3600 ? `${Math.ceil(s / 60)} min left` : `${Math.ceil(s / 3600)} h left`);
 export const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 
+/** Browser ke apne taaruf se "Chrome on Windows" jaisa naam. Pehchan na ho to "Unknown device". */
+export function deviceName(agent: string | null) {
+  if (!agent) return 'Unknown device';
+  const os = /Android/i.test(agent) ? 'Android' : /iPhone|iPad|iPod/i.test(agent) ? 'iOS' : /Windows/i.test(agent) ? 'Windows' : /Mac OS X|Macintosh/i.test(agent) ? 'macOS' : /CrOS/i.test(agent) ? 'ChromeOS' : /Linux/i.test(agent) ? 'Linux' : '';
+  const app = /Baithak|Enclave|; wv\)/i.test(agent) ? 'Enclave app' : /Edg\//i.test(agent) ? 'Edge' : /OPR\/|Opera/i.test(agent) ? 'Opera' : /Firefox\/|FxiOS/i.test(agent) ? 'Firefox' : /Chrome\/|CriOS/i.test(agent) ? 'Chrome' : /Safari\//i.test(agent) ? 'Safari' : '';
+  return app && os ? `${app} on ${os}` : app || os || 'Unknown device';
+}
+
 export function dayName(ts: number, now = Date.now()) {
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';
@@ -83,6 +91,19 @@ const ONE = String.raw`(?:\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictogra
 const BIG = new RegExp(`^${ONE}{1,3}$`, 'u');
 export const isBigEmoji = (text: string) => BIG.test(text);
 export const emojiIn = (text: string) => text.match(new RegExp(ONE, 'gu')) ?? [];
+/** Message ka link: sirf chat aur message ki pehchan, likhai nahi. # ke baad hota hai, is liye server ke log mein nahi jata. */
+export const messageLinkOf = (origin: string, chat: string, cid: string) => `${origin}/#${new URLSearchParams({ open: chat, message: cid })}`;
+/** Apne hi server ka message link ho to (chat, message), warna null. Bahar se aaya hai: shakal jaanch kar hi aage jata hai. */
+export function readMessageLink(href: string, origin: string): { chat: string; cid: string } | null {
+  try {
+    const url = new URL(href);
+    if (url.origin !== origin) return null;
+    const q = new URLSearchParams(url.hash.slice(1));
+    const chat = q.get('open');
+    const cid = q.get('message');
+    return chat && cid && /^[\w:.-]{1,100}$/.test(chat) && /^[\w-]{16,32}$/.test(cid) ? { chat, cid } : null;
+  } catch { return null; }
+}
 /** Taaq (odd) jagah wale tukre links hain. */
 export const splitLinks = (text: string) => text.split(/(https?:\/\/[^\s<>"']+)/g);
 export interface LinkInfo { host: string; title: string; icon: 'video' | 'photo' | 'file' | 'pin' | 'at' | 'play' | 'copy' }

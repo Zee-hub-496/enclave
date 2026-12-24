@@ -187,6 +187,9 @@ function fillGaps(db) {
   `);
   // Version 14. Sab ke liye mitaya hua message: jagah rehti hai ("This message was deleted"), mawad nahi.
   add('msgs', 'gone', 'INTEGER NOT NULL DEFAULT 0');
+  // Version 15. Login ki fehrist: kab login hua aur kis device se. Purane logins mein khali rehta hai.
+  add('sessions', 'created', 'INTEGER');
+  add('sessions', 'device', 'TEXT');
 }
 
 export function openDb(path) {
@@ -197,7 +200,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 14) upgrade(db, version);
+    if (version < 15) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -216,7 +219,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 14'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 15'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

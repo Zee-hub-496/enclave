@@ -4,7 +4,7 @@ import { hue, sizeText } from '../lib/format';
 import { appLock, lessData, photoQuality } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import { checkPin, choosePhoto, removePin, setCompact, setPin } from '../state/actions';
+import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
@@ -18,6 +18,7 @@ import { QualityPicker } from '../ui/Quality';
 import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
+import { AutoDownload } from './AutoDownload';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
@@ -63,6 +64,7 @@ function Home() {
   const server = useApp((s) => s.server);
   const starred = useApp((s) => Object.keys(s.stars).length);
   const skin = useApp((s) => s.skin);
+  const [now] = useState(health);
   const logout = async () => {
     if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
     try {
@@ -80,7 +82,7 @@ function Home() {
       </Button>
       <div className="lines">
         <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
-        <Line id="notify-open" icon="bell" note={needsHelp(health()) ? 'Needs attention' : health().allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
+        <Line id="notify-open" icon="bell" note={needsHelp(now) ? 'Needs attention' : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
         <Line id="settings-privacy" icon="lock" onClick={() => go('privacy')}>Privacy</Line>
         <Line id="settings-storage" icon="folder" onClick={() => go('storage')}>Storage and data</Line>
       </div>
@@ -88,8 +90,8 @@ function Home() {
         <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
         {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
           onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
-        <Line id="settings-about" icon="info" onClick={() => go('about')}>About Enclave</Line>
         <Install className="line-install" />
+        <Line id="settings-about" icon="info" note={__VERSION__} onClick={() => go('about')}>About</Line>
       </div>
       <div className="lines"><Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line></div>
     </>
@@ -114,15 +116,30 @@ function Profile() {
       <form id="profile-form" className={`profile${changed ? ' changed' : ''}`} noValidate onSubmit={onSubmit} onInput={() => setChanged(true)}>
         <Button id="my-photo" className="photo-pick" aria-label="Change your photo" onClick={() => choosePhoto(use)}>
           <Avatar photo={photo} seed={me.username} className="big" /><span className="pen"><Icon name="camera" /></span></Button>
-        <div className="row"><Button id="character-open" className="quiet" onClick={() => set({ character: true })}>{photo ? 'Use a character' : 'Edit character'}</Button>
+        <div className="row"><Button id="photo-take" className="quiet" onClick={() => takePhoto(use)}>Take a photo</Button><Button id="character-open" className="quiet" onClick={() => set({ character: true })}>{photo ? 'Use a character' : 'Edit character'}</Button>
           {photo && <Button id="photo-remove" className="quiet" onClick={() => use(null)}>Remove photo</Button>}</div>
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
-        <label>Status <input name="about" maxLength={120} dir="auto" placeholder="For example: At work" autoComplete="off" defaultValue={me.about} /></label>
+        <AboutMe onChange={() => setChanged(true)} />
         {error}
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
+    </>
+  );
+}
+
+const ABOUTS = ['Available', 'Busy', 'At work', 'Studying', 'In a meeting', 'Sleeping', 'Urgent messages only'];
+/** Do lafz apne bare mein: contacts ko meri profile par dikhte hain. Taiyar jumla dabane se khana bhar jata hai. */
+function AboutMe({ onChange }: { onChange(): void }) {
+  const me = useMe();
+  const [text, setText] = useState(me.about);
+  return (
+    <>
+      <label>About <input name="about" maxLength={120} dir="auto" placeholder="A few words about you" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} /></label>
+      <div className="about-picks" role="group" aria-label="Ready-made texts">
+        {ABOUTS.map((t) => <Button key={t} aria-pressed={text === t} onClick={() => { setText(text === t ? '' : t); onChange(); }}>{t}</Button>)}
+      </div>
     </>
   );
 }
@@ -186,6 +203,7 @@ function Privacy() {
       <h3>Security</h3>
       <Line id="pin-open" icon="shield" note={appLock.get() ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>App lock</Line>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
+      <Line id="devices-open" icon="grid" onClick={() => set({ settings: null, info: { view: 'devices' } })}>Logged-in devices</Line>
       <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
     </div>
     </>
@@ -222,8 +240,9 @@ function Storage() {
       <div id="data-use" className="lines">
         <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
           <Icon name="photo" /><span>Use less data</span><i className="switch" /></Button>
-        <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
+        <p className="hint privacy-note">Nothing in chats loads until you tap it, and chats are not loaded ahead of time. For this device only.</p>
       </div>
+      <AutoDownload />
       <div className="lines">
         <h3>On the server</h3>
         <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, closesText, codeFrom, dayName, isBigEmoji, leftText, linkInfo, plain, previewOf, shortVersion, splitLinks, styled } from '../src/lib/format';
+import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -33,6 +34,20 @@ function message(from: string, chat: string, content: object, reader: string, cl
   const s = crypt.seal(content, { from, chat, cid }, lock(from, ['ali', 'sara', 'omar']));
   return { id: 1, chat, cid, from: claimed, ts: 1, box: s.box, key: s.keys[reader], reactions: [] };
 }
+
+describe('khud utarna', () => {
+  it('shuru mein photos aur awaz on, videos aur files off; jo badla woh yaad', () => {
+    const start = { photos: true, videos: false, voice: true, files: false };
+    for (const raw of [null, 'kharab', '[1]', '{"videos":"1"}']) expect(autoFrom(raw)).toEqual(start);
+    expect(autoFrom('{"videos":true,"photos":false}')).toEqual({ ...start, videos: true, photos: false });
+  });
+  it('"kam data" on ho to kuch bhi khud nahi utarta', () => {
+    const auto = autoFrom(null);
+    expect(autoOn({ auto, lessData: false }, 'voice')).toBe(true);
+    expect(autoOn({ auto, lessData: true }, 'voice')).toBe(false);
+    expect(autoOn({ auto: { ...auto, files: false }, lessData: false }, 'files')).toBe(false);
+  });
+});
 
 describe('encryption', () => {
   it('password se wohi key wapas milti hai, ghalat password se nahi', () => {
@@ -420,6 +435,51 @@ describe('apna character', () => {
     expect(tintOf({ ...s, people }, 'ali:sara')).toBe(other);
     expect(tintOf({ ...s, people }, 'g:sara')).toBe(tintOf(s, 'g:sara'));
     expect(tintOf({ ...s, me: { ...s.me, look: { ...look, colour: other } } }, 'ali:sara')).toBe(plainTint);
+  });
+});
+
+describe('security code', () => {
+  it('dono taraf se aik hi number, 12 hisse, aur key badle to badal jata hai', () => {
+    const a = { username: 'ali', publicKey: pub('ali') };
+    const b = { username: 'sara', publicKey: pub('sara') };
+    const one = crypt.safetyNumber(a, b);
+    expect(one).toHaveLength(12);
+    expect(one.every((g) => /^\d{5}$/.test(g))).toBe(true);
+    expect(crypt.safetyNumber(b, a)).toEqual(one);
+    expect(crypt.safetyNumber(a, { ...b, publicKey: pub('omar') })).not.toEqual(one);
+  });
+});
+
+describe('login ki fehrist', () => {
+  it('browser ke taaruf se saaf naam', () => {
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36')).toBe('Chrome on Windows');
+    expect(deviceName('Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0')).toBe('Edge on Windows');
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36')).toBe('Chrome on Android');
+    expect(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari/604.1')).toBe('Safari on iOS');
+    expect(deviceName('Mozilla/5.0 (X11; Linux x86_64; rv:121.0) Gecko/20100101 Firefox/121.0')).toBe('Firefox on Linux');
+    expect(deviceName('Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UQ1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/120.0 Mobile Safari/537.36')).toBe('Enclave app on Android');
+    expect(deviceName(null)).toBe('Unknown device');
+    expect(deviceName('curl/8')).toBe('Unknown device');
+  });
+});
+
+describe('message ka link', () => {
+  const origin = 'https://enclave.example';
+  const cid = 'AbCdEfGhIjKlMnOpQrStUv';
+  it('banta hai aur wapas wahi chat aur message deta hai', () => {
+    for (const chat of ['ali:sara', 'g:Zm9vYmFyYmF6cXV4']) {
+      const link = messageLinkOf(origin, chat, cid);
+      expect(link.startsWith(`${origin}/#`)).toBe(true);
+      expect(readMessageLink(link, origin)).toEqual({ chat, cid });
+    }
+  });
+  it('doosre server, adhoore ya ajeeb link ko nahi maanta', () => {
+    expect(readMessageLink(messageLinkOf('https://other.example', 'ali:sara', cid), origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=ali%3Asara`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#message=${cid}`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=ali%3Asara&message=short`, origin)).toBeNull();
+    expect(readMessageLink(`${origin}/#open=${encodeURIComponent('<script>')}&message=${cid}`, origin)).toBeNull();
+    expect(readMessageLink('not a link', origin)).toBeNull();
   });
 });
 

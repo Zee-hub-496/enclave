@@ -58,7 +58,7 @@ class ChatService : Service() {
         override fun onAvailable(network: Network) { main.post {
             val moved = online != null && online != network
             online = network
-            if (moved) drop()
+            if (moved) { drop(); MainActivity.nudge?.invoke(true) }
             stayAwake()
             reconnectNow()
         } }
@@ -181,6 +181,7 @@ class ChatService : Service() {
                     stayAwake()
                     syncTries = 0
                     sync()
+                    MainActivity.nudge?.invoke(false)
                 }
             }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {

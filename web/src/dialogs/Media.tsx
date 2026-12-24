@@ -1,17 +1,17 @@
 // Bhejne se pehle dekhna, aur ek dafa wali photo.
 import { useEffect, useRef, useState } from 'react';
 import { sizeText } from '../lib/format';
-import { photoQuality, type Quality } from '../lib/local';
+import { photoQuality, sharp, type Quality } from '../lib/local';
 import { readyPhoto } from '../lib/media';
 import { hasMouse } from '../lib/motion';
+import { videoSize, type Shape as VideoShape } from '../lib/size';
 import { whenText } from '../screens/Message';
-import { closeOnce } from '../state/actions';
+import { closeOnce, openCamera } from '../state/actions';
 import { sendFiles } from '../state/outbox';
 import { personName, tintOf, titleOf } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
-import { openCamera } from './Camera';
 import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
 
 export function Preview() {
@@ -52,6 +52,8 @@ function Chosen({ files: given }: { files: File[] }) {
     return () => { for (const u of made.values()) URL.revokeObjectURL(u); };
   }, [given]);
   const shown = files[Math.min(at, files.length - 1)]!;
+  const [shape, setShape] = useState<Shape | null>(null); // jo video samne chal rahi hai
+  const video = useVideoSize(shown, shape, sharp(quality));
   const url = urls.get(shown);
   const send = async () => {
     set({ preview: null });
@@ -64,9 +66,9 @@ function Chosen({ files: given }: { files: File[] }) {
   };
   return (
     <div className={`chosen k${tintOf(get(), chat.id)}`}>
-      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={openCamera} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
+      <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={() => openCamera('chat')} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
-        {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls />
+        {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && Number.isFinite(v.duration)) setShape({ file: shown, w: v.videoWidth, h: v.videoHeight, seconds: v.duration, size: shown.size }); }} />
           : <p><Icon name="file" /><strong>{shown.name}</strong>{sizeText(shown.size)}</p>}
       </div>
       {files.length > 1 && (
@@ -80,13 +82,13 @@ function Chosen({ files: given }: { files: File[] }) {
           ))}
         </ul>
       )}
-      {files.some(changeable) && <>
+      {files.some((f) => changeable(f) || isVideo(f)) && <>
         <Button id="quality-open" className="quality-open" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-          <Icon name="photo" /><span>{QUALITY_NAMES[quality]}</span><small role="status">{weight ? (weight.after < weight.before * 0.95 ? `${sizeText(weight.after)}, was ${sizeText(weight.before)}` : sizeText(weight.after)) : 'Checking size…'}</small><Icon name="down" className={picking ? 'up' : ''} /></Button>
+          <Icon name="photo" /><span>{QUALITY_NAMES[quality]}</span><small id="preview-size" className={video?.bad ? 'bad' : ''} role="status">{video ? video.text : weight ? (weight.after < weight.before * 0.95 ? `${sizeText(weight.after)}, was ${sizeText(weight.before)}` : sizeText(weight.after)) : 'Checking size…'}</small><Icon name="down" className={picking ? 'up' : ''} /></Button>
         {picking && <QualityPicker value={quality} onPick={setQuality} />}
       </>}
       <div className="chosen-foot">
-        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Add a caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
+        <input id="caption" ref={words} maxLength={2000} dir="auto" placeholder="Caption" aria-label="Caption" autoComplete="off" value={caption} onChange={(e) => setCaption(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) void send(); }} />
         {photos && <Button id="preview-once" className="once-switch" aria-pressed={once} title="Each person can open it one time" onClick={() => setOnce(!once)}><Icon name="once" />View once</Button>}
         <Button id="preview-send" className="primary send" aria-label="Send" onClick={() => void send()}><Icon name="send" /></Button>
@@ -95,6 +97,7 @@ function Chosen({ files: given }: { files: File[] }) {
   );
 }
 
+const isVideo = (f: File) => f.type.startsWith('video/');
 const changeable = (f: File) => f.type.startsWith('image/') && f.type !== 'image/gif';
 /** Chuni hui photos ka asal wazan, pehle aur baad. Aik aik kar ke banti hain, taake phone ki yaad na bhare. */
 function useWeight(files: readonly File[], quality: Quality) {
@@ -115,6 +118,15 @@ function useWeight(files: readonly File[], quality: Quality) {
     return () => { off = true; };
   }, [files, quality]);
   return weight;
+}
+interface Shape extends VideoShape { file: File }
+/** Samne wali video bhej kar taqreeban kitni rahegi. Asal size banne ke baad hi pata chalta hai. */
+function useVideoSize(file: File, shape: Shape | null, hd: boolean): { text: string; bad?: boolean } | null {
+  const max = useApp((s) => s.server.maxFile);
+  if (!isVideo(file)) return null;
+  if (shape?.file !== file) return { text: sizeText(file.size) };
+  const to = videoSize(shape, hd, max);
+  return to === null ? { text: 'This video is too long to send', bad: true } : { text: to < file.size * 0.95 ? `about ${sizeText(to)}, was ${sizeText(file.size)}` : sizeText(file.size) };
 }
 
 /** Ek dafa wali photo: na save, na agli pichhli. App peeche jate hi band. */

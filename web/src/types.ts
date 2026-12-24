@@ -47,6 +47,7 @@ export interface Item {
   votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
   opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
+  squeeze?: 'normal' | 'hd'; // video abhi chhoti honi hai
   failed?: string | null;
 }
 
@@ -89,6 +90,8 @@ export interface Person {
   online: boolean;
   lastSeen?: number | null;
   keyChanged: boolean;
+  verified: boolean;    // maine number milaya aur key wahi hai
+  wasVerified: boolean; // milaya tha, magar ab key badal gayi
   shared: Uint8Array;
   photo: string | null;
   about: string;
@@ -145,7 +148,7 @@ export interface Settings {
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
+  members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
@@ -194,6 +197,9 @@ export interface Native {
 declare global {
   interface Window {
     BaithakAndroid?: Native;
-    baithak: { open(id: string): void; back(): boolean };
+    baithak: { open(id: string): void; nudge(moved: boolean): void; back(): boolean };
   }
 }
+
+/** Login ki fehrist ka aik khana. current: yehi device. */
+export interface Device { id: string; created: number | null; device: string | null; current: boolean }

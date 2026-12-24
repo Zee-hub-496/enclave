@@ -43,7 +43,7 @@ export function ChatView({ chat }: { chat: Chat }) {
       {seeking && <Seek id={chat.id} onClose={() => setSeeking(false)} />}
       {changed && (
         <div id="warning" className="warning" role="alert">
-          <p><strong id="warning-who">{changed.name} has a new security key.</strong> Check with them by phone or in person that they created a new account.</p>
+          <p><strong id="warning-who">{changed.name} has a new security key.</strong> {changed.wasVerified ? 'You had verified this contact, so this is unusual. ' : ''}Check with them by phone or in person that they created a new account.</p>
           <Button id="accept-key" className="quiet" onClick={() => acceptKey(changed)}>I checked, accept the new key</Button>
         </div>
       )}
@@ -149,12 +149,13 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   const state = useApp((s) => stateText(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
   const online = useApp((s) => !!peer(s, chat)?.online);
+  const proved = useApp((s) => !!peer(s, chat)?.verified);
   return (
     <header className="bar chat-bar">
       <IconButton id="back" icon="back" label="Back to chats" onClick={goBack} />
       <Button id="chat-info" className="chat-head" onClick={() => set((s) => ({ info: s.info ? null : { view: 'chat', chat: chat.id } }))}>
         <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={`small${online ? ' online' : ''}${typing ? ' busy' : ''}`} />
-        <span className="row-main"><strong className="cut">{title}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
+        <span className="row-main"><strong className="cut">{title}{proved && <span className="verified-mark" title="You verified this contact's security code"><Icon name="lock" /></span>}{chat.ttl > 0 && <span className="timer-mark" title={`Messages disappear after ${timerName(chat.ttl)}`}><Icon name="clock" />{timerName(chat.ttl)}</span>}</strong><span className={`state cut${typing ? ' live' : ''}`}>{typing ?? state}</span></span>
       </Button>
       <IconButton id="seek-open" icon="search" label="Search in this chat" title="Search in this chat" onClick={onSeek} />
       <IconButton id="chat-more" icon="dots" label="Chat options" title="More" aria-haspopup="menu"
@@ -163,7 +164,7 @@ function Head({ chat, onSeek }: { chat: Chat; onSeek(): void }) {
   );
 }
 
-type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; now: boolean; status: Status | null };
+type Row = { key: string; day: string } | { key: string; unread: true } | { key: string; item: Item; album?: Item[]; first: boolean; last: boolean; status: Status | null };
 
 const ORDER: Status[] = ['clock', 'one', 'two', 'read'];
 function layOut(chat: Chat, me: string): Row[] {
@@ -182,17 +183,10 @@ function layOut(chat: Chat, me: string): Row[] {
       if (status && ORDER.indexOf(status) < ORDER.indexOf(before.status!)) before.status = status; // jab tak sab na pohanchein, album nahi pohancha
       continue;
     }
-    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, now: false, status });
+    list.push({ key: item.cid, item, ...(item.content?.album && { album: [item] }), first: previous !== item.from, last: false, status });
     previous = item.from;
   }
-  // Waqt sirf silsile ke aakhri message ke sath; aur abhi jo kaha gaya woh sab se bara dikhta hai.
   list.forEach((r, i) => { const next = list[i + 1]; if ('item' in r) r.last = !next || !('item' in next) || next.first; });
-  for (let i = list.length - 1, n = 0; i >= 0 && n < 3; i--, n++) {
-    const r = list[i]!;
-    if (!('item' in r)) break;
-    r.now = true;
-    if (r.first) break;
-  }
   return list;
 }
 
@@ -219,7 +213,7 @@ function Messages({ chat }: { chat: Chat }) {
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
-            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} now={r.now} status={r.status} group={chat.kind === 'group'} />))}
+            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>

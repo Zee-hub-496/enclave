@@ -1,22 +1,19 @@
 // Message box ka camera: dabao, tasveer lo, dekh kar bhejo.
 import { useEffect, useRef, useState } from 'react';
-import { hasLive, MOST_ZOOM, nextOf, setTorch, snap, startCamera, stopCamera, troubleOf, zoomIn, type Live, type Trouble, type Want } from '../lib/camera';
+import { MOST_ZOOM, nextOf, setTorch, snap, startCamera, stopCamera, troubleOf, zoomIn, type Live, type Trouble, type Want } from '../lib/camera';
+import { prepareAvatar } from '../lib/media';
 import { hasMouse, move, toast } from '../lib/motion';
-import { canWrite, offerFiles } from '../state/outbox';
+import { phoneCamera, photoChosen } from '../state/actions';
+import { offerFiles } from '../state/outbox';
 import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 
-const phoneCamera = () => document.getElementById('pick-camera')?.click();
-export function openCamera() {
-  if (!canWrite()) return;
-  if (hasLive()) set({ camera: true, emoji: false }); else phoneCamera();
-}
-const close = () => set({ camera: false });
+const close = () => set({ camera: null });
 
 export function Camera() {
   const open = useApp((s) => s.camera);
-  return <Dialog id="camera" className="viewer lens" label="Camera" outside={false} open={open} onClose={close}>{open && <Finder />}</Dialog>;
+  return <Dialog id="camera" className="viewer lens" label="Camera" outside={false} open={!!open} onClose={close}>{open && <Finder target={open} />}</Dialog>;
 }
 
 const SAY: Record<Trouble, [string, string]> = {
@@ -27,10 +24,10 @@ const SAY: Record<Trouble, [string, string]> = {
 let last: Want | null = null; // agli dafa wohi camera
 let small = false; // bare size par camera ruk gaya tha
 
-function Finder() {
+function Finder({ target }: { target: 'chat' | 'face' }) {
   const video = useRef<HTMLVideoElement>(null);
   const flash = useRef<HTMLDivElement>(null);
-  const [want, setWant] = useState<Want>(() => last ?? { facing: hasMouse() ? 'user' : 'environment' });
+  const [want, setWant] = useState<Want>(() => (target === 'chat' && last) || { facing: target === 'face' || hasMouse() ? 'user' : 'environment' });
   const [live, setLive] = useState<Live | null>(null);
   const [shape, setShape] = useState<[number, number] | null>(null); // null: pehla frame abhi nahi aaya
   const [trouble, setTrouble] = useState<Trouble | null>(null);
@@ -43,7 +40,7 @@ function Finder() {
   const shutter = useRef<HTMLButtonElement>(null);
   useEffect(() => shutter.current!.focus({ preventScroll: true }), []); // Space ya Enter se bhi tasveer
   // Dabba band hote waqt bhi yeh kuch lamhe zinda rehta hai: camera us se pehle hi band ho.
-  const on = useApp((s) => s.camera && !s.locked) && !away;
+  const on = useApp((s) => !!s.camera && !s.locked) && !away;
 
   useEffect(() => {
     const seen = () => setAway(document.hidden);
@@ -67,7 +64,7 @@ function Finder() {
     startCamera(want, small).then((got) => {
       if (off) return stopCamera(got.stream); // ijazat milne se pehle hi band kar diya
       stream = got.stream;
-      last = want;
+      if (target === 'chat') last = want;
       const dead = () => {
         if (off) return;
         stopCamera(got.stream);
@@ -127,7 +124,7 @@ function Finder() {
       const photo = await job;
       if (!get().camera) return; // is dauran radd kar diya
       close();
-      offerFiles([photo]);
+      if (target === 'chat') offerFiles([photo]); else photoChosen(await prepareAvatar(photo));
     } catch {
       toast('The photo could not be taken. Try again.');
       el.play().catch(() => {});
@@ -165,7 +162,7 @@ function Finder() {
           <div className="lens-note" role="alert">
             <Icon name="camera" /><strong>{SAY[trouble][0]}</strong><span>{SAY[trouble][1]}</span>
             <Button className="primary" onClick={() => setTries(tries + 1)}>Try again</Button>
-            <Button className="quiet" onClick={() => { close(); if (hasMouse()) document.getElementById('pick-media')?.click(); else phoneCamera(); }}>{hasMouse() ? 'Choose a photo' : 'Use the phone\'s camera app'}</Button>
+            <Button className="quiet" onClick={() => { close(); if (hasMouse()) document.getElementById(target === 'chat' ? 'pick-media' : 'pick-avatar')?.click(); else phoneCamera(target); }}>{hasMouse() ? 'Choose a photo' : 'Use the phone\'s camera app'}</Button>
           </div>
         ) : !shape && <p className="lens-wait" role="status">Starting the camera…</p>}
       </div>
