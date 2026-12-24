@@ -114,7 +114,8 @@ class MainActivity : Activity() {
         window.statusBarColor = colour
         window.navigationBarColor = colour
         val light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        window.decorView.systemUiVisibility = if (dark || room != null) 0 else light
+        val pale = if (room == null) !dark else Color.luminance(room) > 0.4f
+        window.decorView.systemUiVisibility = if (pale) light else 0
     }
 
     override fun onStart() {
@@ -258,7 +259,7 @@ class MainActivity : Activity() {
             paint(dark, room)
         }
 
-        /** Khuli chat ka rang (#rrggbb), khali matlab chat band. Kamre gehre hain, is liye un par nishan safed. */
+        /** Khuli chat ka rang (#rrggbb), khali matlab chat band. */
         @JavascriptInterface
         fun room(colour: String) = runOnUiThread {
             room = colour.takeIf { Regex("#[0-9a-f]{6}").matches(it) }?.let(Color::parseColor)

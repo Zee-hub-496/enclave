@@ -1,3 +1,4 @@
+import { createContext, runInContext } from 'node:vm';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
@@ -775,6 +776,36 @@ test('sodium.js mein libsodium ka WebAssembly harf-ba-harf wohi hai', () => {
   const wasm = (t) => t.match(/AGFzb[\w+/=]{1000,}/)[0];
   assert.equal(wasm(read('../public/sodium.js')), wasm(read('../node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js')));
   assert(read('../public/sodium.js').endsWith(read('../node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js')));
+});
+
+test('WebAssembly na chale ya ghalat jawab de, tab bhi chaabiyan sahi banti hain', async () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const answers = {};
+  for (const mode of ['theek', 'band', 'ghalat']) {
+    let whole = false;
+    const page = createContext({ TextEncoder, TextDecoder, setTimeout, clearTimeout, atob, btoa, crypto: globalThis.crypto, console });
+    page.window = page.self = page;
+    page.document = {
+      createElement: () => ({ dataset: {} }),
+      head: { append(tag) { whole = true; runInContext(read('../node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js'), page); tag.onload(); } },
+    };
+    if (mode === 'band') runInContext('delete globalThis.WebAssembly', page);
+    if (mode === 'ghalat') {
+      runInContext(`const real = WebAssembly.instantiate;
+        WebAssembly.instantiate = async (...a) => {
+          const made = await real(...a), exports = {};
+          for (const [k, v] of Object.entries((made.instance ?? made).exports)) exports[k] = typeof v === 'function' && v.length > 4 ? () => -1 : v;
+          return made.instance ? { module: made.module, instance: { exports } } : { exports };
+        };`, page);
+    }
+    runInContext(read('../public/sodium.js'), page);
+    await page.sodium.ready;
+    answers[mode] = runInContext(`sodium.to_hex(sodium.crypto_pwhash(32, 'lamba password', new Uint8Array(16), 1, 8192, sodium.crypto_pwhash_ALG_ARGON2ID13))
+      + sodium.to_hex(sodium.crypto_secretbox_easy('salam', new Uint8Array(24), new Uint8Array(32)))`, page);
+    assert.equal(whole, mode !== 'theek');
+  }
+  assert.equal(answers.band, answers.theek);
+  assert.equal(answers.ghalat, answers.theek);
 });
 
 test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak pohanchta hai', async () => {

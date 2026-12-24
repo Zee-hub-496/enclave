@@ -153,6 +153,7 @@ export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
 }
 let voting: Promise<unknown> = Promise.resolve(); // jaldi jaldi dabaye hue vote usi tarteeb se jate hain
+const onTheWay = new Map<string, number[]>(); // raste mein vote: isi dauran chat taaza ho to screen ki list us se purani hoti hai
 /** Poll par vote. Wohi jawab dobara dabane se vote wapas. Screen par foran, server par peeche se. */
 export async function vote(item: Item, choice: number) {
   const chat = get().chats.get(item.chat);
@@ -160,19 +161,22 @@ export async function vote(item: Item, choice: number) {
   if (!chat || !now?.id || !now.content || blockedBy(get(), chat)) return;
   const { id, content: { multi } } = now;
   const me = myself().username;
-  const before = (now.votes ?? []).filter((v) => v.from === me).map((v) => v.choice);
+  const before = onTheWay.get(item.cid) ?? (now.votes ?? []).filter((v) => v.from === me).map((v) => v.choice);
   const after = before.includes(choice) ? before.filter((c) => c !== choice) : multi ? [...before, choice] : [choice];
   const show = (mine: number[]) => {
     const latest = get().chats.get(chat.id)?.items.get(item.cid);
     if (latest) putItem({ ...latest, votes: [...(latest.votes ?? []).filter((v) => v.from !== me), ...mine.map((c) => ({ from: me, choice: c }))] });
   };
   show(after);
+  onTheWay.set(item.cid, after);
   const ballot = { kind: 'vote', target: item.cid, ...(multi ? { choices: after } : { choice }) };
   const job = voting.then(() => api('vote', after.length ? { id, ...crypt.seal(ballot, { from: me, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) } : { id }));
   voting = job.catch(() => {});
   try { await job; } catch (e) {
     if (get().me) show(before);
     toast(errorText(e));
+  } finally {
+    if (onTheWay.get(item.cid) === after) onTheWay.delete(item.cid);
   }
 }
 export function sendVoice(chat: string, blob: Blob, seconds: number, peaks: number[]) {
