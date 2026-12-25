@@ -117,7 +117,7 @@ export function Sidebar() {
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      {!offline && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
+      {!offline && !stories && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
       {stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
       <Ground search={search} setSearch={setSearch} />
