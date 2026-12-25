@@ -549,7 +549,6 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 [data-dark] .composer .box { box-shadow: 0 6px 22px rgb(0 0 0 / .34); } [data-dark] .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(0 0 0 / .34), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
 .composer textarea { flex: 1; min-width: 0; resize: none; padding: 9px 4px 5px; font-size: calc(20px * var(--text)); font-weight: 600; line-height: 28px; color: var(--say); caret-color: var(--say); background: none; border: 0; border-radius: 0; outline: 0; overflow-y: auto; scrollbar-width: none; }
-.composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; -webkit-mask: linear-gradient(to left, transparent, #000 26px); mask: linear-gradient(to left, transparent, #000 26px); } /* lamba naam: harf beech se nahi kat-ta */
 .composer textarea::placeholder { color: var(--soft); font-weight: 500; }
 /* @: group ke saathi likhne ke khane ke upar aa khare hote hain */
 .callers { position: relative; z-index: 2; height: 0; width: 100%; }
@@ -560,7 +559,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .mention { display: inline-block; max-width: 100%; padding: .1em .36em 0; border-radius: .42em; font-weight: 700; line-height: 1.16; text-align: start; background: color-mix(in oklab, var(--body) 34%, transparent); } button.mention:hover { background: color-mix(in oklab, var(--body) 55%, transparent); }
 .mention.me { background: var(--lamp); color: var(--on-lamp); }
 @media (min-width: 761px) { .composer .box { padding: 4px 7px; border-radius: 25px; } .composer .icon { height: 40px; } .composer textarea { padding-block: 8px 4px; font-size: calc(18.5px * var(--text)); } .composer .send { width: 56px; height: 53px; padding-top: 5px; } }
-.composer .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
+.composer .box .icon { color: var(--soft); } .composer .box .icon:hover { color: var(--ink); } /* likhai saamne, buttons us ke peeche */
+.composer .box .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
 .send { width: 62px; height: 59px; padding: 6px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp) !important; color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); }
 .send { transition: transform .22s var(--hop); } .send:hover { transform: scale(1.08); } .send:active { transform: scale(.94); } .send:focus-visible { background: var(--lapis) !important; color: #fff; }
 .send svg { width: 24px; height: 24px; animation: turn .18s var(--glide); }
@@ -872,7 +872,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .message { max-width: 90%; } .mine { max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll { padding: 16px 12px 12px; } .poll-q { font-size: calc(23px * var(--text)); } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: calc(17px * var(--text)); } .poll-share { min-width: 0; }
 
-  .composer, .context, .callers { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(19px * var(--text)); padding-inline: 3px; } .send { width: 58px; height: 55px; }
+  .composer, .context, .callers { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(18px * var(--text)); padding-inline: 4px; } .send { width: 56px; height: 53px; }
   .hero { inset: -10px -30px; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 80px; gap: 16px 18px; }
   .door { width: calc(100% - 44px); padding: 0 24px max(30px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 10px var(--lapis); }
   .door { margin-top: 156px; min-height: calc(100% - 156px); }
@@ -1000,7 +1000,6 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .viewer .lens-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 16px 22px max(22px, env(safe-area-inset-bottom)); }
 .lens-zoom { display: grid; place-items: center; min-width: 54px; height: 44px; padding: 0 10px; border-radius: 22px; background: rgb(255 255 255 / .14); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; } .lens-foot .icon { width: 54px; height: 54px; background: rgb(255 255 255 / .14); }
 .shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
-@media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */
 /* zinda kirdaar: hansi, mood, saalgirah, Eid. Sirf transform aur opacity chalte hain. Reduce motion mein sab ruk jata hai (upar). */
 .laugh-face { opacity: 0; } .avatar:not([data-laugh], .glad) .laugh-face, :is(.messages, .chats) .avatar:not(.asleep, [data-blink]) :is(.shut-eyes, .nap-mouth, .zzz) { display: none; } /* chhupi shaklein: sainkron chehron mein banane par bhi waqt lagta hai */ .avatar .tears { fill: #58b7f0; }
 .avatar[data-laugh] :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { opacity: 0; } .avatar[data-laugh] .laugh-face { opacity: 1; }
