@@ -2,9 +2,10 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { isWinter } from '../lib/snow';
-import { calm, centre, hasMouse, move, toast } from '../lib/motion';
+import { calm, centre, hasMouse, move, onListGestures, toast } from '../lib/motion';
+import { nextTab, rowAction } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, lockNow, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
+import { goToMessage, loadEverything, lockNow, markUnread, MAX_FOLDERS, setCompact, setSnow, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -24,6 +25,11 @@ const folderIn = (view: View) => (view.startsWith('folder:') ? view.slice(7) : n
 const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
 
 const MAC = /Mac|iP/.test(navigator.platform);
+/** Chhoti list mein qatar khiskane ke kaam: wohi jo chat ke menu mein hain. */
+const ROW_MOVES = {
+  unread: { icon: 'one', act: (id: string) => { const on = !get().marked[id]; markUnread(id, on); toast(on ? 'Marked as unread' : 'Marked as read'); } },
+  archive: { icon: 'inbox', act: toggleArchive },
+};
 
 /** Dewar ka khulasa: kitni batiyan jali hain, kitni khirkiyon mein nayi baat hai. */
 function Tally() {
@@ -99,8 +105,22 @@ export function Sidebar() {
   };
   const winter = useWinter();
   const night = useNight();
+  const side = useRef<HTMLElement>(null);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    const off = new AbortController();
+    onListGestures(side.current!, {
+      refresh: () => void latest.current(),
+      canTab: (way) => nextTab(get().tab, way) !== null,
+      tab: (way) => { const tab = nextTab(get().tab, way); if (tab) set({ tab }); },
+      row: (way) => (get().compact && get().tab === 'chats' ? ROW_MOVES[rowAction(way)] : null),
+    }, off.signal);
+    return () => off.abort();
+  }, []);
   return (
-    <aside className={`side${winter.shown || night ? ' scenic' : ''}`}>
+    <aside ref={side} className={`side${winter.shown || night ? ' scenic' : ''}`}>
+      <span className="pull-sign" aria-hidden="true"><Icon name="down" /></span>
       {night && <Night />}
       {winter.shown && <Winter people={!away && !search.trim()} on={winter.on} />}
       <header className="side-head">
