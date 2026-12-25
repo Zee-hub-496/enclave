@@ -23,6 +23,9 @@ const MAX_GROUP = 64;
 /** /api/me mein chat, shakhs ya profile ki shakal badle to yeh barhayein: warna app ke paas purani shakal wali cheez "wohi hai" keh kar reh jati hai. */
 const LIST_SHAPE = 1;
 const MAX_STORIES = 30; // ek waqt mein har shakhs ki
+const MAX_NOTES = 50; // har deewar par
+const MAX_SEALED = 3660 * DAY; // lifafa das saal tak band reh sakta hai
+const MAX_NOTE_BOX = 30_000; // likhai hi hoti hai, message jitni jagah nahi chahiye
 const MAX_CONTACTS = 500;
 const PAGE = 50;
 
@@ -124,7 +127,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     }
     if (ttlDays) {
       q('DELETE FROM msgs WHERE ts < ?').run(now - ttlDays * DAY);
-      dropFiles(q('SELECT id FROM files WHERE ts < ?').all(now - ttlDays * DAY));
+      // Deewar par lagi photo utarne tak rehti hai.
+      dropFiles(q('SELECT id FROM files WHERE ts < ? AND id NOT IN (SELECT file FROM notes WHERE file IS NOT NULL)').all(now - ttlDays * DAY));
     }
     q('DELETE FROM sessions WHERE expires < ?').run(now);
     q('DELETE FROM invites WHERE expires < ?').run(now);
@@ -192,6 +196,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     // Group chalane wale ko link se aaye logon ki key chahiye, taake manzoori par group ki maloomat un ke liye lock ho.
     ...q(`SELECT r.username FROM group_requests r JOIN chats c ON c.id = r.chat
           WHERE c.owner = ?1 OR EXISTS (SELECT 1 FROM json_each(COALESCE(c.admins, '[]')) WHERE value = ?1)`).all(u).map((r) => r.username),
+    // Group chhor jane wale ka note deewar par rehta hai: jis ke paas us ki chaabi hai usay likhne wale ki key bhi chahiye.
+    ...q(`SELECT DISTINCT n.owner FROM chat_members m JOIN chats c ON c.id = m.chat AND c.kind = 'group' JOIN notes n ON n.chat = c.id
+          WHERE m.username = ?1 AND n.owner != ?1 AND EXISTS (SELECT 1 FROM json_each(n.keys) WHERE key = ?1)`).all(u).map((r) => r.owner),
   ]);
   const pushAll = (usernames, data) => {
     const text = JSON.stringify(data); // sab ko wohi baat: ek hi dafa likhi jati hai
@@ -386,6 +393,28 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     const s = Number.isSafeInteger(id) && q('SELECT * FROM stories WHERE id = ? AND expires > ?').get(id, Date.now());
     return s && mayWatch(s, me.username) ? s : fail(404, 'no_story');
   };
+  // ---------- wall ----------
+  /** Note aur us par sab ke nishan, aik shakhs ke liye. null: us ke paas is ki chaabi nahi (baad mein group mein aaya).
+      Band lifafe ka khat (letter) waqt aane tak sirf likhne wale ko: doosron ke app ke paas khat hota hi nahi, is liye koi jaldi nahi khol sakta. */
+  const noteFor = (username, n) => {
+    const key = JSON.parse(n.keys)[username];
+    return key ? { id: n.id, chat: n.chat, from: n.owner, ts: n.ts, edited: !!n.edited, cid: n.cid, box: n.box, key,
+      ...(n.letter && (username === n.owner || n.opens <= Date.now()) && { letter: sealedFor(username, JSON.parse(n.letter)) }),
+      marks: q('SELECT * FROM note_marks WHERE note = ?').all(n.id).map((m) => ({ from: m.username, ...sealedFor(username, m) })).filter((m) => m.key) } : null;
+  };
+  const pushNote = (id) => {
+    const n = q('SELECT * FROM notes WHERE id = ?').get(id);
+    for (const u of usersIn(n.chat)) {
+      const note = sockets.has(u) && noteFor(u, n);
+      if (note) push(u, { type: 'note', chat: n.chat, note });
+    }
+  };
+  const noteById = (me, id) => {
+    const n = Number.isSafeInteger(id) && q('SELECT * FROM notes WHERE id = ?').get(id);
+    const chat = n && findChat(me.username, n.chat);
+    return chat && Object.hasOwn(JSON.parse(n.keys), me.username) ? { n, chat } : fail(404, 'no_note');
+  };
+  const checkNote = (body) => (typeof body.box === 'string' && body.box.length > MAX_NOTE_BOX ? fail(400, 'note_too_long') : checkSealed(body));
   const requireAdmin = (me) => { if (!me.is_admin) fail(403, 'not_admin'); };
   const requireOther = (me, username) => {
     if (!isUsername(username) || username === me.username) fail(400, 'bad_username');
@@ -607,6 +636,75 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       q('DELETE FROM stories WHERE id = ?').run(s.id);
       if (s.file) dropFiles([{ id: s.file }]);
       pushAll(Object.keys(JSON.parse(s.keys)), { type: 'stories' });
+      return { ok: true };
+    },
+
+    // ---------- wall ----------
+    // Har deewar ka khulasa: kitne note, doosron ka aakhri kaun sa ("naya" ka nishan app khud banati hai),
+    // aur lifafe: due: doosron ka jo aakhir mein khulne laiq hua, next: agla kab.
+    'GET /api/walls'({ me }) {
+      const rows = q(`SELECT n.chat, COUNT(*) AS notes, MAX(CASE WHEN n.owner != ?1 THEN n.id ELSE 0 END) AS last,
+                      MAX(CASE WHEN n.owner != ?1 AND n.opens <= ?2 THEN n.opens ELSE 0 END) AS due, MIN(CASE WHEN n.opens > ?2 THEN n.opens END) AS next
+                      FROM chat_members m JOIN notes n ON n.chat = m.chat
+                      WHERE m.username = ?1 AND EXISTS (SELECT 1 FROM json_each(n.keys) WHERE key = ?1) GROUP BY n.chat`).all(me.username, Date.now());
+      return { walls: rows.filter((r) => findChat(me.username, r.chat)), now: Date.now() }; // now: lifafa server ki ghari se khulta hai, phone ki se nahi
+    },
+    'GET /api/wall'({ me, url }) {
+      const id = url.searchParams.get('chat');
+      if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { notes: [] };
+      const chat = requireChat(me, id);
+      return { notes: q('SELECT * FROM notes WHERE chat = ? ORDER BY id').all(chat.id).flatMap((n) => noteFor(me.username, n) ?? []) };
+    },
+    // Naya note, ya wohi cid dobara: likhne wala apna note badal raha hai (ya network retry).
+    'POST /api/note'({ me, body }) {
+      limit(`note|${me.username}`, 120, 60_000);
+      const chat = chatFor(me, body.chat);
+      const { cid, box, keys } = checkNote(body);
+      if (!Object.hasOwn(body.keys, me.username)) fail(400, 'bad_request');
+      if (chat.kind === 'group' && chat.announce && !runsGroup(chat, me.username)) fail(403, 'announce_only');
+      const now = Date.now();
+      const file = body.file ?? null;
+      if (file !== null && !q('SELECT 1 FROM files WHERE id = ? AND chat = ? AND owner = ?').get(String(file), chat.id, me.username)) fail(400, 'no_file');
+      const opens = body.opens ?? null;
+      let letter = null;
+      if (opens !== null) {
+        if (file !== null) fail(400, 'bad_request'); // photo band nahi hoti: us ki file chat ka koi bhi mangwa sakta hai
+        letter = checkNote(isObject(body.letter) ? body.letter : {});
+        if (!Object.hasOwn(body.letter.keys, me.username)) fail(400, 'bad_request');
+        letter = JSON.stringify({ cid: letter.cid, box: letter.box, keys: letter.keys });
+      }
+      const old = q('SELECT * FROM notes WHERE owner = ? AND cid = ?').get(me.username, cid);
+      if (old && old.chat !== chat.id) fail(404, 'no_note');
+      if (old?.opens && old.opens <= now) fail(400, 'already_open'); // log parh chuke: ab khat badla nahi ja sakta
+      if (opens !== null && (!Number.isSafeInteger(opens) || opens < now + 20_000 || opens > now + MAX_SEALED)) fail(400, 'bad_time');
+      if (old) {
+        q('UPDATE notes SET box = ?, keys = ?, file = ?, opens = ?, letter = ?, edited = 1 WHERE id = ?').run(box, keys, file, opens, letter, old.id);
+        if (old.file && old.file !== file) dropFiles([{ id: old.file }]);
+      } else {
+        if (body.edit === true) fail(404, 'no_note'); // is dauran utar chuka: badalne se wapas na lage
+        if (q('SELECT COUNT(*) n FROM notes WHERE chat = ?').get(chat.id).n >= MAX_NOTES) fail(400, 'wall_full');
+        q('INSERT INTO notes (chat, owner, cid, box, keys, ts, file, opens, letter) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(chat.id, me.username, cid, box, keys, now, file, opens, letter);
+      }
+      const n = q('SELECT * FROM notes WHERE owner = ? AND cid = ?').get(me.username, cid);
+      pushNote(n.id);
+      return { note: noteFor(me.username, n) };
+    },
+    // Mera nishan is note par: tick, jagah, reaction. Har shakhs ka aik, is liye do log aik sath tick karein to koi doosre ka nahi mitata.
+    'POST /api/note-mark'({ me, body }) {
+      limit(`note-mark|${me.username}`, 240, 60_000);
+      const { n } = noteById(me, body.id);
+      const { cid, box, keys } = checkNote(body);
+      q('INSERT OR REPLACE INTO note_marks VALUES (?, ?, ?, ?, ?)').run(n.id, me.username, cid, box, keys);
+      pushNote(n.id);
+      return { ok: true };
+    },
+    // Utarna: likhne wala, ya group mein malik aur admin.
+    'POST /api/note-delete'({ me, body }) {
+      const { n, chat } = noteById(me, body.id);
+      if (n.owner !== me.username && !(chat.kind === 'group' && runsGroup(chat, me.username))) fail(403, 'not_owner');
+      q('DELETE FROM notes WHERE id = ?').run(n.id);
+      if (n.file) dropFiles([{ id: n.file }]);
+      pushChat(n.chat, { type: 'note-gone', chat: n.chat, id: n.id });
       return { ok: true };
     },
 
@@ -1244,7 +1342,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // ---------- WebSocket: server -> app, foran khabar ----------
   // Chhoti requests bhi isi khule raste se: phone ke internet par har naya connection 3, 4 chakkar (kabhi poora second) leta hai.
   const LIVE = ['me', 'messages', 'send', 'read', 'react', 'vote', 'edit', 'edits', 'delete', 'hide', 'clear', 'pin', 'open', 'timer', 'schedule', 'scheduled', 'unschedule',
-    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete'];
+    'group', 'group-settings', 'group-link', 'join-group', 'group-decline', 'leave', 'profile', 'privacy', 'invite', 'connect', 'find', 'request', 'accept', 'unlink', 'block', 'test-notification', 'stories', 'story', 'story-seen', 'story-delete', 'walls', 'wall', 'note', 'note-mark', 'note-delete'];
   const HELLO = JSON.stringify({ type: 'hello', calls: LIVE });
   const answer = async (ws, req, m) => {
     let status = 200, data;

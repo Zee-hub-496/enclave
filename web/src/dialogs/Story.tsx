@@ -11,7 +11,7 @@ import { answerStory } from '../state/outbox';
 import { MAX_STORY } from '../state/read';
 import { contacts, directId, personName, tintOf } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
-import { deleteStory, hiddenFrom, hideFrom, markSeen, shareStory, step, VIDEO } from '../state/stories';
+import { deleteStory, hiddenFrom, hideFrom, markSeen, shareStory, step, STORY_FILES, VIDEO } from '../state/stories';
 import type { Story } from '../types';
 import { Button, Face, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -90,6 +90,7 @@ function Playing({ who, cid }: { who: string; cid: string }) {
     setHeld(false);
     const [x, y] = [e.clientX - start.x, e.clientY - start.y];
     if (y > 90 && y > Math.abs(x)) return closeViewer();
+    if (-y > 90 && -y > Math.abs(x)) { document.getElementById('story-reply')?.focus(); return; } // upar khiskao: jawab likho (apni story par jawab ki jagah nahi)
     if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y)) return step(x < 0 ? 1 : -1, true);
     if (Date.now() - start.at > 300 || Math.hypot(x, y) > 14) return; // roka tha, dabaya nahi
     if (viewers) return setViewers(false);
@@ -188,7 +189,7 @@ function SeenBy({ story, open, onToggle }: { story: Story; open: boolean; onTogg
   const { views } = story;
   return (
     <footer className="answer">
-      {open && <ul className="viewers">{views.map((v) => <Viewer key={v.username} {...v} />)}</ul>}
+      {open && <ul className="viewers">{views.map((v) => <Viewer key={v.username} cid={story.cid} {...v} />)}</ul>}
       <Button id="story-viewers" className="viewers-open" aria-expanded={open} disabled={!views.length} onClick={onToggle}>
         <span className="poll-faces">{views.slice(0, 4).map((v) => <Face key={v.username} username={v.username} className="mini" />)}</span>
         {views.length ? `Seen by ${views.length}` : 'Not seen yet'}
@@ -196,9 +197,15 @@ function SeenBy({ story, open, onToggle }: { story: Story; open: boolean; onTogg
     </footer>
   );
 }
-function Viewer({ username, ts }: { username: string; ts: number }) {
+/** Emoji chat mein jawab ban kar aata hai: yahan bhi us ke naam ke sath dikhe. */
+function Viewer({ cid, username, ts }: { cid: string; username: string; ts: number }) {
   const name = useApp((s) => personName(s, username));
-  return <li><Face username={username} /><strong className="grow cut" dir="auto">{name}</strong><small>{ageText(ts)}</small></li>;
+  const emoji = useApp((s) => {
+    let last = '';
+    for (const i of s.chats.get(directId(s.me?.username ?? '', username))?.items.values() ?? []) if (i.from === username && i.content?.reply?.cid === cid && isBigEmoji(i.content.text)) last = i.content.text;
+    return last;
+  });
+  return <li><Face username={username} /><strong className="grow cut" dir="auto">{name}</strong>{emoji && <span className="who-emoji">{emoji}</span>}<small>{ageText(ts)}</small></li>;
 }
 
 // ---------- lagana ----------
@@ -206,7 +213,7 @@ const TINTS = ['Red', 'Orange', 'Green', 'Teal', 'Blue', 'Purple', 'Pink', 'Sky'
 const closeMaker = () => set({ storyMaker: false });
 
 export function StoryMaker() {
-  const open = useApp((s) => s.storyMaker);
+  const open = useApp((s) => !!s.storyMaker);
   return <Dialog id="story-maker" className="bottom" labelledby="story-title" open={open} onClose={closeMaker}>{open && <Maker />}</Dialog>;
 }
 
@@ -214,9 +221,10 @@ function Maker() {
   const me = useMe().username;
   const people = useApp((s) => s.people);
   const friends = contacts({ people, me: null }).sort((a, b) => a.name.localeCompare(b.name));
+  const [start] = useState(() => get().storyMaker || {});
   const [text, setText] = useState('');
   const [tint, setTint] = useState(() => tintOf(get(), me));
-  const [photo, setPhoto] = useState<File | null>(null);
+  const [photo, setPhoto] = useState<File | null>(start.photo ?? null);
   const [url, setUrl] = useState<string | null>(null);
   const [hidden, setHidden] = useState(hiddenFrom);
   const [choosing, setChoosing] = useState(false);
@@ -253,7 +261,7 @@ function Maker() {
     } finally { if (alive.current) setBusy(false); }
   };
   const words = <textarea id="story-text" value={text} maxLength={MAX_STORY} dir="auto" rows={photo ? 1 : 3} autoFocus disabled={busy} aria-label={photo ? 'Caption' : 'Story text'}
-    placeholder={photo ? 'Add a caption' : 'What is happening?'} onChange={(e) => setText(e.target.value)} />;
+    placeholder={photo ? 'Add a caption' : start.ask ?? 'What is happening?'} onChange={(e) => setText(e.target.value)} />;
   return (
     <div className="maker">
       <header className="dialog-head"><h2 id="story-title">New story</h2><IconButton icon="close" label="Cancel" onClick={closeMaker} /></header>
@@ -263,7 +271,7 @@ function Maker() {
           : <>{words}<Face username={me} className="speaker" /></>}
       </div>
       {photo ? words : <div className="tints" role="group" aria-label="Colour">{TINTS.map((name, i) => <Button key={name} className={`k${i}`} aria-label={name} title={name} aria-pressed={i === tint} onClick={() => setTint(i)} />)}</div>}
-      <input ref={picker} id="story-file" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/3gpp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
+      <input ref={picker} id="story-file" type="file" accept={STORY_FILES} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto(f); }} />
       <Button className="line" disabled={busy} onClick={() => picker.current!.click()}><Icon name="photo" /><span>{photo ? 'Choose another photo or video' : 'Use a photo or video'}</span></Button>
       <Button id="story-audience" className="line" aria-expanded={choosing} disabled={busy || !friends.length} onClick={() => setChoosing(!choosing)}><Icon name="eye" /><span>Who can see it</span>
         <small>{readers === friends.length ? 'All contacts' : `${readers} of ${friends.length} contacts`}</small></Button>

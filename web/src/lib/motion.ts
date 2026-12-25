@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { emojiIn } from './format';
+import { backAt, closesAt, drag, EDGE, FLING, isDoubleTap, isTap, PULL, SLIDE, wayOf, type Way as Toward } from './gesture';
 
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -169,42 +170,242 @@ export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false,
   return Promise.resolve(settled(move(img, back ? [start ?? full, small] : [small, full], { duration: back ? 220 : 340 })));
 }
 
-// Message ko daayein khiskana = jawab dena.
-export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => void, signal: AbortSignal) {
+/** Baayein khiskane ka doosra kaam. can: is waqt yeh message baayein khisak sakta hai? */
+export interface LeftSwipe { sign: () => HTMLElement; action: () => void; can: () => boolean }
+// Message ko daayein khiskana = jawab dena. left ho to baayein khiskana uska kaam.
+export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => void, signal: AbortSignal, left?: LeftSwipe) {
   let start: Spot | null = null;
   let by = 0;
+  let side = 0; // 1 daayein, -1 baayein, 0 abhi faisla nahi
   let icon: HTMLElement | null = null;
   el.addEventListener('touchstart', (e) => {
     const t = e.touches[0]!;
-    start = e.touches.length === 1 && !(e.target as Element).closest('.wave, video') ? { x: t.clientX, y: t.clientY } : null;
-    by = 0;
+    // Phone par kinare se shuru ho to woh "wapas" ka ishara hai, jawab nahi.
+    start = e.touches.length === 1 && !(onPhone() && t.clientX < EDGE) && !(e.target as Element).closest('.wave, video') ? { x: t.clientX, y: t.clientY } : null;
+    by = side = 0;
   }, { passive: true, signal });
   el.addEventListener('touchmove', (e) => {
     if (!start) return;
     const t = e.touches[0]!;
     const dx = t.clientX - start.x;
     if (!by && Math.abs(t.clientY - start.y) > 10) { start = null; return; }
-    if (dx < 12 && !by) return;
-    if (!icon) { icon = sign(); el.append(icon); }
-    const was = by;
-    by = Math.max(0.1, Math.min(76, (dx - 12) * 0.62));
+    if (!side) {
+      if (dx >= 12) side = 1;
+      else if (dx <= -12 && left?.can()) side = -1;
+      else return;
+    }
+    if (!icon) { icon = side > 0 ? sign() : left!.sign(); if (side < 0) icon.classList.add('left'); el.append(icon); }
+    const was = Math.abs(by);
+    by = side * Math.max(0.1, Math.min(76, (side * dx - 12) * 0.62));
     el.style.transform = `translateX(${by}px)`;
-    icon.style.opacity = String(Math.min(1, by / 48));
-    icon.classList.toggle('ready', by > 48);
-    if (by > 48 && was <= 48) navigator.vibrate?.(12);
+    icon.style.opacity = String(Math.min(1, Math.abs(by) / 48));
+    icon.classList.toggle('ready', Math.abs(by) > 48);
+    if (Math.abs(by) > 48 && was <= 48) navigator.vibrate?.(12);
   }, { passive: true, signal });
   const end = (e: TouchEvent) => {
     if (!start || !by) { start = null; return; }
-    const go = e.type === 'touchend' && by > 48;
+    const go = e.type === 'touchend' && Math.abs(by) > 48;
+    const toLeft = side < 0;
     move(el, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 320, easing: SPRING });
     el.style.transform = '';
     icon?.remove();
     icon = start = null;
-    by = 0;
-    if (go) action();
+    by = side = 0;
+    if (go) (toLeft ? left!.action : action)();
   };
   el.addEventListener('touchend', end, { signal });
   el.addEventListener('touchcancel', end, { signal });
+}
+
+/** Do dafa jaldi jaldi dabana (phone par). Link, button, photo ya awaz par nahi: un ka apna kaam hai. */
+export function onDoubleTap(el: HTMLElement, action: () => void, signal: AbortSignal) {
+  let last: { x: number; y: number; at: number } | null = null;
+  let start: { x: number; y: number; at: number } | null = null;
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]!;
+    start = e.touches.length === 1 && !(e.target as Element).closest('a, button, input, img, video, .wave') ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+  }, { passive: true, signal });
+  el.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0]!;
+    const tap = start && isTap(Date.now() - start.at, Math.hypot(t.clientX - start.x, t.clientY - start.y)) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    start = null;
+    if (!tap) { last = null; return; }
+    if (last && isDoubleTap(tap.at - last.at, Math.hypot(tap.x - last.x, tap.y - last.y))) {
+      last = null;
+      if (e.cancelable) e.preventDefault(); // browser ka apna double-tap zoom ya text chunna nahi
+      action();
+      return;
+    }
+    last = tap;
+  }, { signal });
+}
+
+/** Dabba ya us ke andar ki koi list (jaise group ke log) neeche scroll ho chuki hai: neeche kheenchna phir scroll hai, band karna nahi. */
+function scrolled(from: Element, sheet: HTMLElement) {
+  for (let el: Element | null = from; el; el = el === sheet ? null : el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
+/** Neeche se khulne wala dabba (phone par): upar se neeche kheencho to band. Andar scroll ho raha ho to nahi. */
+export function onPullDown(sheet: HTMLElement, close: () => void, signal: AbortSignal) {
+  let start: { x: number; y: number } | null = null;
+  let way: Toward | null | undefined;
+  let by = 0;
+  const reset = () => {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    start = null;
+    way = undefined;
+    by = 0;
+  };
+  sheet.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]!;
+    const target = e.target as Element;
+    start = e.touches.length === 1 && onPhone() && !scrolled(target, sheet) && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all, .photo-edit') ? { x: t.clientX, y: t.clientY } : null;
+    way = undefined;
+    by = 0;
+  }, { passive: true, signal });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!start) return;
+    const t = e.touches[0]!;
+    const dy = t.clientY - start.y;
+    if (way === undefined) way = wayOf(t.clientX - start.x, dy);
+    if (way === undefined) return;
+    if (way !== 'down') { reset(); return; }
+    by = Math.max(0, dy);
+    sheet.style.transition = 'none';
+    sheet.style.transform = `translateY(${by}px)`;
+  }, { passive: true, signal });
+  sheet.addEventListener('touchend', () => {
+    const go = !!start && way === 'down' && by >= closesAt(sheet.offsetHeight);
+    if (!go && by) move(sheet, [{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: SPRING });
+    reset(); // band ho to CSS isi jagah se neeche le jata hai
+    if (go) close();
+  }, { signal });
+  sheet.addEventListener('touchcancel', reset, { signal });
+}
+
+const signOf = (icon: string) => {
+  const el = Object.assign(document.createElement('span'), { className: 'row-sign' });
+  el.innerHTML = `<svg aria-hidden="true"><use href="#i-${icon}"></use></svg>`;
+  return el;
+};
+export interface ListMoves {
+  refresh(): void;
+  /** Is taraf koi tab hai? Ho to badal do. */
+  canTab(way: 'left' | 'right'): boolean;
+  tab(way: 'left' | 'right'): void;
+  /** Chhoti list mein qatar khiskana. null: is waqt qatarein nahi khisaktin. */
+  row(way: 'left' | 'right'): { icon: string; act(id: string): void } | null;
+}
+/** Home ki list par: upar se neeche kheencho to taaza, daayein-baayein to tab, chhoti list mein qatar par to uska kaam. */
+export function onListGestures(side: HTMLElement, moves: ListMoves, signal: AbortSignal) {
+  let start: { x: number; y: number } | null = null;
+  let way: Toward | null | undefined;
+  let scroller: HTMLElement | null = null;
+  let row: HTMLElement | null = null;
+  let sign: HTMLElement | null = null;
+  let by = 0;
+  let ready = false;
+  const reset = () => {
+    side.style.removeProperty('--pull');
+    side.classList.remove('pulling', 'pull-ready');
+    if (row && by) move(row, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 320, easing: SPRING });
+    if (row) row.style.transform = '';
+    sign?.remove();
+    start = scroller = row = sign = null;
+    way = undefined;
+    by = 0;
+    ready = false;
+  };
+  side.addEventListener('touchstart', (e) => {
+    reset();
+    const target = e.target as Element;
+    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, .bd-picks, dialog')) return;
+    const t = e.touches[0]!;
+    start = { x: t.clientX, y: t.clientY };
+    scroller = target.closest<HTMLElement>('.chats, .stories');
+    row = target.closest<HTMLElement>('.chats.compact .row-chat');
+  }, { passive: true, signal });
+  side.addEventListener('touchmove', (e) => {
+    if (!start) return;
+    if (e.defaultPrevented) { reset(); return; } // Wall par note uthaya hua hai: yeh us ki harkat hai
+    const t = e.touches[0]!;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (way === undefined) {
+      way = wayOf(dx, dy);
+      if (way === undefined) return;
+      if (way === 'down' && !(scroller && scroller.scrollTop <= 0)) way = null; // beech mein: yeh scroll hai
+      if ((way === 'left' || way === 'right') && !(row && moves.row(way)) && !moves.canTab(way)) way = null;
+      if (way === null) { start = null; return; }
+      if (way !== 'down' && row && moves.row(way)) { sign = signOf(moves.row(way)!.icon); sign.classList.add(way); row.append(sign); }
+      else if (way !== 'down') row = null; // qatar nahi, tab badlega
+    }
+    const was = ready;
+    if (way === 'down') {
+      by = drag(dy, PULL * 1.6);
+      ready = by >= PULL;
+      side.style.setProperty('--pull', `${by}px`);
+      side.classList.add('pulling');
+      side.classList.toggle('pull-ready', ready);
+    } else if (row) {
+      by = (way === 'right' ? 1 : -1) * drag(Math.abs(dx), SLIDE * 1.6);
+      ready = Math.abs(by) >= SLIDE;
+      row.style.transform = `translateX(${by}px)`;
+      sign!.style.opacity = String(Math.min(1, Math.abs(by) / SLIDE));
+      sign!.classList.toggle('ready', ready);
+    } else {
+      ready = Math.abs(dx) >= FLING;
+    }
+    if (ready && !was) navigator.vibrate?.(12);
+  }, { passive: true, signal });
+  side.addEventListener('touchend', () => {
+    const [w, go, r] = [way, ready && !!start, row?.dataset.chat];
+    reset();
+    if (!go || !w) return;
+    if (w === 'down') moves.refresh();
+    else if (r) moves.row(w)?.act(r);
+    else moves.tab(w);
+  }, { signal });
+  side.addEventListener('touchcancel', reset, { signal });
+}
+
+/** Phone par khuli chat: baayein kinare se daayein khiskao to wapas list par. Kamra ungli ke sath chalta hai. */
+export function onEdgeBack(room: HTMLElement, back: () => void, signal: AbortSignal) {
+  let start: { x: number; y: number } | null = null;
+  let way: Toward | null | undefined;
+  let by = 0;
+  const reset = (animate: boolean) => {
+    if (by && animate) move(room, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 300, easing: GLIDE });
+    room.style.transform = '';
+    start = null;
+    way = undefined;
+    by = 0;
+  };
+  room.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]!;
+    start = e.touches.length === 1 && onPhone() && t.clientX < EDGE && !document.querySelector('dialog:modal') ? { x: t.clientX, y: t.clientY } : null;
+    way = undefined;
+    by = 0;
+  }, { passive: true, signal });
+  room.addEventListener('touchmove', (e) => {
+    if (!start) return;
+    const t = e.touches[0]!;
+    const dx = t.clientX - start.x;
+    if (way === undefined) way = wayOf(dx, t.clientY - start.y);
+    if (way === undefined) return;
+    if (way !== 'right') { reset(false); return; }
+    const was = by;
+    by = Math.max(0, dx);
+    room.style.transform = `translateX(${by}px)`;
+    if (by >= backAt(innerWidth) && was < backAt(innerWidth)) navigator.vibrate?.(12);
+  }, { passive: true, signal });
+  room.addEventListener('touchend', () => {
+    const go = !!start && way === 'right' && by >= backAt(innerWidth);
+    reset(!go);
+    if (go) back();
+  }, { signal });
+  room.addEventListener('touchcancel', () => reset(true), { signal });
 }
 
 // Chhoti ittila. Khule dialog ke andar lagti hai, warna us ke peeche chhup jati.
