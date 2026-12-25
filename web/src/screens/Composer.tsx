@@ -25,6 +25,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const slowed = chat.kind === 'group' && chat.slow > 0 && chat.owner !== me && !chat.admins.includes(me ?? '');
   const box = useRef<HTMLTextAreaElement>(null);
   const mouse = useRef(false);
+  const last = useRef({ length: 0, line: Infinity }); // pichhli likhai kitni lambi thi, aur khaali khane ki unchai
   const group = chat.kind === 'group';
   // @ ke baad jo likha ja raha hai; null = koi naam nahi likha ja raha
   const [word, setWord] = useState<string | null>(null);
@@ -58,9 +59,16 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   // Likha hua browser khud sambhalta hai (Urdu keyboard aur autocorrect na tootein); hum sirf bahar se aayi tabdeeli lagate hain.
   useLayoutEffect(() => {
     const t = box.current!;
-    if (t.value !== text) t.value = text;
+    const outside = t.value !== text;
+    if (outside) t.value = text;
+    // Poora naapna mehnga hai (lambi chat ka layout bhi dobara banta hai): sirf tab jab likhai khane se bahar ho, ya pehle se kam hui ho.
+    const less = text.length < last.current.length;
+    last.current.length = text.length;
+    if (!outside && t.style.height && t.scrollHeight <= t.clientHeight && !(less && t.clientHeight > last.current.line)) return;
     t.style.height = 'auto';
-    t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
+    const high = Math.min(t.scrollHeight, 132);
+    if (high) last.current.line = Math.min(last.current.line, high);
+    t.style.height = `${high}px`;
   }, [text, recording]);
   const shown = useApp((s) => s.current === chat.id);
   useLayoutEffect(() => { if (shown && hasMouse()) box.current!.focus(); }, [shown]);

@@ -75,9 +75,12 @@ export function goToQuoted(chat: string, cid: string) {
   if (get().stories.some((s) => s.cid === cid)) return openStory(cid);
   void goToMessage(chat, cid);
 }
-export function jumpTo(cid: string) {
+export function jumpTo(cid: string, tries = 40) {
   const row = rows.get(cid);
-  if (!row?.isConnected) return;
+  if (!row?.isConnected) { // chat abhi khuli hai aur upar ke messages ban rahe hain (ChatView)
+    if (tries && get().chats.get(get().current ?? '')?.items.has(cid)) requestAnimationFrame(() => jumpTo(cid, tries - 1));
+    return;
+  }
   row.scrollIntoView({ block: 'center' });
   row.classList.remove('flash');
   void row.offsetWidth; // animation dobara shuru ho

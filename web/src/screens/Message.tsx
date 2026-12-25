@@ -19,6 +19,9 @@ import { LudoTable } from '../ui/Ludo';
 import { Given, grouped } from '../ui/Who';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
+/** Mouse ke button (jawab, menu). Chhune wali screen par CSS inhein chhupata hai: wahan har message ke sath bante hi nahi, dabaye rakhna kaafi hai. */
+export const canHover = !matchMedia('(hover: none)').matches;
+
 function usePrevious<T>(value: T) {
   const ref = useRef<T>(undefined);
   useEffect(() => { ref.current = value; });
@@ -44,21 +47,19 @@ export function useTint(who: string | undefined) {
   return tint === undefined ? '' : ` tinted k${tint}`;
 }
 
-interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean }
-export const MessageRow = memo(function MessageRow({ item, first, last, status, group }: Props) {
-  const me = useMe();
+/** sender, photo aur quoted Messages se aate hain: warna har message khud store se poochta, aur lambi chat mein har harf likhne par sab poochte. */
+interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean; sender: string; photo?: string | null; quoted: string }
+export const MessageRow = memo(function MessageRow({ item, first, last, status, group, sender, photo, quoted }: Props) {
+  const me = myself();
   const tint = useTint(item.from);
   const quoteTint = useTint(item.content?.reply?.from);
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const mine = item.from === me.username;
   const named = group && !mine && first;
-  const sender = useApp((s) => (named ? personName(s, item.from) : ''));
-  const photo = useApp((s) => (named ? s.people.get(item.from)?.photo : null));
-  const quoted = useApp((s) => (item.content?.reply ? personName(s, item.content.reply.from) : ''));
-  const starred = useApp((s) => !!s.stars[item.cid]);
-  const picking = useApp((s) => s.picked?.chat === item.chat);
-  const picked = useApp((s) => !!s.picked?.cids.has(item.cid));
+  // Teen sawal aik sath: lambi chat mein har message har tabdeeli par poochta hai.
+  const marks = useApp((s) => (s.stars[item.cid] ? 1 : 0) | (s.picked?.chat === item.chat ? 2 : 0) | (s.picked?.cids.has(item.cid) ? 4 : 0));
+  const [starred, picking, picked] = [!!(marks & 1), !!(marks & 2), !!(marks & 4)];
   const was = usePrevious(status);
   const talking = usePlayer((p) => p.playing && p.cid === item.cid);
   const reactionsWere = usePrevious(item.reactions);
@@ -102,9 +103,9 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
   // Waqt likhai ki aakhri line mein baithta hai. Us ki jagah aik chhupi hui nakal roakti hai (room): jaga na bache to woh khud nayi line banati hai.
   const voice = c?.kind === 'voice' && !c.deleted && !c.once && !c.text; // us ka waqt bhi neeche wali line mein, lakeeron ke dayein
   const snug = voice || (!!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll');
-  const meta = (
+  const meta = (room = false) => (
     <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
-      {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</>
+      {status && !item.failed && (room ? <svg /> : <Tick status={status} fresh={!!was && was !== status} />)}</>
   );
 
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
@@ -126,15 +127,15 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
-        {snug && !voice && <span className="meta room" aria-hidden="true">{meta}</span>}
-        <span className={`meta${snug ? ' snug' : ''}`}>{meta}</span>
+        {snug && !voice && <span className="meta room" aria-hidden="true">{meta(true)}</span>}
+        <span className={`meta${snug ? ' snug' : ''}`}>{meta()}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
-      <span className="tools">
+      {canHover && <span className="tools">
         {c && !c.deleted && item.id && <Button aria-label="Reply" title="Reply" onClick={() => { const chat = get().chats.get(item.chat); if (chat && !blockedBy(get(), chat)) replyTo(item); }}><Icon name="reply" /></Button>}
         <Button className="more" aria-label="Message options" title="More" onClick={(e) => openMenu(item, spot(e, e.currentTarget))}><Icon name="down" /></Button>
-      </span>
+      </span>}
     </li>
   );
 });
@@ -246,16 +247,18 @@ function Poll({ item }: { item: Item }) {
 
 export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
-  const people = useApp((s) => s.people);
+  // Naam ki likhai par nazar, poori people par nahi: warna kisi ke online aane par har message ke reactions dobara bante.
+  const known = useApp((s) => item.reactions.map((r) => personName(s, r.from)).join('\n')).split('\n');
+  const nameOf = (u: string) => known[item.reactions.findIndex((r) => r.from === u)] ?? u;
   return (
     <div className="reactions">
       {grouped(item.reactions).map(([emoji, who]) => {
-        const names = who.map((u) => personName({ me, people }, u)).join(', ');
+        const names = who.map(nameOf).join(', ');
         const more = !!before && before.filter((r) => r.emoji === emoji).length < who.length;
         const came = more ? who.filter((u) => u !== me.username && !before.some((r) => r.from === u && r.emoji === emoji)).at(-1) : undefined; // abhi abhi kis ne diya: naam lamha bhar upar
         return (
           <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} aria-haspopup="dialog" onClick={(e) => set({ sheet: { menu: 'who', chat: item.chat, cid: item.cid, emoji, at: spot(e, e.currentTarget) } })}>
-            <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(personName({ me, people }, came))}</b>}</Button>
+            <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(nameOf(came))}</b>}</Button>
         );
       })}
     </div>

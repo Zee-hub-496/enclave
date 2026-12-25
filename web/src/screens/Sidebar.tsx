@@ -201,6 +201,7 @@ function ChatList({ search, filter }: { search: string; filter: View }) {
   useLayoutEffect(() => {
     const el = nav.current!;
     const count = () => {
+      if (!el.clientHeight) return; // phone par chat khuli hai: list chhupi hui hai, aur wapsi par wohi ginti chahiye
       const s = getComputedStyle(el);
       const gap = parseFloat(s.rowGap);
       const rows = ((el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom) + gap) / (parseFloat(s.gridAutoRows) + gap));

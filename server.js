@@ -1266,7 +1266,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Har file ke pate mein us ki pehchan (?v=...) hoti hai. Is liye browser use hamesha rakh sakta hai aur dobara poochta nahi;
   // file badle to pata bhi badal jata hai.
   const known = (url) => `${url}?v=${files.get(url).v}`;
-  const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
+  // modulepreload ka pata saada rehta hai: app.js us file ko baghair ?v ke mangwati hai, aur alag pata ho to browser wohi file do dafa utarta hai.
+  const stamped = (text) => text.replace(/<link rel="modulepreload"[^>]*>|((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (before && files.has(url) ? before + known(url) : all));
   const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png').filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
   const last = ['.css', '.html'];

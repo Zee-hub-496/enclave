@@ -200,6 +200,9 @@ function layOut(chat: Chat, me: string): Row[] {
   return list;
 }
 
+/** Chat khulte hi sirf itne messages bante hain jitne screen par aate hain; baqi us ke foran baad, taake khulna halka ho. */
+const firstRows = () => Math.ceil(innerHeight / 40) + 4;
+
 function Messages({ chat }: { chat: Chat }) {
   const { username } = useMe();
   const today = useApp((s) => s.today);
@@ -211,7 +214,19 @@ function Messages({ chat }: { chat: Chat }) {
   const shown = useApp((s) => s.current === chat.id);
   const colours = useApp((s) => (chat.kind === 'group' ? groupTints(s, chat) : ''));
   const tints = useMemo(() => readTints(colours), [colours]);
-  const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const whole = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    if (!shown || all) return;
+    const t = setTimeout(() => setAll(true), 450); // khulne ki harkat ke baad
+    return () => clearTimeout(t);
+  }, [shown, all]);
+  const part = !all && !chat.firstUnread && whole.length > firstRows() + 8;
+  const list = useMemo(() => (part ? whole.slice(-firstRows()) : whole), [whole, part]);
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const nameOf = (u: string) => personName({ me, people }, u);
+  const named = (r: { item: Item; first: boolean }) => chat.kind === 'group' && r.first && r.item.from !== username;
   const empty = !chat.loaded && !list.length; // abhi aa rahe hain
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
   const ol = useRef<HTMLOListElement>(null);
@@ -220,13 +235,14 @@ function Messages({ chat }: { chat: Chat }) {
   }, [shown]);
   return (
     <Scroller toEnd={toEnd} firstKey={firstKey} settled={chat.loaded} list={ol}>
-      {chat.more && <Older id={chat.id} />}
+      {chat.more && !part && <Older id={chat.id} />}
       {empty && <ChatGhost group={chat.kind === 'group'} />}
       <Tints value={tints}><ol id="messages" ref={ol} className="messages" hidden={empty}>
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
-            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />))}
+            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'}
+              sender={named(r) ? nameOf(r.item.from) : ''} photo={named(r) ? people.get(r.item.from)?.photo : null} quoted={r.item.content?.reply ? nameOf(r.item.content.reply.from) : ''} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>

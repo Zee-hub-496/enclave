@@ -985,7 +985,12 @@ test('backup na ban sake to server chalta rehta hai aur batata hai', async () =>
 test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata hai', async () => {
   const get = (path, headers = {}) => fetch(base + path, { headers });
   const html = await (await get('/')).text();
-  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]);
+  const preloaded = [...html.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]).filter((u) => !preloaded.includes(u));
+  // Pehle se mangwayi hui file ka pata harf-ba-harf wohi ho jo app.js maangti hai, warna woh do dafa utarti hai.
+  const app = await (await get('/app.js')).text();
+  assert(preloaded.length > 0);
+  for (const u of preloaded) assert(app.includes(`".${u}"`), u);
   assert(urls.some((u) => u.startsWith('/app.js?v=')) && urls.some((u) => u.startsWith('/sodium.js?v=')));
   for (const u of urls) {
     const res = await get(u);
