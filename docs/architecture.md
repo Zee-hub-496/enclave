@@ -28,7 +28,7 @@ flowchart LR
 
 | Job | Where | When |
 |---|---|---|
-| Accounts, sessions, contacts, groups, stories | `server.js` | On each request |
+| Accounts, sessions, contacts, groups, stories, walls | `server.js` | On each request |
 | Live events (messages, typing, presence, receipts) | `server.js`, WebSocket | Immediately |
 | Remove expired messages and stories | sweeper in `server.js` | Every 10 minutes |
 | Send scheduled messages | releaser in `server.js` | Every 15 seconds |
@@ -70,6 +70,8 @@ erDiagram
     chats ||--o{ pins : has
     users ||--o{ stories : posts
     stories ||--o{ story_views : has
+    chats ||--o{ notes : has
+    notes ||--o{ note_marks : has
     users }o--o{ users : links
 ```
 
@@ -82,6 +84,7 @@ erDiagram
 | Files | `files` |
 | Groups | `group_links`, `group_requests` |
 | Stories | `stories`, `story_views` |
+| Walls | `notes`, `note_marks` |
 | Sync and push | `events`, `runs`, `push_subs` |
 
 ## API
@@ -93,9 +96,10 @@ JSON over HTTPS, all under `/api/`. Everything except `info`, `salt`, `signup`, 
 - **Groups:** `group`, `group-settings`, `group-link`, `join-group`, `group-decline`, `leave`
 - **Contacts:** `find`, `request`, `accept`, `connect`, `invite`, `unlink`, `block`, `report`
 - **Stories:** `stories`, `story`, `story-seen`, `story-delete`
+- **Walls:** `walls`, `wall`, `note`, `note-mark`, `note-delete`
 - **Admin, push and version:** `admin`, `join-mode`, `dismiss`, `remove`, `push`, `test-notification`, `about`
 
-The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`.
+The WebSocket carries these events to the client: `hello`, `chats`, `members`, `pins`, `presence`, `typing`, `receipt`, `read`, `deleted`, `hidden`, `answer`, `stories`, `note`, `note-gone`.
 
 ## Sync and offline
 
@@ -108,9 +112,9 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 | Folder | Holds |
 |---|---|
 | `lib/` | Encryption, camera, making photos and videos smaller, network, emoji, stickers, animations |
-| `state/` | The Zustand store, sync, outbox, offline cache, stories, notifications |
-| `screens/` | Login, chat list, chat, composer, stories |
-| `dialogs/` | Settings, About, camera, contacts, groups, polls, photos, story viewer |
+| `state/` | The Zustand store, sync, outbox, offline cache, stories, walls, notifications |
+| `screens/` | Login, chat list, chat, composer, stories, wall |
+| `dialogs/` | Settings, About, camera, contacts, groups, polls, photos, story viewer, wall notes |
 | `ui/` | Characters, buttons, dialogs, QR codes |
 
 `public/` is what `npm run build` makes from `web/`. The server and the Docker image use only `public/`, so it is committed together with the source.
@@ -137,5 +141,6 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 These are measured by reading the code, not by a load test.
 
 - Defaults: 2,000 users, 5,000 MB of files in total, 500 MB per person, 25 MB per file.
-- Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours.
+- Messages are removed after `MESSAGE_DAYS` (default 7), stories after 24 hours. Notes on a wall stay until someone takes them down, up to 50 on each wall. A photo on a wall keeps its file for as long as it is up; the file is deleted when the photo is replaced or taken down.
+- A sealed letter is stored apart from its envelope (`notes.letter`, `notes.opens`). Until `opens`, `GET /api/wall` and the `note` event leave the letter out for everyone but its writer. `GET /api/walls` tells the client when the next one opens.
 - The code has not been audited by an outside expert.

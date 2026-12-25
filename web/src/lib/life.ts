@@ -16,7 +16,7 @@ let next = 0;
 let at = { x: 0, y: 0 };
 function look() {
   next = 0;
-  const eyes = [...document.querySelectorAll<SVGGElement>(`:is(.hero, .chats) ${AWAKE} .look`)];
+  const eyes = [...document.querySelectorAll<SVGGElement>(`:is(.hero, .keeper, .chats) ${AWAKE} .look`)];
   const to = eyes.map((el) => { // pehle sab naap lo, phir sab likho
     const r = el.ownerSVGElement!.getBoundingClientRect();
     if (!r.width || r.bottom < 0 || r.top > innerHeight) return null;
@@ -25,6 +25,11 @@ function look() {
     return `translate(${(x * by).toFixed(1)}px, ${(y * by).toFixed(1)}px)`;
   });
   to.forEach((t, i) => { if (t) eyes[i]!.style.transform = t; });
+}
+/** Sab ki nazar yahan: login par likhne wale khane ki taraf, phone par bhi. */
+export function lookAt(x: number, y: number) {
+  at = { x, y };
+  if (!next && !calm()) next = window.setTimeout(look, 90);
 }
 const laughing = new WeakMap<Element, number>();
 /** Is shakhs ka kirdaar jahan jahan nazar aa raha hai, thori der hansta hai. */
@@ -43,7 +48,6 @@ export function comeAlive() {
   if (!hasMouse()) return;
   addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
-    at = { x: e.clientX, y: e.clientY };
-    if (!next && !calm()) next = window.setTimeout(look, 90);
+    lookAt(e.clientX, e.clientY);
   }, { passive: true });
 }

@@ -1,12 +1,12 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
-import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
-import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
+import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, resend, vote } from '../state/outbox';
+import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
@@ -16,6 +16,7 @@ import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
 import { TttCard } from '../ui/Game';
 import { LudoTable } from '../ui/Ludo';
+import { Given, grouped } from '../ui/Who';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -26,16 +27,28 @@ function usePrevious<T>(value: T) {
 
 /** Computer par menu wahin khulta hai jahan click hua. Keyboard se khule to click ki jagah nahi hoti. */
 export const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
-export const swipeSign = () => {
+export const swipeSign = (icon: IconName = 'reply') => {
   const el = Object.assign(document.createElement('span'), { className: 'swipe' });
   el.append(document.querySelector('#seek-open svg')!.cloneNode(true));
-  el.querySelector('use')!.setAttribute('href', '#i-reply');
+  el.querySelector('use')!.setAttribute('href', `#i-${icon}`);
   return el;
 };
+/** Do dafa dabane par yeh dil. Dobara do dafa dabao to wapas. */
+export const LOVE = '❤️';
+
+/** Group mein kis ka kaun sa rang. Aamne saamne ki chat mein khaali. */
+export const Tints = createContext<ReadonlyMap<string, number>>(new Map());
+/** Jis ka rang group mein tay hai us ki class, warna khaali. own: khud likhne wala. */
+export function useTint(who: string | undefined) {
+  const tint = useContext(Tints).get(who ?? '');
+  return tint === undefined ? '' : ` tinted k${tint}`;
+}
 
 interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean }
 export const MessageRow = memo(function MessageRow({ item, first, last, status, group }: Props) {
   const me = useMe();
+  const tint = useTint(item.from);
+  const quoteTint = useTint(item.content?.reply?.from);
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const mine = item.from === me.username;
@@ -65,6 +78,19 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       const i = now();
       const chat = get().chats.get(item.chat);
       if (i?.id && i.content && !i.content.deleted && chat && !blockedBy(get(), chat)) replyTo(i);
+    }, off.signal, {
+      // Apna message baayein khiskao: Message info (kis ne parha), jaise menu mein.
+      sign: () => swipeSign('eye'),
+      can: () => { const i = now(); return !choosing() && !!i?.id && i.from === myself().username && !i.content?.deleted; },
+      action: () => set({ info: { view: 'message', chat: item.chat, cid } }),
+    });
+    onDoubleTap(el, () => {
+      const i = now();
+      const chat = get().chats.get(item.chat);
+      if (choosing() || !i?.id || !i.content || i.content.deleted || !chat || blockedBy(get(), chat)) return;
+      navigator.vibrate?.(12);
+      if (bubble.current && i.reactions.find((r) => r.from === myself().username)?.emoji !== LOVE) burst(bubble.current, LOVE);
+      void react(i, LOVE);
     }, off.signal);
     if (fresh.delete(cid)) {
       messageIn(el, item.from === myself().username);
@@ -73,17 +99,25 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
     return () => { off.abort(); if (rows.get(cid) === el) rows.delete(cid); };
   }, []);
 
+  // Waqt likhai ki aakhri line mein baithta hai. Us ki jagah aik chhupi hui nakal roakti hai (room): jaga na bache to woh khud nayi line banati hai.
+  const voice = c?.kind === 'voice' && !c.deleted && !c.once && !c.text; // us ka waqt bhi neeche wali line mein, lakeeron ke dayein
+  const snug = voice || (!!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll');
+  const meta = (
+    <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
+      {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</>
+  );
+
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
       {(named || (group && !mine && talking)) && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className={`face${talking ? ' talking' : ''}`} />}
-      <div className="bubble" ref={bubble}>
+      <div className={`bubble${c?.text && isRtl(c.text) ? ' rtl' : ''}`} ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
-        {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
+        {c?.reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
@@ -92,8 +126,8 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
-        <span className="meta">{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
-          {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
+        {snug && !voice && <span className="meta room" aria-hidden="true">{meta}</span>}
+        <span className={`meta${snug ? ' snug' : ''}`}>{meta}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
@@ -210,20 +244,18 @@ function Poll({ item }: { item: Item }) {
   );
 }
 
-/** Reactions ke dabbe. Dabane par fehrist: kis ne kya lagaya. Apna lagana menu ya do dafa dabane se. */
 export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
-  const counts = new Map<string, string[]>();
-  for (const r of item.reactions) counts.set(r.emoji, [...(counts.get(r.emoji) ?? []), r.from]);
   return (
     <div className="reactions">
-      {[...counts].map(([emoji, who]) => {
+      {grouped(item.reactions).map(([emoji, who]) => {
         const names = who.map((u) => personName({ me, people }, u)).join(', ');
         const more = !!before && before.filter((r) => r.emoji === emoji).length < who.length;
+        const came = more ? who.filter((u) => u !== me.username && !before.some((r) => r.from === u && r.emoji === emoji)).at(-1) : undefined; // abhi abhi kis ne diya: naam lamha bhar upar
         return (
-          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} onClick={() => set({ info: { view: 'reactions', chat: item.chat, cid: item.cid } })}>
-            {who.length > 1 ? `${emoji} ${who.length}` : emoji}</Button>
+          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} aria-haspopup="dialog" onClick={(e) => set({ sheet: { menu: 'who', chat: item.chat, cid: item.cid, emoji, at: spot(e, e.currentTarget) } })}>
+            <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(personName({ me, people }, came))}</b>}</Button>
         );
       })}
     </div>
@@ -270,7 +302,18 @@ const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
 const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
 function shapeOf(file: FileInfo): React.CSSProperties {
   const [w, h] = [limit(file.w), limit(file.h)];
-  return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+  return { width: `calc(${Math.max(120, Math.min(380, w, (420 * w) / h))}px * var(--pic, 1))`, maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+}
+/** Chat mein nazar aane wali ho to true, aur phir true hi rehta hai. Aik screen pehle se, taake pohanchne tak photo tayar ho. */
+function useNear(el: React.RefObject<HTMLElement | null>, skip: boolean) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || skip) return;
+    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setNear(true); }, { root: document.getElementById('scroll'), rootMargin: '100% 0px' });
+    watch.observe(el.current!);
+    return () => watch.disconnect();
+  }, [near, skip]);
+  return near;
 }
 export function Picture(p: FileProps) {
   const { item, file, fill } = p;
@@ -282,6 +325,9 @@ export function Picture(p: FileProps) {
   const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
   const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
+  const box = useRef<HTMLDivElement>(null);
+  const ready = !!url || !file.id || hasFile(file.id); // apni bheji hui, ya pehle se utri hui: intezar kis cheez ka
+  const far = !useNear(box, waiting || ready) && !asked && !ready;
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -289,14 +335,14 @@ export function Picture(p: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
-    if (waiting) return;
+    if (waiting || far) return;
     setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id, tries, waiting]);
+  }, [file.id, tries, waiting, far]);
   const sending = isSending(item);
   return (
-    <div className="parcel">
+    <div className="parcel" ref={box}>
       <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
         style={fill ? undefined : shapeOf(file)}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
@@ -360,6 +406,16 @@ function PlainVideo(p: FileProps) {
 }
 
 const STILL = { cid: null, playing: false, at: 0 };
+const BAR = 5; // aik lakeer aur us ke baad ki khaali jagah, px
+/** Awaz ki lakeerein aik hi path mein: darjanon alag tukron ke bajaye. Lambi awaz ka dabba lamba, magar aik had tak. */
+function waveOf(peaks: number[], seconds: number) {
+  const n = Math.min(peaks.length || 28, Math.round(28 + 20 * Math.min(1, seconds / 40)));
+  const lines = squeeze(peaks.length ? peaks : [0], n).map((p, i) => {
+    const h = 1 + 11.5 * p ** 0.75;
+    return `M${i * BAR + BAR / 2} ${(14 - h).toFixed(1)}v${(2 * h).toFixed(1)}`;
+  });
+  return { width: n * BAR, d: lines.join('') };
+}
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
@@ -368,17 +424,26 @@ function Voice(p: FileProps) {
   const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
   const seconds = file.seconds || 0;
-  const at = active ? Math.min(1, player.at / (seconds || 1)) : 0;
-  const peaks = file.peaks ?? [];
+  const { width, d } = useMemo(() => waveOf(file.peaks ?? [], seconds), [file.peaks, seconds]);
+  const off = isSending(item) || now.busy;
+  const play = () => togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); });
+  /** Lakeeron par dabana: wahin se sunein. Bajte hue khench bhi sakte hain. Ungli rakhte hi kuch nahi hota: shayad woh chat ko sirka raha ho. */
+  const seek = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const to = Math.max(0, Math.min(0.99, (e.clientX - r.left) / r.width)) * seconds;
+    if (active) seekVoice(item.cid, to); else if (e.type === 'click' && !off) void play()?.then(() => seekVoice(item.cid, to));
+  };
+  const lines = <svg viewBox={`0 0 ${width} 28`} preserveAspectRatio="none" aria-hidden="true"><path d={d} /></svg>;
   return (
-    <div className="voice">
-      <Button className="icon" disabled={isSending(item) || now.busy} aria-label={player.playing ? 'Pause' : 'Play voice note'}
-        onClick={() => { togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
-      <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
-        {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
-      </span>
-      <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>
-      <span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
+    <div className={`voice${active ? ' active' : ''}${player.playing ? ' playing' : ''}`}>
+      <Button className="icon" disabled={off} aria-label={player.playing ? 'Pause' : 'Play voice note'} onClick={() => void play()}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
+      <div className="voice-main" style={{ width, '--at': active ? Math.min(1, player.at / (seconds || 1)) : 0 } as React.CSSProperties}>
+        <span className="wave" onClick={seek} onPointerDown={(e) => { if (active && !e.button) e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (e.movementX && e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
+          {lines}{active && <><span className="heard">{lines}</span><i /></>}
+        </span>
+        <span className="voice-info"><span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
+          {active && <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>}</span>
+      </div>
     </div>
   );
 }
