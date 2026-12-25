@@ -50,6 +50,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** <input type="datetime-local"> apne hi waqt mein likhta hai. */
 export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
+const COMMON = /^(muhammad|mohammad|mohammed|muhammed|md|m|syed|sayyid|dr|mr|mrs|ms|محمد|سید)\.?$/i; // aksar naam in se shuru hote hain: akela "Muhammad" kisi ki pehchan nahi
+/** Chhota naam: pehla lafz, aam laqab chhor kar. "Muhammad Zeeshan" se "Zeeshan". */
+export function shortName(name: string) {
+  const words = name.trim().split(/\s+/);
+  return words.find((w) => !COMMON.test(w)) ?? words[0]!;
+}
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
@@ -150,3 +156,5 @@ export function linkInfo(link: string): LinkInfo | null {
 // Log aksar poora link paste karte hain, sirf code nahi.
 export const codeFrom = (text: string) => text.trim().split('invite=').at(-1)!;
 export const isUsername = (v: string) => /^[a-z0-9_]{3,20}$/.test(v);
+/** Urdu, Arabi waghera: pehla harf jis rukh ka ho, wohi rukh. Browser ka dir="auto" bhi yehi karta hai. */
+export const isRtl = (text: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(/\p{L}/u.exec(text)?.[0] ?? '');

@@ -245,7 +245,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   side.addEventListener('touchstart', (e) => {
     reset();
     const target = e.target as Element;
-    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, dialog')) return;
+    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, .bd-picks, dialog')) return;
     const t = e.touches[0]!;
     start = { x: t.clientX, y: t.clientY };
     scroller = target.closest<HTMLElement>('.chats, .stories');
@@ -253,6 +253,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   }, { passive: true, signal });
   side.addEventListener('touchmove', (e) => {
     if (!start) return;
+    if (e.defaultPrevented) { reset(); return; } // Wall par note uthaya hua hai: yeh us ki harkat hai
     const t = e.touches[0]!;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
