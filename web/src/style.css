@@ -689,7 +689,19 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* bhejne se pehle: cheez usi kamre mein */
 .packing.packing { padding: 0; overflow: hidden; } @media (min-width: 761px) { .packing { width: min(720px, calc(100vw - 24px)); } }
 .chosen { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding: 22px 26px max(18px, env(safe-area-inset-bottom)); color: var(--ink); background: var(--room); }
-.preview-body { flex: 0 1 auto; min-height: 120px; display: grid; place-items: center; border-radius: 20px; background: var(--deep); overflow: hidden; }
+.preview-body { position: relative; flex: 0 1 auto; min-height: 120px; display: grid; place-items: center; border-radius: 20px; background: var(--deep); overflow: hidden; }
+/* Photo bhejne se pehle badalna */
+.preview-edit { position: absolute; top: 10px; right: 10px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 7px 13px 5px; border-radius: 14px; background: rgb(8 9 13 / .62); color: #fff; font-weight: 600; } .preview-edit svg { width: 18px; height: 18px; }
+.photo-edit { display: flex; flex-direction: column; height: min(calc(100dvh - 32px), 820px); padding: 18px 18px max(14px, env(safe-area-inset-bottom)); color: var(--ink); background: var(--room); }
+.photo-edit .dialog-head { gap: 10px; } .photo-edit .dialog-head h2 { flex: 1; margin: 0; }
+.edit-stage { position: relative; flex: 1; min-height: 160px; border-radius: 18px; background: #08090d; overflow: hidden; }
+.edit-stage canvas { display: block; touch-action: none; } .edit-stage.drawing canvas { cursor: crosshair; }
+.edit-options { flex: none; display: grid; gap: 10px; min-height: 8px; padding: 10px 0 4px; } .edit-options .hint { margin: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.edit-colours { display: flex; justify-content: center; gap: 10px; } .edit-colours button { width: 30px; height: 30px; padding: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .25); } .edit-colours [aria-pressed=true] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.edit-words { display: flex; gap: 8px; } .edit-words input { flex: 1; min-width: 0; }
+.edit-emoji { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; } .edit-emoji button { padding: 4px 6px; border-radius: 12px; font-family: inherit; font-size: 28px; } .edit-emoji button:hover { background: var(--hover); }
+.edit-picked { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; } .edit-picked svg { width: 18px; height: 18px; margin-right: 4px; }
+.edit-tools { flex: none; display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; } .edit-tools button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px 5px; border-radius: 14px; color: var(--soft); font-size: calc(13px * var(--text)); font-weight: 600; } .edit-tools button svg { width: 24px; height: 24px; } .edit-tools [aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); } .edit-tools button:disabled { opacity: .4; }
 .preview-body img, .preview-body video { max-width: 100%; max-height: min(54dvh, 520px); display: block; animation: rise .22s var(--glide); }
 .preview-body p { display: grid; justify-items: center; gap: 6px; padding: 34px 24px; overflow-wrap: anywhere; text-align: center; color: var(--soft); } .preview-body p svg { width: 46px; height: 46px; stroke-width: 1.2; } .preview-body strong { color: var(--ink); font-size: calc(20px * var(--text)); font-weight: 500; }
 .strip { flex: none; display: flex; gap: 10px; list-style: none; margin: 12px 0 0; padding: 4px 2px 8px; overflow-x: auto; scrollbar-width: none; }
