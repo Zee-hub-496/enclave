@@ -11,3 +11,5 @@ signing.properties
 local.properties
 web/public/sodium.js
 *.apk
+# The old Android app. A copy left on a computer may hold its signing keys.
+android/

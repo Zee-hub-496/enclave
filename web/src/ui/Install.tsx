@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import { native } from '../lib/local';
 import { useApp } from '../state/store';
@@ -33,28 +33,19 @@ export function Install({ className }: { className: string }) {
   );
 }
 
-/** Login page: Enclave ko device par lane ke raste. Install (web app) bara, APK us ke neeche chota: dono barabar hon to farq samajh nahi aata. */
+/** Login page: Enclave ko device par lane ka rasta. */
 export function GetApp() {
   const { event, installed } = useInstall();
   const invited = useApp((s) => !!s.inviteCode);
-  const [apk, setApk] = useState(false); // server par APK rakha hai ya nahi
-  useEffect(() => {
-    if (inApp() || !/Android/.test(navigator.userAgent)) return;
-    fetch('/enclave.apk', { method: 'HEAD' }).then((res) => setApk(res.ok), () => {});
-  }, []);
   if (inApp()) return null;
-  const lone = apk && !('onbeforeinstallprompt' in window); // yeh browser khud install nahi karwata (Firefox): APK hi asal rasta hai
   const card = installed ? <div className="get is-done" role="status"><Face name="Enclave is installed" note="Open it from your home screen or apps" /><Icon name="one" /></div>
     : event ? <Button className="get" onClick={() => void ask()}><Face name="Install Enclave" note="Always up to date" /><Icon name="save" /></Button>
     : isApple() ? <div className="get"><Face name="Install Enclave" note={<>In Safari, tap Share, then <b>Add to Home Screen</b></>} /></div>
-    : lone ? <a className="get" href="/enclave.apk" download><Face name="Get the Android app" note="Notifications without Google, updated by hand" /><Icon name="save" /></a>
     : null;
-  const link = apk && !lone && !installed;
-  if (!card && !link) return null;
+  if (!card) return null;
   return (
     <div id="get-app" className="get-app">
       {card}
-      {link && <p className="get-apk"><a href="/enclave.apk" download>Download the Android app (APK)</a><small>Notifications without Google, updated by hand</small></p>}
       {invited && <p className="hint">After installing, paste your invite link there.</p>}
     </div>
   );
