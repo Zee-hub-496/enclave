@@ -8,15 +8,16 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, groupTints, readTints, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
+import { ChatGhost } from '../ui/Ghost';
 import { MoodSign } from '../ui/Mood';
 import { AlbumRow } from './Album';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
-import { MessageRow } from './Message';
+import { MessageRow, Tints } from './Message';
 import { Seek } from './Seek';
 
 /** key={chat.id} ke sath banta hai: har chat ki talash, emoji aur scroll apna hota hai. */
@@ -202,7 +203,10 @@ function Messages({ chat }: { chat: Chat }) {
   const photo = useApp((s) => photoOf(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
   const shown = useApp((s) => s.current === chat.id);
+  const colours = useApp((s) => (chat.kind === 'group' ? groupTints(s, chat) : ''));
+  const tints = useMemo(() => readTints(colours), [colours]);
   const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const empty = !chat.loaded && !list.length; // abhi aa rahe hain
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
   const ol = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
@@ -211,8 +215,8 @@ function Messages({ chat }: { chat: Chat }) {
   return (
     <Scroller toEnd={toEnd} firstKey={firstKey} settled={chat.loaded} list={ol}>
       {chat.more && <Older id={chat.id} />}
-      {!chat.loaded && !list.length && <div id="skeleton" className="skeleton" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
-      <ol id="messages" ref={ol} className="messages">
+      {empty && <ChatGhost group={chat.kind === 'group'} />}
+      <Tints value={tints}><ol id="messages" ref={ol} className="messages" hidden={empty}>
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
@@ -222,7 +226,7 @@ function Messages({ chat }: { chat: Chat }) {
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
         )}
         {typing && chat.loaded && <li className="dots busy" aria-hidden="true"><Face username={typing} /><i /><i /><i /></li>}
-      </ol>
+      </ol></Tints>
     </Scroller>
   );
 }
@@ -234,7 +238,9 @@ function Older({ id }: { id: string }) {
   const load = async (say: boolean) => {
     if (busy.current) return;
     busy.current = true;
-    try { await loadOlder(id); } catch (e) { if (say) toast(errorText(e)); } finally { busy.current = false; }
+    const el = ref.current; // state nahi: dobara render hote hi neeche wala observer phir mangwata, aur internet band ho to baar baar
+    el?.toggleAttribute('data-busy', true);
+    try { await loadOlder(id); } catch (e) { if (say) toast(errorText(e)); } finally { busy.current = false; el?.toggleAttribute('data-busy', false); }
   };
   useEffect(() => {
     const watch = new IntersectionObserver(([e]) => { if (e?.isIntersecting) void load(false); }, { root: document.getElementById('scroll'), rootMargin: '400px 0px 0px' });

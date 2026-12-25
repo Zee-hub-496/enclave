@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
-import { hue, sizeText } from '../lib/format';
+import { clock, hue, shortVersion, sizeText } from '../lib/format';
 import { appLock, lessData, LOCK_AFTERS, lockAfter, lockFails, photoQuality, waitAfter } from '../lib/local';
 import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
@@ -67,6 +67,7 @@ function Home() {
   const starred = useApp((s) => Object.keys(s.stars).length);
   const skin = useApp((s) => s.skin);
   const [now] = useState(health);
+  const [locked] = useState(() => !!appLock.get());
   const logout = async () => {
     if (unsent() && !await ask('Some messages have not been sent yet. Log out anyway?', 'Log out')) return;
     try {
@@ -78,25 +79,27 @@ function Home() {
   };
   return (
     <>
-      <Button id="settings-profile" className="me-card" onClick={() => go('profile')}>
-        <Avatar photo={me.photo} seed={me.username} />
-        <span className="row-main"><strong className="cut" dir="auto">{me.name}</strong><small className="cut" dir="auto">{me.about || `@${me.username}`}</small><span className="me-edit">Edit profile and character</span></span>
-      </Button>
-      <MoodPick />
-      <div className="lines">
-        <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
-        <Line id="notify-open" icon="bell" note={needsHelp(now) ? 'Needs attention' : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
-        <Line id="settings-privacy" icon="lock" onClick={() => go('privacy')}>Privacy</Line>
-        <Line id="settings-storage" icon="folder" onClick={() => go('storage')}>Storage and data</Line>
+      <section className={`me-hero k${me.look?.colour ?? hue(me.username)}`}>
+        <Button id="settings-profile" className="me-card" onClick={() => go('profile')}>
+          <Avatar photo={me.photo} seed={me.username} />
+          <span className="row-main"><strong className="cut" dir="auto">{me.name}</strong><small className="cut" dir="auto">{me.about || `@${me.username}`}</small><span className="me-edit"><Icon name="edit" />Edit profile</span></span>
+        </Button>
+        <MoodPick />
+      </section>
+      <div className="lines group">
+        <Line id="settings-look" icon="sun" tone={300} note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
+        <Line id="notify-open" icon="bell" tone={55} note={needsHelp(now) ? <b className="alert">Needs attention</b> : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
+        <Line id="settings-privacy" icon="lock" tone={155} note={locked ? 'App lock on' : ''} onClick={() => go('privacy')}>Privacy</Line>
+        <Line id="settings-storage" icon="folder" tone={255} onClick={() => go('storage')}>Storage and data</Line>
       </div>
-      <div className="lines">
-        <Line id="starred" icon="star" note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
-        {me.isAdmin && <Line id="admin" icon="shield" note={server.reports ? `${server.reports} new ${server.reports === 1 ? 'report' : 'reports'}` : ''}
+      <div className="lines group">
+        <Line id="starred" icon="star" tone={80} note={starred || ''} onClick={() => set({ settings: null, info: { view: 'starred' } })}>Starred messages</Line>
+        {me.isAdmin && <Line id="admin" icon="shield" tone={350} note={server.reports ? <b className="alert">{server.reports} new {server.reports === 1 ? 'report' : 'reports'}</b> : ''}
           onClick={() => set({ settings: null, info: { view: 'admin' } })}>Admin</Line>}
         <Install className="line-install" />
-        <Line id="settings-about" icon="info" note={__VERSION__} onClick={() => go('about')}>About</Line>
+        <Line id="settings-about" icon="info" tone={220} note={shortVersion(__VERSION__)} onClick={() => go('about')}>About</Line>
+        <Line id="logout" icon="exit" tone={25} danger onClick={() => void logout()}>Log out</Line>
       </div>
-      <div className="lines"><Line id="logout" icon="exit" danger onClick={() => void logout()}>Log out</Line></div>
     </>
   );
 }
@@ -141,16 +144,17 @@ function MoodPick() {
   const me = useMe();
   const now = useApp((s) => moodNow(s.me?.mood));
   const [lasts, setLasts] = useState(() => { const until = now && me.mood!.until; return until === null && now ? 2 : until && until - Date.now() <= HOUR ? 0 : 1; });
+  const until = me.mood?.until;
   const pick = (id: MoodId | null, i = lasts) => {
     const time = LASTS[i]![1];
     setMood(id && { id, until: time && Date.now() + time }).catch((e: unknown) => toast(errorText(e)));
   };
   return (
     <section className="mood" aria-label="Your mood">
-      <h3>How are you today?</h3>
+      <h3 aria-live="polite">{now ? <><strong>{MOODS[now]}</strong>{until ? ` until ${clock(until)}` : ' until you change it'}</> : 'How are you today?'}</h3>
       <div className="mood-tiles" role="group" aria-label="Mood">
         {([null, ...Object.keys(MOODS)] as (MoodId | null)[]).map((id) => (
-          <Button key={id ?? 'none'} data-mood={id ?? 'none'} aria-pressed={now === id} onClick={() => { if (now !== id) pick(id); }}><Avatar seed={me.username} look={me.look} mood={id} /><span>{id ? MOODS[id] : 'No mood'}</span></Button>
+          <Button key={id ?? 'none'} data-mood={id ?? 'none'} aria-pressed={now === id} aria-label={id ? MOODS[id] : 'No mood'} title={id ? MOODS[id] : 'No mood'} onClick={() => { if (now !== id) pick(id); }}><Avatar seed={me.username} look={me.look} mood={id} /></Button>
         ))}
       </div>
       {now && <fieldset id="mood-lasts" className="segments"><legend>Show it for</legend>

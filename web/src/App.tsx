@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Camera } from './dialogs/Camera';
 import { CharacterMaker } from './dialogs/Character';
 import { Confirm } from './dialogs/Confirm';
@@ -11,6 +11,7 @@ import { Viewer } from './dialogs/Viewer';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
+import { NoteMaker, NoteView } from './dialogs/Note';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
@@ -20,16 +21,25 @@ import { Auth } from './screens/Auth';
 import { ChatView } from './screens/ChatView';
 import { Sidebar } from './screens/Sidebar';
 import { useApp } from './state/store';
+import { session } from './lib/local';
+import { HomeGhost } from './ui/Ghost';
 
 export function App() {
   const phase = useApp((s) => s.phase);
+  const [late, setLate] = useState(false); // login hai magar list abhi nahi aayi: logo ki jagah home ka saaya
+  useEffect(() => {
+    if (phase !== 'boot' || !session.get()) return;
+    const t = setTimeout(() => setLate(true), 350);
+    return () => clearTimeout(t);
+  }, [phase]);
+  const ghost = late && phase === 'boot';
   useLayoutEffect(() => {
-    document.getElementById('boot')!.hidden = phase !== 'boot';
+    document.getElementById('boot')!.hidden = phase !== 'boot' || ghost;
     if (phase === 'boot') return;
     document.documentElement.dataset.ready = ''; // theme.js ko: app chal pari
     sessionStorage.removeItem('baithak.boot');
-  }, [phase]);
-  return <>{phase === 'auth' && <Auth />}{phase === 'app' && <Main />}<Confirm /></>;
+  }, [phase, ghost]);
+  return <>{ghost && <HomeGhost />}{phase === 'auth' && <Auth />}{phase === 'app' && <Main />}<Confirm /></>;
 }
 
 function Main() {
@@ -68,6 +78,8 @@ function Main() {
       <ScheduleMaker />
       <StoryViewer />
       <StoryMaker />
+      <NoteView />
+      <NoteMaker />
       <Settings />
       <CharacterMaker />
       <AddContact />

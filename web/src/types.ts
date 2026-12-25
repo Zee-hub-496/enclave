@@ -56,7 +56,7 @@ export interface Item {
 }
 
 export interface Member { username: string; read: number; delivered: number }
-export interface Typing { kind: 'text' | 'voice'; until: number }
+export interface Typing { kind: 'text' | 'voice' }
 
 export interface Chat {
   id: string;
@@ -128,6 +128,7 @@ export interface Story {
   kind: 'text' | 'image' | 'video'; text: string; tint: number; file?: FileInfo; preview: string;
 }
 export interface RawStory extends Sealed { id: number; from: string; ts: number; expires: number; seen: boolean; views?: { username: string; ts: number }[] }
+export interface RawNote extends Sealed { id: number; chat: string; from: string; ts: number; edited: boolean; letter?: Sealed; marks: (Sealed & { from: string })[] }
 export interface Stub { username: string; name: string; ts?: number }
 
 // ---------- server ke jawab ----------
@@ -170,6 +171,8 @@ export type FreshList = Omit<MeResponse, 'me' | 'members' | 'chats'> & {
 export type ServerEvent =
   | { type: 'members' }
   | { type: 'stories' }
+  | { type: 'note'; chat: string; note: RawNote }
+  | { type: 'note-gone'; chat: string; id: number }
   | { type: 'chats' }
   | { type: 'presence'; username: string; online: boolean; lastSeen?: number }
   | { type: 'message'; message: RawMessage }
