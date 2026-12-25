@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
@@ -33,9 +33,19 @@ export const swipeSign = () => {
   return el;
 };
 
+/** Group mein kis ka kaun sa rang. Aamne saamne ki chat mein khaali. */
+export const Tints = createContext<ReadonlyMap<string, number>>(new Map());
+/** Jis ka rang group mein tay hai us ki class, warna khaali. own: khud likhne wala. */
+export function useTint(who: string | undefined) {
+  const tint = useContext(Tints).get(who ?? '');
+  return tint === undefined ? '' : ` tinted k${tint}`;
+}
+
 interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean }
 export const MessageRow = memo(function MessageRow({ item, first, last, status, group }: Props) {
   const me = useMe();
+  const tint = useTint(item.from);
+  const quoteTint = useTint(item.content?.reply?.from);
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const mine = item.from === me.username;
@@ -82,7 +92,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
 
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
@@ -90,7 +100,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       <div className={`bubble${c?.text && isRtl(c.text) ? ' rtl' : ''}`} ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
-        {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
+        {c?.reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
@@ -276,7 +286,7 @@ const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
 const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
 function shapeOf(file: FileInfo): React.CSSProperties {
   const [w, h] = [limit(file.w), limit(file.h)];
-  return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+  return { width: `calc(${Math.max(120, Math.min(380, w, (420 * w) / h))}px * var(--pic, 1))`, maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
 }
 /** Chat mein nazar aane wali ho to true, aur phir true hi rehta hai. Aik screen pehle se, taake pohanchne tak photo tayar ho. */
 function useNear(el: React.RefObject<HTMLElement | null>, skip: boolean) {

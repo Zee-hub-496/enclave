@@ -407,6 +407,9 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .body a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .body.big { margin-left: -6px; font-size: 76px; line-height: 1.1; letter-spacing: 0; }
 .broken { color: var(--soft); }
+/* group: har shakhs ka naam, bubble aur us ka hawala us ke apne rang mein */
+.theirs.tinted .bubble { background: color-mix(in oklab, var(--body) var(--tint-them, 15%), var(--sheet)); } [data-dark] { --tint-them: 17%; } .tinted > .bubble > .sender { color: var(--say); } .tinted > .avatar.face.who { --body: inherit; }
+.bubble .quote.tinted { border-left-color: var(--say); } .bubble .quote.tinted strong { color: var(--say); font-weight: 700; }
 .sticker { width: 168px; height: 170px; max-width: 100%; margin: 2px 0 2px -6px; stroke: none; fill: #1e2547; }
 .meta { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 -2px 0 16px; font-size: calc(12.5px * var(--text)); line-height: 17px; white-space: nowrap; font-weight: 400; letter-spacing: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
 .meta.room { display: inline-flex; visibility: hidden; margin-left: 10px; height: 1px; vertical-align: baseline; user-select: none; } .meta.snug { position: absolute; right: 12px; bottom: 5px; margin-left: 0; }
@@ -473,11 +476,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .file.full .ring > span { color: var(--say); animation: rise .3s var(--glide); }
 .file .row-main { font-size: calc(17px * var(--text)); font-weight: 500; line-height: 1.3; } .file small { font-variant-numeric: tabular-nums; font-size: calc(14.5px * var(--text)); font-weight: 400; color: var(--soft); }
 
-.reactions { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 2px; } .mine .reactions { justify-content: flex-end; }
-.reactions button { padding: 4px 9px 2px; background: var(--field); color: var(--ink); font-size: calc(17px * var(--text)); line-height: 22px; }
-.reactions .own { box-shadow: inset 0 0 0 2.5px var(--say); }
-.reactions .fresh { animation: react .32s var(--glide); }
-@keyframes react { from { transform: scale(0); } 65% { transform: scale(1.2); } }
+.reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
+.reactions button { padding: 3px 8px 1px; border-radius: 13px; background: var(--sheet); color: var(--ink); font-size: calc(16px * var(--text)); line-height: 21px; box-shadow: 0 1px 3px color-mix(in oklab, var(--ink) 22%, transparent); }
+.reactions .own { box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--say) 70%, var(--sheet)), 0 1px 3px color-mix(in oklab, var(--ink) 22%, transparent); }
+.reactions .fresh { animation: react .5s var(--glide); }
+@keyframes react { from { transform: scale(0) rotate(-25deg); } 45% { transform: scale(1.45) translateY(-7px) rotate(9deg); } 70% { transform: scale(.92) rotate(-3deg); } }
+/* bubble ke kone par chipki hui. Waqt daayin taraf hai, is liye yeh hamesha baayin taraf. */
+.message > .bubble:has(~ .reactions):not(:has(> .sticker, > .body.big, > .poll, > .game)) { padding-bottom: 13px; } .message > .bubble:has(~ .reactions) > .meta.snug { bottom: 14px; }
+.message > .bubble:not(:has(> .sticker, > .body.big, > .poll, > .game)) ~ .reactions { position: relative; z-index: 1; width: fit-content; margin: -12px 10px 3px; }
 .tools { position: absolute; top: 0; left: calc(100% + 4px); display: flex; opacity: 0; transition: opacity .12s; } .mine .tools { left: auto; right: calc(100% + 6px); }
 .tools button { width: 32px; height: 30px; display: grid; place-items: center; color: var(--soft); } .tools button:hover { color: var(--ink); background: var(--hover); }
 .tools svg { width: 19px; height: 19px; }
@@ -755,6 +761,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 
 /* chauri screen: maloomat kamre ke sath, usi ke rang mein */
 .app.beside { padding-right: 372px; }
+@media (min-width: 1500px) {
+  .open { --pic: 1.18; } .messages { margin-inline: max(-20px, (100% - 1040px) / 2); } .composer, .context { --edge: max(clamp(20px, 7%, 96px), (100% - 1000px) / 2); }
+  .bubble { padding: 9px 15px 6px; font-size: calc(18px * var(--text)); } .meta { font-size: calc(13.5px * var(--text)); } .album { width: min(450px, 100%); } .open .to-end { right: max(18px, (100% - 1000px) / 2 - 62px); }
+}
 .page.right.beside { background: var(--deep); position: fixed; z-index: 4; inset: 0 0 0 auto; width: 372px; box-shadow: none; }
 .beside .info-head { background: none; padding-top: 10px; } .beside .shots button { background: var(--field); }
 

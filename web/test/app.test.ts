@@ -15,7 +15,7 @@ import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, sameAlbum, statusOf, tellers, tintOf } from '../src/state/select';
+import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf } from '../src/state/select';
 import { newChat } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
@@ -539,5 +539,36 @@ describe('likhai ka rukh', () => {
   it('pehla harf faisla karta hai, ginti aur nishan nahi', () => {
     for (const t of ['السلام علیکم', '5 بجے ملتے ہیں', '😂 کیا بات ہے', '"کل" ok?', 'ﷺ']) expect(isRtl(t), t).toBe(true);
     for (const t of ['Kal milte hain', '👍', '', '123', 'ok کل', '@ali السلام', 'été', 'https://a.com کل']) expect(isRtl(t), t).toBe(false);
+  });
+});
+
+describe('group ke rang', () => {
+  const me = { username: 'ali' } as Me;
+  const person = (username: string, colour?: number) => [username, { username, name: username, look: colour === undefined ? null : { colour } } as Person] as const;
+  const group = (...names: string[]) => ({ id: 'g', members: new Map(names.map((u) => [u, { read: 0, delivered: 0 }])) }) as unknown as Chat;
+  it('do logon ka aik hi rang ho to bhi group mein alag alag dikhte hain, aur main ginti mein nahi', () => {
+    const got = readTints(groupTints({ me, people: new Map([person('omar', 6), person('sara', 6)]) }, group('ali', 'omar', 'sara')));
+    expect(got.get('omar')).toBe(6);
+    expect(got.get('sara')).not.toBe(6);
+    expect(got.has('ali')).toBe(false);
+  });
+  it('khud chuna hua rang pehle: baghair chune wala use nahi le sakta', () => {
+    const own = tintOf({ me, people: new Map([person('omar')]) }, 'ali:omar');
+    const got = readTints(groupTints({ me, people: new Map([person('omar'), person('zoya', own)]) }, group('ali', 'omar', 'zoya')));
+    expect(got.get('zoya')).toBe(own);
+    expect(got.get('omar')).not.toBe(own);
+  });
+  it('saat tak sab alag; is se zyada par bhi sab ko rang milta hai', () => {
+    const names = Array.from({ length: 11 }, (_, i) => `dost${i}`);
+    const got = readTints(groupTints({ me, people: new Map(names.map((n) => person(n))) }, group('ali', ...names)));
+    expect(new Set(names.map((n) => got.get(n))).size).toBeGreaterThanOrEqual(7);
+    expect(got.size).toBe(11);
+  });
+  it('kamre ka rang mere messages ka hai: jis ne khud na chuna ho use nahi milta', () => {
+    const room = tintOf({ me, people: new Map() }, 'g');
+    const names = Array.from({ length: 7 }, (_, i) => `dost${i}`);
+    const got = readTints(groupTints({ me, people: new Map(names.map((n) => person(n))) }, group('ali', ...names)));
+    expect([...got.values()]).not.toContain(room);
+    expect(new Set(got.values()).size).toBe(7);
   });
 });
