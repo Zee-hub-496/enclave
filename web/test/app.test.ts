@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
+import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, isRtl, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -533,5 +533,11 @@ describe('message box ka camera', () => {
     expect([nextOf(['a', 'b'], 'a'), nextOf(['a', 'b'], 'b'), nextOf(['a', 'b'], undefined)]).toEqual(['b', 'a', 'a']);
     expect(shotName(new Date(2026, 0, 5, 9, 7, 3))).toBe('photo-20260105-090703.jpg');
     expect(['NotAllowedError', 'NotFoundError', 'NotReadableError'].map((name) => troubleOf({ name }))).toEqual(['blocked', 'missing', 'busy']);
+  });
+});
+describe('likhai ka rukh', () => {
+  it('pehla harf faisla karta hai, ginti aur nishan nahi', () => {
+    for (const t of ['السلام علیکم', '5 بجے ملتے ہیں', '😂 کیا بات ہے', '"کل" ok?', 'ﷺ']) expect(isRtl(t), t).toBe(true);
+    for (const t of ['Kal milte hain', '👍', '', '123', 'ok کل', '@ali السلام', 'été', 'https://a.com کل']) expect(isRtl(t), t).toBe(false);
   });
 });

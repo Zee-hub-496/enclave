@@ -150,3 +150,5 @@ export function linkInfo(link: string): LinkInfo | null {
 // Log aksar poora link paste karte hain, sirf code nahi.
 export const codeFrom = (text: string) => text.trim().split('invite=').at(-1)!;
 export const isUsername = (v: string) => /^[a-z0-9_]{3,20}$/.test(v);
+/** Urdu, Arabi waghera: pehla harf jis rukh ka ho, wohi rukh. Browser ka dir="auto" bhi yehi karta hai. */
+export const isRtl = (text: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(/\p{L}/u.exec(text)?.[0] ?? '');
