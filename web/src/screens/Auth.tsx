@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Keyb
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
 import { lookAt } from '../lib/life';
-import { native, session } from '../lib/local';
+import { session } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { contacts } from '../state/select';
@@ -10,7 +10,7 @@ import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
 import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
 import { useForm } from '../ui/form';
-import { Install } from '../ui/Install';
+import { GetApp } from '../ui/Install';
 import { Crowd, Keeper, type Feel } from './Crowd';
 
 /** Ghalti kis khane ki hai: usi ke neeche likhi jati hai aur wahin le jaya jata hai. */
@@ -156,20 +156,6 @@ async function signup({ invite = '', name = '', username = '', password = '' }) 
   if (code && s.me && !contacts(s).length && !s.me.isAdmin) toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
 }
 
-function AndroidApp() {
-  const [there, setThere] = useState(false);
-  useEffect(() => {
-    if (native || !/Android/.test(navigator.userAgent)) return;
-    fetch('/enclave.apk', { method: 'HEAD' }).then((res) => setThere(res.ok), () => {});
-  }, []);
-  return there && (
-    <div id="apk" className="apk">
-      <a href="/enclave.apk" download>Download the Android app</a>
-      <p className="hint">Includes notifications. If you were sent an invite link, paste it into the app after installing.</p>
-    </div>
-  );
-}
-
 const VIEWS = [['login', 'Log in'], ['signup', 'Create account']] as const;
 export function Auth() {
   const auth = useApp((s) => s.auth);
@@ -204,8 +190,7 @@ export function Auth() {
         <p className="hint promise">{auth === 'signup'
           ? 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
           : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>
-        <AndroidApp />
-        <Install className="apk" />
+        <GetApp />
       </div></div>
     </main>
   );
