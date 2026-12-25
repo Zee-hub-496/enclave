@@ -57,7 +57,7 @@ export interface State extends Ui {
   current: string | null;
   next: string | null; // khirki phailte waqt yeh chat parde ke peeche tayar hoti hai
   drafts: ReadonlyMap<string, Draft>;
-  muted: Readonly<Record<string, boolean>>;
+  muted: Readonly<Record<string, true | number>>; // true: hamesha, number: kab tak
   saved: Readonly<Record<string, number>>;
   stars: Readonly<Record<string, Star>>;
   archived: Readonly<Record<string, number>>;

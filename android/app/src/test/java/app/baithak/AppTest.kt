@@ -45,6 +45,11 @@ class AppTest {
         assertEquals(Unread("ali:sara", "Sara", null, 2, 7), chats[0])
         assertEquals(Unread("g:abc", "Chai", "Omar", 1, 8), chats[2])
         assertEquals("Group", Notifier.parse(json, "[]")[2].title)
+        // Waqt wala mute: muddat baqi ho to khamosh, guzar gayi ho to nahi
+        fun mutedWith(until: Long) = Notifier.parse(json, """[{"id":"g:mute","name":"Shor","group":true,"muted":true,"until":$until}]""")[3].muted
+        assertTrue(mutedWith(System.currentTimeMillis() + 3_600_000))
+        assertFalse(mutedWith(System.currentTimeMillis() - 1000))
+        assertTrue(mutedWith(0))
 
         n.update(chats, appVisible = false)
         fun texts() = shown.map { it.extras.getString("android.title") + "|" + it.extras.getString("android.text") }.toSet()

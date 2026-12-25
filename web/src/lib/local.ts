@@ -27,7 +27,7 @@ function perUser<T>(name: string) {
 export interface GroupInfo { owner: string; version: number; name: string; photo: string | null; members: string[]; admins?: string[]; about?: string }
 export const pins = perUser<string>('pins');        // har dost ki pehli dafa dekhi hui key
 export const groups = perUser<GroupInfo>('groups'); // group ki aakhri sahi maloomat, taake server purani wapas na de sake
-export const muted = perUser<boolean>('muted');
+export const muted = perUser<true | number>('muted'); // true: hamesha; number: is waqt tak (purana data true hai)
 export const front = perUser<number>('front');      // list ke shuru mein lagayi hui chats, aur kab lagayin
 export const saved = perUser<number>('saved');      // jo files is device par utaar li hain, aur kab
 /** Sitara lage message ki apni nakal, sirf meri key se lock. Server ko pata nahi chalta, aur message mit jaye tab bhi yahan rehta hai. */

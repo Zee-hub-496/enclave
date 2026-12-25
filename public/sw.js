@@ -40,13 +40,15 @@ async function local() {
   return new Map((saved ? await saved.json() : []).map((c) => [c.id, c]));
 }
 
+/** Khamosh hai? Waqt wala mute muddat guzarne par khud khatam, chahe app band ho. */
+const quiet = (c) => !!c?.muted && (!c.until || c.until > Date.now());
 async function describe() {
   const res = await fetch('/api/me?brief=1');
   if (!res.ok) return null;
   const data = await res.json();
   const known = await local();
   const names = new Map(data.members.map((m) => [m.username, m.name]));
-  const list = data.chats.filter((c) => c.unread && c.last && !known.get(c.id)?.muted).map((c) => {
+  const list = data.chats.filter((c) => c.unread && c.last && !quiet(known.get(c.id))).map((c) => {
     const sender = names.get(c.last.from) ?? 'Someone';
     const group = c.kind === 'group';
     return {
@@ -55,7 +57,7 @@ async function describe() {
     };
   });
   for (const c of data.chats) {
-    if (!c.asking?.length || known.get(c.id)?.muted) continue;
+    if (!c.asking?.length || quiet(known.get(c.id))) continue;
     list.push({ at: c.askedAt, tag: `join:${c.id}`, title: known.get(c.id)?.name ?? 'Group', body: c.asking.length > 1 ? `${c.asking.length} people want to join` : `${names.get(c.asking[0]) ?? 'Someone'} wants to join` });
   }
   for (const r of data.requests) list.push({ at: r.ts, tag: 'requests', title: 'Enclave', body: `${r.name} wants to add you as a contact` });

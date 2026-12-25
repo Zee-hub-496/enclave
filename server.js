@@ -218,10 +218,17 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     (alive) => { if (!alive && !closing) q('DELETE FROM push_subs WHERE endpoint = ?').run(s.endpoint); },
     () => { if (left) setTimeout(() => { if (!closing) signal(s, left - 1); }, RETRY[left - 1]).unref(); },
   );
+  /** Mute ki fehrist: chat ka naam (hamesha), ya [naam, kab tak]. Purane app sirf naam bhejte hain. */
+  const readMuted = (list) => (Array.isArray(list) ? list : [])
+    .map((m) => (typeof m === 'string' ? [m, 0] : Array.isArray(m) ? [m[0], m[1]] : null))
+    .filter((m) => m && typeof m[0] === 'string' && m[0].length < 60 && Number.isSafeInteger(m[1]) && m[1] >= 0)
+    .slice(0, 1000);
+  /** Muddat guzar gayi ho to khamosh nahi: band app ko bhi waqt par phir khabar milti hai. */
+  const isMuted = (saved, chat) => readMuted(JSON.parse(saved)).some(([id, until]) => id === chat && (!until || until > Date.now()));
   const wake = (username, chat) => {
     const awake = [...(sockets.get(username) ?? [])].filter((ws) => !ws.background);
     for (const s of q('SELECT * FROM push_subs WHERE username = ?').all(username)) {
-      if (JSON.parse(s.muted).includes(chat)) continue;
+      if (isMuted(s.muted, chat)) continue;
       // Jis device par app khuli hai usay ishara nahi chahiye. Magar connection chup chaap mara hua bhi ho sakta hai:
       // jab tak device kuch na bole, chat yaad rakhte hain, aur connection toota nikle to ishara tab jata hai.
       const here = awake.filter((ws) => ws.sessionHash.equals(s.session));
@@ -1029,7 +1036,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     'POST /api/push'({ me, req, body }) {
-      const muted = Array.isArray(body.muted) ? body.muted.filter((id) => typeof id === 'string' && id.length < 60).slice(0, 1000) : [];
+      const muted = readMuted(body.muted);
       if (typeof body.endpoint !== 'string' || !isPushEndpoint(body.endpoint)) fail(400, 'bad_request');
       q('INSERT OR REPLACE INTO push_subs VALUES (?, ?, ?, ?, ?)')
         .run(body.endpoint, sessionHash(req), me.username, `https://${new URL(req.headers.origin).hostname}`, JSON.stringify(muted));

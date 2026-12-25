@@ -1,10 +1,11 @@
 // Notifications: Android service, service worker, aur khuli hui browser tab.
-import { native } from '../lib/local';
+import { muted, native } from '../lib/local';
+import { endedMutes, muteList, nextMuteEnd } from '../lib/mute';
 import { hasMouse } from '../lib/motion';
 import { api } from '../lib/net';
 import { unsent } from './outbox';
 import { titleOf } from './select';
-import { get, useApp } from './store';
+import { get, set, useApp } from './store';
 
 export function notifyBrowser(tag: string, title: string, body: string) {
   // Computer par khirki saamne ho magar kaam kisi aur khirki mein: tab bhi. Jahan push chalti hai wahan yeh kaam push ka hai.
@@ -23,7 +24,7 @@ export const pushOn = () => on;
 function tell() {
   const s = get();
   if (!s.me || (!native && !on)) return;
-  const list = JSON.stringify([...s.chats.values()].map((c) => ({ id: c.id, name: titleOf(s, c), group: c.kind === 'group', muted: !!s.muted[c.id] })));
+  const list = JSON.stringify([...s.chats.values()].map((c) => ({ id: c.id, name: titleOf(s, c), group: c.kind === 'group', muted: !!s.muted[c.id], until: typeof s.muted[c.id] === 'number' ? s.muted[c.id] : 0 })));
   if (list === told) return;
   told = list;
   if (native) return native.chats(list);
@@ -43,7 +44,7 @@ export function watchChats() {
 async function sendPush() {
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
   const s = get();
-  if (sub && s.me) await api('push', { endpoint: sub.endpoint, muted: Object.keys(s.muted) });
+  if (sub && s.me) await api('push', { endpoint: sub.endpoint, muted: muteList(s.muted) });
   return !!sub;
 }
 export async function keepPush() {
@@ -117,4 +118,27 @@ export function watchWorker() {
   navigator.serviceWorker.addEventListener('message', (e: MessageEvent<{ open?: unknown }>) => {
     if (typeof e.data?.open === 'string') window.baithak.open(e.data.open);
   });
+}
+
+// ---------- waqt wala mute ----------
+let muteTimer = 0;
+/** Jin chats ki muddat guzar gayi unhein khol do, aur agli muddat par phir dekho. Phone so jaye to timer ruk jata hai: wapas aane par bhi. */
+function sweepMutes() {
+  clearTimeout(muteTimer);
+  const s = get();
+  if (!s.me) return;
+  const now = Date.now();
+  const gone = endedMutes(s.muted, now);
+  if (gone.length) {
+    let all = s.muted;
+    for (const id of gone) all = muted.set(s.me.username, id, undefined);
+    return set({ muted: all }); // badalne par neeche wala subscribe phir bulata hai
+  }
+  const next = nextMuteEnd(s.muted, now);
+  if (next !== null) muteTimer = window.setTimeout(sweepMutes, Math.min(next - now + 500, 2 ** 31 - 1));
+}
+export function watchMutes() {
+  useApp.subscribe((s, was) => { if (s.muted !== was.muted || s.me !== was.me) sweepMutes(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sweepMutes(); });
+  sweepMutes();
 }

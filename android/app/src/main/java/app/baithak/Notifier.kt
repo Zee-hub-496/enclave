@@ -136,7 +136,8 @@ class Notifier(private val context: Context) {
                 val last = c.optJSONObject("last")
                 val sender = names[last?.optString("from").orEmpty()]
                 val title = local[id]?.getString("name") ?: (if (group) "Group" else sender) ?: "Enclave"
-                val muted = local[id]?.getBoolean("muted") ?: false
+                // Waqt wala mute ("until") muddat guzarne par khud khatam, chahe app band ho.
+                val muted = local[id]?.let { it.optBoolean("muted") && it.optLong("until").let { until -> until == 0L || until > System.currentTimeMillis() } } ?: false
                 // Group chalane wale ko: link se aaye log jo manzoori chahte hain.
                 val asking = c.optJSONArray("asking")?.let { a ->
                     val text = if (a.length() == 1) "${names[a.getString(0)] ?: "Someone"} wants to join" else "${a.length()} people want to join"

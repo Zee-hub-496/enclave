@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, hasFile, photoUrl } from '../lib/media';
 import { deviceName } from '../lib/format';
+import { MUTE_FOR, muteText } from '../lib/mute';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, muteChat, unmute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
@@ -70,12 +71,17 @@ function ChatInfo({ id }: { id: string }) {
   const title = useApp((s) => (chat ? titleOf(s, chat) : ''));
   const photo = useApp((s) => (chat ? photoOf(s, chat) : null));
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
-  const muted = useApp((s) => !!s.muted[id]);
+  const muted = useApp((s) => s.muted[id]);
+  const [muting, setMuting] = useState(false); // kitni der ke liye
   const online = !!person?.online;
   const tint = useApp((s) => tintOf(s, id));
   if (!chat || (chat.kind === 'direct' && !person)) return null;
   const mute = (
-    <Button className="line" role="switch" aria-checked={muted} onClick={() => toggleMute(id)}><Icon name="mute" /><span>Mute notifications</span><i className="switch" /></Button>
+    <>
+      <Button className="line" role="switch" aria-checked={!!muted} aria-expanded={muted ? undefined : muting} onClick={() => (muted ? unmute(id) : setMuting(!muting))}>
+        <Icon name="mute" /><span>Mute notifications{muted && <small className="mute-until">{muteText(muted, Date.now())}</small>}</span><i className="switch" /></Button>
+      {muting && !muted && <div className="mute-choices">{MUTE_FOR.map(([label, ms]) => <Button key={label} className="line" onClick={() => { muteChat(id, ms); setMuting(false); }}><Icon name="clock" /><span>{label}</span></Button>)}</div>}
+    </>
   );
   return (
     <Page title={person ? 'Contact info' : 'Group info'}>

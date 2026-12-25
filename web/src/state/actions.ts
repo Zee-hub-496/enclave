@@ -1,5 +1,6 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
 import { hasLive } from '../lib/camera';
+import { muteFrom } from '../lib/mute';
 import * as crypt from '../lib/crypto';
 import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
@@ -493,8 +494,12 @@ export const WALLPAPERS: [string, string][] = [['', 'None'], ['dots', 'Dots'], [
 export function setWallpaper(chat: string, name: string) {
   set({ walls: wallpapers.set(myself().username, chat, name || undefined) });
 }
-export function toggleMute(id: string) {
-  set({ muted: muted.set(myself().username, id, get().muted[id] ? undefined : true) });
+/** ms: kitni der (null: hamesha). Muddat guzarne par watchMutes khud khol deta hai. */
+export function muteChat(id: string, ms: number | null) {
+  set({ muted: muted.set(myself().username, id, muteFrom(ms, Date.now())) });
+}
+export function unmute(id: string) {
+  set({ muted: muted.set(myself().username, id, undefined) });
 }
 
 // ---------- photo chunna ----------

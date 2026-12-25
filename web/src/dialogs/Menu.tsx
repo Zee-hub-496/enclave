@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { hasMouse, onPhone, toast } from '../lib/motion';
-import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, phoneCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar, copyMessageLink } from '../state/actions';
+import { MUTE_FOR } from '../lib/mute';
+import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, phoneCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, muteChat, unmute, toggleStar, copyMessageLink } from '../state/actions';
 import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
@@ -102,6 +103,7 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
   const markedOn = useApp((s) => !!s.marked[id]);
   const person = useApp((s) => (chat ? peer(s, chat) : undefined));
   const locked = useApp((s) => !chat || !!blockedBy(s, chat));
+  const [muting, setMuting] = useState(false); // kitni der ke liye, chunne ki fehrist
   if (!chat) return null;
   const info = () => set({ info: { view: 'chat', chat: id } });
   const owner = chat.owner === me.username;
@@ -117,7 +119,13 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
       <Act icon="folder" onClick={() => set(Object.keys(get().folders).length ? { filing: id } : { folder: { id: null, chat: id } })}>Add to folder</Act>
       <Act icon="one" onClick={() => markUnread(id)}>{markedOn ? 'Mark as read' : 'Mark as unread'}</Act>
       <Act icon="inbox" onClick={() => toggleArchive(id)}>{stored ? 'Unarchive chat' : 'Archive chat'}</Act>
-      <Act icon="mute" onClick={() => toggleMute(id)}>{quiet ? 'Turn notifications on' : 'Mute notifications'}</Act>
+      {quiet ? <Act icon="mute" onClick={() => unmute(id)}>Turn notifications on</Act>
+        : <Button aria-expanded={muting} onClick={() => setMuting(!muting)}><Icon name="mute" />Mute notifications</Button>}
+      {muting && !quiet && (
+        <div className="remind-choices">
+          {MUTE_FOR.map(([label, ms]) => <Act key={label} icon="clock" onClick={() => muteChat(id, ms)}>{label}</Act>)}
+        </div>
+      )}
       {!inside && <Act icon="eye" onClick={info}>{chat.kind === 'group' ? 'Group info' : 'Contact info'}</Act>}
       <Act icon="save" onClick={() => void exportChat(id)}>Export chat</Act>
       <Act icon="bin" danger onClick={() => void clearChat(id)}>Clear chat</Act>

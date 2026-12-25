@@ -190,6 +190,16 @@ test('push: khali ishara, sirf band device ko, sirf asli push services par', asy
   await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: ['ali:sara'] });
   await say();
   assert.deepEqual(mine(), []);
+  // Waqt wala mute: muddat baqi ho to khamosh, guzar jaye to app band hone par bhi khabar phir aati hai
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: [['ali:sara', Date.now() + 3_600_000]] });
+  await say();
+  assert.deepEqual(mine(), []);
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: [['ali:sara', Date.now() - 1000]] });
+  await say();
+  assert.equal(mine().length, 1);
+  await sara.call('push', { endpoint: 'https://web.push.apple.com/s1', muted: [['ali:sara', 'kal'], ['x'.repeat(80), 0], 7] }); // ghalat shakal: chhor di jati hai
+  await say();
+  assert.equal(mine().length, 1);
   await sara.call('push', { endpoint: 'https://web.push.apple.com/gone', muted: [] });
   await say(); mine();
   await until(() => app.db.prepare('SELECT COUNT(*) n FROM push_subs').get().n === 1);
