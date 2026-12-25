@@ -8,11 +8,11 @@ import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
 import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
-import { forward, sendTextTo } from '../state/outbox';
+import { forward, react, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
-import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
+import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, reactionView, relationOf, tintOf, titleOf } from '../state/select';
 import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -55,6 +55,7 @@ function View({ info }: { info: InfoView }) {
     case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
+    case 'reactions': return <ReactionList chatId={info.chat} cid={info.cid} />;
   }
 }
 const Sheet = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -484,6 +485,40 @@ function MessageInfo({ chatId, cid }: { chatId: string; cid: string }) {
         </section>
       ))}
       {me.noReceipts && <p className="hint info-hint">You turned off read receipts, so you cannot see who read your messages.</p>}
+    </Sheet>
+  );
+}
+
+// ---------- reactions: kis ne kya lagaya ----------
+/** Upar har emoji ka khana (aur "All"), neeche log. Apni reaction sab se upar, dabane par hat jati hai. */
+function ReactionList({ chatId, cid }: { chatId: string; cid: string }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
+  const [pick, setPick] = useState<string | null>(null); // null: sab
+  const list = item?.reactions ?? [];
+  if (!item?.id || !list.length) return <Sheet title="Reactions"><p className="hint info-hint">No reactions on this message.</p></Sheet>;
+  const { kinds, chosen, people: shown } = reactionView(list, me.username, pick);
+  const remove = async (emoji: string) => {
+    await react(item, emoji); // wohi emoji dobara: hat jati hai
+    if (list.length === 1) close();
+  };
+  return (
+    <Sheet title="Reactions">
+      <div id="reaction-tabs" className="filters reaction-tabs" role="group" aria-label="Filter reactions">
+        <Button aria-pressed={!chosen} onClick={() => setPick(null)}>All {list.length}</Button>
+        {kinds.map(({ emoji, count }) => <Button key={emoji} aria-pressed={chosen === emoji} aria-label={`${emoji}, ${count}`} onClick={() => setPick(emoji)}>{emoji} {count}</Button>)}
+      </div>
+      <section className="lines">
+        {shown.map((r) => (
+          <div key={r.from} className="reacted">
+            <PersonLine person={{ username: r.from, name: r.mine ? 'You' : personName({ me, people }, r.from) }} />
+            {r.mine
+              ? <Button className="reacted-emoji" aria-label={`Remove your reaction ${r.emoji}`} onClick={() => void remove(r.emoji)}><span>{r.emoji}</span><small>Tap to remove</small></Button>
+              : <span className="reacted-emoji" aria-label={r.emoji}><span>{r.emoji}</span></span>}
+          </div>
+        ))}
+      </section>
     </Sheet>
   );
 }

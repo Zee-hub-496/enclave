@@ -6,9 +6,9 @@ import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, react, resend, vote } from '../state/outbox';
+import { cancelSend, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
-import { get, myself, useApp, useMe } from '../state/store';
+import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { autoOn } from '../lib/auto';
 import { useAutoFetch } from '../state/auto';
@@ -210,6 +210,7 @@ function Poll({ item }: { item: Item }) {
   );
 }
 
+/** Reactions ke dabbe. Dabane par fehrist: kis ne kya lagaya. Apna lagana menu ya do dafa dabane se. */
 export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
@@ -221,7 +222,7 @@ export function Reactions({ item, before }: { item: Item; before?: Reaction[] })
         const names = who.map((u) => personName({ me, people }, u)).join(', ');
         const more = !!before && before.filter((r) => r.emoji === emoji).length < who.length;
         return (
-          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} onClick={() => void react(item, emoji)}>
+          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} onClick={() => set({ info: { view: 'reactions', chat: item.chat, cid: item.cid } })}>
             {who.length > 1 ? `${emoji} ${who.length}` : emoji}</Button>
         );
       })}
