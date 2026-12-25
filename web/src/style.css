@@ -177,6 +177,14 @@ label input { color: var(--ink); font-weight: 500; }
 .offline i { width: 12px; height: 11px; background: #b87400; -webkit-mask: var(--pent); mask: var(--pent); animation: blink .9s infinite alternate; }
 .chats { --high: 158px; position: relative; isolation: isolate; flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 14px 22px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: calc(var(--high) + 56px * var(--text)); grid-auto-flow: dense; align-content: start; gap: 22px 18px; }
 .row-chat { position: relative; min-width: 0; transform-origin: 0 0; display: grid; align-content: start; gap: 9px; border-radius: 0; }
+/* Ungli ke ishare: list ko kheench kar taaza, qatar khiskana. Browser ka apna "kheench kar reload" nahi chalta. */
+.chats, .stories { overscroll-behavior-y: contain; }
+.pull-sign { position: absolute; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top) + 96px); display: grid; place-items: center; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: var(--field); color: var(--soft); opacity: 0; transform: translateY(calc(var(--pull, 0px) - 40px)); pointer-events: none; }
+.pull-sign svg { width: 20px; height: 20px; transition: transform .15s; }
+.side.pulling .pull-sign { opacity: 1; } .side.pull-ready .pull-sign { color: var(--accent); } .side.pull-ready .pull-sign svg { transform: rotate(180deg); }
+.side.pulling .chats, .side.pulling .stories { transform: translateY(var(--pull)); }
+.row-sign { position: absolute; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; color: var(--soft); opacity: 0; pointer-events: none; }
+.row-sign.right { left: -38px; } .row-sign.left { right: -38px; } .row-sign.ready { color: var(--accent); } .row-sign svg { width: 22px; height: 22px; }
 .row-chat .avatar, .niche { width: 100%; height: var(--high); }
 .row-chat .avatar > svg, .row-chat .avatar img { transition: transform .32s var(--hop); }
 .row-chat:hover .avatar > svg { transform: translateY(-7px); } .row-chat:active .avatar > svg { transform: scale(.95, .9); transform-origin: 50% 100%; } .row-chat:hover img { transform: scale(.94); }
