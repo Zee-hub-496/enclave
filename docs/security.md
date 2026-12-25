@@ -52,7 +52,7 @@ Known limits:
 - If strangers can join, you are the operator of a public service. You handle reports and any legal requests about it.
 - Someone removed from a group cannot read new messages, but may keep what they already saw.
 - Anyone holding an unlocked phone or a logged-in browser can read the chats there.
-- **In a browser**, the app's code comes from the server (not so in the Android app). Someone who takes over the server could change that code to capture **future** messages.
+- **In a browser**, the app's code comes from the server. Someone who takes over the server could change that code to capture **future** messages.
 - There is no forward secrecy: if a key is stolen, old messages still on the server can be opened with it. Signal is stronger here.
 - A view-once photo can still be copied with a screenshot, another camera or a changed app. A photo that someone never opens stays on the server until messages are deleted, and backups may keep the encrypted file for some days.
 - Disappearing messages are cleared from the server every 10 minutes, so one can stay up to 10 minutes longer than its timer. Someone may also have copied, exported or starred it before then.
