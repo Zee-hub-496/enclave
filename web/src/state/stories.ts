@@ -93,6 +93,7 @@ export async function deleteStory(story: Story) {
 }
 
 export const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
+export const STORY_FILES = 'image/*,video/mp4,video/webm,video/quicktime,video/3gpp';
 export interface NewStory { cid: string; text: string; tint: number; photo: File | null; hidden: readonly string[] }
 const sent = new Map<string, { source: File; file: FileInfo; preview: string }>(); // dobara koshish par file phir se upload na ho
 export async function shareStory({ cid, text, tint, photo, hidden }: NewStory) {
