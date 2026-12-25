@@ -419,6 +419,9 @@ export function checkPin(pin: string) {
   const lock = appLock.get();
   return !!lock && crypt.pinHash(pin, lock.salt).hash === lock.hash;
 }
+export function lockNow() {
+  if (appLock.get()) set({ pin: false, locked: true });
+}
 export function removePin() {
   appLock.clear();
   set({ locked: false });
