@@ -26,3 +26,11 @@ export const rowAction = (way: 'left' | 'right') => (way === 'right' ? 'unread' 
 
 /** Wapas jane ka ishara sirf kinare se, aur itna khiskane par: screen ka teesra hissa, zyada se zyada 120 px. */
 export const backAt = (width: number) => Math.min(120, width * 0.3);
+
+/** Ek dabana: jaldi utha (250 ms se kam) aur ungli tiki rahi (12 px se kam hili). */
+export const isTap = (ms: number, moved: number) => ms < 250 && moved < 12;
+/** Do dabane ek ishara: 320 ms ke andar aur takreeban usi jagah (30 px). */
+export const isDoubleTap = (gap: number, apart: number) => gap < 320 && apart < 30;
+
+/** Neeche wala dabba itna neeche kheenchne par band: us ki unchai ka 30%, zyada se zyada 140 px. */
+export const closesAt = (height: number) => Math.min(140, height * 0.3);

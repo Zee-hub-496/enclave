@@ -1,12 +1,12 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
-import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
+import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, resend, vote } from '../state/outbox';
+import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
@@ -27,12 +27,14 @@ function usePrevious<T>(value: T) {
 
 /** Computer par menu wahin khulta hai jahan click hua. Keyboard se khule to click ki jagah nahi hoti. */
 export const spot = (e: { clientX: number; clientY: number }, el: Element) => (e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(el));
-export const swipeSign = () => {
+export const swipeSign = (icon: IconName = 'reply') => {
   const el = Object.assign(document.createElement('span'), { className: 'swipe' });
   el.append(document.querySelector('#seek-open svg')!.cloneNode(true));
-  el.querySelector('use')!.setAttribute('href', '#i-reply');
+  el.querySelector('use')!.setAttribute('href', `#i-${icon}`);
   return el;
 };
+/** Do dafa dabane par yeh dil. Dobara do dafa dabao to wapas. */
+export const LOVE = '❤️';
 
 /** Group mein kis ka kaun sa rang. Aamne saamne ki chat mein khaali. */
 export const Tints = createContext<ReadonlyMap<string, number>>(new Map());
@@ -76,6 +78,19 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       const i = now();
       const chat = get().chats.get(item.chat);
       if (i?.id && i.content && !i.content.deleted && chat && !blockedBy(get(), chat)) replyTo(i);
+    }, off.signal, {
+      // Apna message baayein khiskao: Message info (kis ne parha), jaise menu mein.
+      sign: () => swipeSign('eye'),
+      can: () => { const i = now(); return !choosing() && !!i?.id && i.from === myself().username && !i.content?.deleted; },
+      action: () => set({ info: { view: 'message', chat: item.chat, cid } }),
+    });
+    onDoubleTap(el, () => {
+      const i = now();
+      const chat = get().chats.get(item.chat);
+      if (choosing() || !i?.id || !i.content || i.content.deleted || !chat || blockedBy(get(), chat)) return;
+      navigator.vibrate?.(12);
+      if (bubble.current && i.reactions.find((r) => r.from === myself().username)?.emoji !== LOVE) burst(bubble.current, LOVE);
+      void react(i, LOVE);
     }, off.signal);
     if (fresh.delete(cid)) {
       messageIn(el, item.from === myself().username);

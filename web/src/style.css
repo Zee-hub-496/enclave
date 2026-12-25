@@ -469,7 +469,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .burst { position: absolute; left: 44px; top: 50%; pointer-events: none; z-index: 3; }
 .burst i { position: absolute; margin: -16px; font-size: 30px; font-style: normal; line-height: 1.2; }
 .swipe { position: absolute; left: -46px; top: 50%; width: 32px; height: 38px; margin-top: -19px; padding-top: 5px; display: grid; place-items: center; color: var(--soft); opacity: 0; }
-.swipe.ready { color: var(--say); }
+.swipe.ready { color: var(--say); } .swipe.left { left: auto; right: -46px; }
 .swipe svg { width: 24px; height: 24px; }
 
 .picture { position: relative; display: block; margin: 3px 0 7px; border-radius: 20px; overflow: hidden; background: var(--deep); }

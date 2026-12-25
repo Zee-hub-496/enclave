@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 import { emojiIn } from './format';
-import { backAt, drag, EDGE, FLING, PULL, SLIDE, wayOf, type Way as Toward } from './gesture';
+import { backAt, closesAt, drag, EDGE, FLING, isDoubleTap, isTap, PULL, SLIDE, wayOf, type Way as Toward } from './gesture';
 
 // Saari harkat (animations) yahan. Jis ne phone mein "reduce motion" chalaya ho us ke liye sab band.
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
@@ -170,43 +170,118 @@ export function zoom(img: HTMLImageElement, from?: DOMRect | null, back = false,
   return Promise.resolve(settled(move(img, back ? [start ?? full, small] : [small, full], { duration: back ? 220 : 340 })));
 }
 
-// Message ko daayein khiskana = jawab dena.
-export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => void, signal: AbortSignal) {
+/** Baayein khiskane ka doosra kaam. can: is waqt yeh message baayein khisak sakta hai? */
+export interface LeftSwipe { sign: () => HTMLElement; action: () => void; can: () => boolean }
+// Message ko daayein khiskana = jawab dena. left ho to baayein khiskana uska kaam.
+export function onSwipe(el: HTMLElement, sign: () => HTMLElement, action: () => void, signal: AbortSignal, left?: LeftSwipe) {
   let start: Spot | null = null;
   let by = 0;
+  let side = 0; // 1 daayein, -1 baayein, 0 abhi faisla nahi
   let icon: HTMLElement | null = null;
   el.addEventListener('touchstart', (e) => {
     const t = e.touches[0]!;
     // Phone par kinare se shuru ho to woh "wapas" ka ishara hai, jawab nahi.
     start = e.touches.length === 1 && !(onPhone() && t.clientX < EDGE) && !(e.target as Element).closest('.wave, video') ? { x: t.clientX, y: t.clientY } : null;
-    by = 0;
+    by = side = 0;
   }, { passive: true, signal });
   el.addEventListener('touchmove', (e) => {
     if (!start) return;
     const t = e.touches[0]!;
     const dx = t.clientX - start.x;
     if (!by && Math.abs(t.clientY - start.y) > 10) { start = null; return; }
-    if (dx < 12 && !by) return;
-    if (!icon) { icon = sign(); el.append(icon); }
-    const was = by;
-    by = Math.max(0.1, Math.min(76, (dx - 12) * 0.62));
+    if (!side) {
+      if (dx >= 12) side = 1;
+      else if (dx <= -12 && left?.can()) side = -1;
+      else return;
+    }
+    if (!icon) { icon = side > 0 ? sign() : left!.sign(); if (side < 0) icon.classList.add('left'); el.append(icon); }
+    const was = Math.abs(by);
+    by = side * Math.max(0.1, Math.min(76, (side * dx - 12) * 0.62));
     el.style.transform = `translateX(${by}px)`;
-    icon.style.opacity = String(Math.min(1, by / 48));
-    icon.classList.toggle('ready', by > 48);
-    if (by > 48 && was <= 48) navigator.vibrate?.(12);
+    icon.style.opacity = String(Math.min(1, Math.abs(by) / 48));
+    icon.classList.toggle('ready', Math.abs(by) > 48);
+    if (Math.abs(by) > 48 && was <= 48) navigator.vibrate?.(12);
   }, { passive: true, signal });
   const end = (e: TouchEvent) => {
     if (!start || !by) { start = null; return; }
-    const go = e.type === 'touchend' && by > 48;
+    const go = e.type === 'touchend' && Math.abs(by) > 48;
+    const toLeft = side < 0;
     move(el, [{ transform: `translateX(${by}px)` }, { transform: 'none' }], { duration: 320, easing: SPRING });
     el.style.transform = '';
     icon?.remove();
     icon = start = null;
-    by = 0;
-    if (go) action();
+    by = side = 0;
+    if (go) (toLeft ? left!.action : action)();
   };
   el.addEventListener('touchend', end, { signal });
   el.addEventListener('touchcancel', end, { signal });
+}
+
+/** Do dafa jaldi jaldi dabana (phone par). Link, button, photo ya awaz par nahi: un ka apna kaam hai. */
+export function onDoubleTap(el: HTMLElement, action: () => void, signal: AbortSignal) {
+  let last: { x: number; y: number; at: number } | null = null;
+  let start: { x: number; y: number; at: number } | null = null;
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]!;
+    start = e.touches.length === 1 && !(e.target as Element).closest('a, button, input, img, video, .wave') ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+  }, { passive: true, signal });
+  el.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0]!;
+    const tap = start && isTap(Date.now() - start.at, Math.hypot(t.clientX - start.x, t.clientY - start.y)) ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
+    start = null;
+    if (!tap) { last = null; return; }
+    if (last && isDoubleTap(tap.at - last.at, Math.hypot(tap.x - last.x, tap.y - last.y))) {
+      last = null;
+      if (e.cancelable) e.preventDefault(); // browser ka apna double-tap zoom ya text chunna nahi
+      action();
+      return;
+    }
+    last = tap;
+  }, { signal });
+}
+
+/** Dabba ya us ke andar ki koi list (jaise group ke log) neeche scroll ho chuki hai: neeche kheenchna phir scroll hai, band karna nahi. */
+function scrolled(from: Element, sheet: HTMLElement) {
+  for (let el: Element | null = from; el; el = el === sheet ? null : el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
+/** Neeche se khulne wala dabba (phone par): upar se neeche kheencho to band. Andar scroll ho raha ho to nahi. */
+export function onPullDown(sheet: HTMLElement, close: () => void, signal: AbortSignal) {
+  let start: { x: number; y: number } | null = null;
+  let way: Toward | null | undefined;
+  let by = 0;
+  const reset = () => {
+    sheet.style.transition = '';
+    sheet.style.transform = '';
+    start = null;
+    way = undefined;
+    by = 0;
+  };
+  sheet.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]!;
+    const target = e.target as Element;
+    start = e.touches.length === 1 && onPhone() && !scrolled(target, sheet) && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all') ? { x: t.clientX, y: t.clientY } : null;
+    way = undefined;
+    by = 0;
+  }, { passive: true, signal });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!start) return;
+    const t = e.touches[0]!;
+    const dy = t.clientY - start.y;
+    if (way === undefined) way = wayOf(t.clientX - start.x, dy);
+    if (way === undefined) return;
+    if (way !== 'down') { reset(); return; }
+    by = Math.max(0, dy);
+    sheet.style.transition = 'none';
+    sheet.style.transform = `translateY(${by}px)`;
+  }, { passive: true, signal });
+  sheet.addEventListener('touchend', () => {
+    const go = !!start && way === 'down' && by >= closesAt(sheet.offsetHeight);
+    if (!go && by) move(sheet, [{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 260, easing: SPRING });
+    reset(); // band ho to CSS isi jagah se neeche le jata hai
+    if (go) close();
+  }, { signal });
+  sheet.addEventListener('touchcancel', reset, { signal });
 }
 
 const signOf = (icon: string) => {

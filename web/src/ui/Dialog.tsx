@@ -1,4 +1,5 @@
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { onPullDown } from '../lib/motion';
 
 interface Props {
   id: string;
@@ -39,6 +40,16 @@ export function Dialog({ id, open, onClose, onBack, className, label, labelledby
     }
     if (!open && el.open) el.close();
   }, [open, modal]);
+  // Phone par neeche wala dabba: neeche kheencho to band, bilkul bahar dabane ki tarah. Jahan bahar dabane se band nahi hota, wahan yeh bhi nahi.
+  const shut = useRef(onClose);
+  shut.current = onClose;
+  const sheet = !!className?.split(' ').includes('bottom') && outside;
+  useEffect(() => {
+    if (!sheet) return;
+    const off = new AbortController();
+    onPullDown(ref.current!, () => shut.current(''), off.signal);
+    return () => off.abort();
+  }, [sheet]);
 
   return (
     <dialog id={id} ref={ref} className={className} aria-label={label} aria-labelledby={labelledby}

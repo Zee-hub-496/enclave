@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { backAt, drag, nextTab, rowAction, wayOf } from '../src/lib/gesture';
+import { backAt, closesAt, drag, isDoubleTap, isTap, nextTab, rowAction, wayOf } from '../src/lib/gesture';
 test('ishare ki taraf: 10 px se pehle faisla nahi, seedha jidhar zyada gaya wohi', () => {
   expect(wayOf(4, 5)).toBeUndefined();
   expect(wayOf(30, 5)).toBe('right');
@@ -30,4 +30,18 @@ test('qatar: daayein parha ya na parha, baayein archive', () => {
 test('wapas jane ki hadd: chhoti screen par teesra hissa, bari par 120 px', () => {
   expect(backAt(300)).toBe(90);
   expect(backAt(1000)).toBe(120);
+});
+test('dabana: jaldi utha aur ungli na hili to tap, warna nahi', () => {
+  expect(isTap(120, 4)).toBe(true);
+  expect(isTap(400, 4)).toBe(false);
+  expect(isTap(120, 20)).toBe(false);
+});
+test('do dafa dabana: 320 ms ke andar aur usi jagah, warna do alag tap', () => {
+  expect(isDoubleTap(200, 10)).toBe(true);
+  expect(isDoubleTap(500, 10)).toBe(false);
+  expect(isDoubleTap(200, 60)).toBe(false);
+});
+test('neeche wala dabba: unchai ka 30% kheencho to band, zyada se zyada 140 px', () => {
+  expect(closesAt(300)).toBe(90);
+  expect(closesAt(800)).toBe(140);
 });

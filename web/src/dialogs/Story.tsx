@@ -90,6 +90,7 @@ function Playing({ who, cid }: { who: string; cid: string }) {
     setHeld(false);
     const [x, y] = [e.clientX - start.x, e.clientY - start.y];
     if (y > 90 && y > Math.abs(x)) return closeViewer();
+    if (-y > 90 && -y > Math.abs(x)) { document.getElementById('story-reply')?.focus(); return; } // upar khiskao: jawab likho (apni story par jawab ki jagah nahi)
     if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y)) return step(x < 0 ? 1 : -1, true);
     if (Date.now() - start.at > 300 || Math.hypot(x, y) > 14) return; // roka tha, dabaya nahi
     if (viewers) return setViewers(false);
