@@ -48,6 +48,13 @@ export const blockedBy = (s: Known, chat: Chat) => (peer(s, chat)?.keyChanged ? 
 export const onlyAdmins = (s: Pick<State, 'me'>, chat: Chat) => chat.announce && chat.owner !== s.me?.username && !chat.admins.includes(s.me?.username ?? '');
 
 export const sorted = (chat: Chat): Item[] => [...chat.items.values()].sort((a, b) => (a.id ?? Infinity) - (b.id ?? Infinity) || a.ts - b.ts);
+/** Awaz khatam: agla message bhi awaz ho (aur mitaya na gaya ho) to woh. Beech mein kuch aur aa jaye to ruk jate hain. */
+export function nextVoice(chat: Chat, cid: string): Item | null {
+  const list = sorted(chat).filter((i) => i.id); // jo abhi ja raha hai woh abhi chal nahi sakta
+  const at = list.findIndex((i) => i.cid === cid);
+  const next = at >= 0 ? list[at + 1] : undefined;
+  return next?.content?.kind === 'voice' && next.content.file?.id && !next.content.deleted ? next : null;
+}
 export const photosOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.kind === 'image' && !i.content.once && i.content.file?.id);
 /** Bari screen par dekhne wali cheezein: photos, aur woh videos jin ki tasveer hai. */
 export const mediaOf = (chat: Chat) => sorted(chat).filter((i) => i.id && i.content?.file?.id && !i.content.once && (i.content.kind === 'image' || (i.content.kind === 'video' && !!i.content.file.thumb)));

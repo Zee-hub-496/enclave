@@ -2,16 +2,16 @@
 import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
 import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
-import { fileBlob, forgetFile, toText } from '../lib/media';
+import { fileBlob, forgetFile, togglePlay, toText } from '../lib/media';
 import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
-import { toast } from '../lib/motion';
+import { calm, toast } from '../lib/motion';
 import { openStory } from './stories';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
 import { checked, lockFor, recipients, sharedWith } from './read';
-import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
+import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, nextVoice, sorted, titleOf } from './select';
 import { ask, dropIds, endEdit, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
@@ -547,3 +547,15 @@ export function openCamera(target: 'chat' | 'face') {
   if (hasLive()) set({ camera: target, emoji: false }); else phoneCamera(target);
 }
 export const photoChosen = (photo: string) => use?.(photo);
+
+/** Awaz khatam hui: agla message bhi awaz ho to khud chalao, aur use nazar mein lao. WhatsApp jaise. */
+export function playNext(cid: string) {
+  for (const chat of get().chats.values()) {
+    if (!chat.items.has(cid)) continue;
+    const next = nextVoice(chat, cid);
+    if (!next?.content?.file) return;
+    rows.get(next.cid)?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+    togglePlay(next.cid, next.content.file, next.from)?.catch(() => {}); // file na aa saki: bas ruk jao
+    return;
+  }
+}

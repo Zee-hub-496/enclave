@@ -8,7 +8,8 @@ import { comeAlive } from './lib/life';
 import { session } from './lib/local';
 import { toast } from './lib/motion';
 import { api, codeOf, errorText } from './lib/net';
-import { acceptInvite } from './state/actions';
+import { acceptInvite, playNext } from './state/actions';
+import { afterVoice } from './lib/media';
 import { watchChats, watchWorker } from './state/notify';
 import { watchKeys } from './state/keys';
 import { closeChat, goBack } from './state/open';
@@ -45,6 +46,7 @@ watchTheme();
 watchInstall();
 comeAlive();
 watchChats();
+afterVoice(playNext); // ek awaz khatam, agli khud
 watchConnection();
 watchWorker();
 watchKeys();

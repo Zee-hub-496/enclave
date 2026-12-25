@@ -289,12 +289,15 @@ export function squeeze(levels: number[], count: number) {
 // ---------- player: ek waqt mein ek hi awaz ----------
 export const usePlayer = create(() => ({ cid: null as string | null, who: '', playing: false, at: 0, speed: voiceSpeed.get() }));
 let audio: HTMLAudioElement | null = null;
+let then: ((cid: string) => void) | null = null;
+/** Awaz khatam hone par kya ho (agli awaz chalana). */
+export const afterVoice = (next: (cid: string) => void) => { then = next; };
 function speaker() {
   if (audio) return audio;
   const a = audio = new Audio();
   const sync = () => usePlayer.setState({ playing: !a.paused, at: a.currentTime });
   for (const e of ['play', 'pause', 'timeupdate']) a.addEventListener(e, sync);
-  a.addEventListener('ended', () => { a.currentTime = 0; sync(); });
+  a.addEventListener('ended', () => { const was = usePlayer.getState().cid; a.currentTime = 0; sync(); if (was) then?.(was); });
   return a;
 }
 
