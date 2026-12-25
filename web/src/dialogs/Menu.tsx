@@ -6,9 +6,9 @@ import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remin
 import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, contacts, named, peer } from '../state/select';
+import { blockedBy, contacts, named, peer, personName, reactionView } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
-import { Button, Icon, type IconName } from '../ui/basics';
+import { Button, Face, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { EmojiPicker } from '../ui/EmojiPicker';
 import type { Picks } from './Picks';
@@ -38,8 +38,9 @@ export function Menu({ picks }: { picks: Picks }) {
     if (pop && sheet.at) place(el, sheet.at, sheet.menu === 'new');
   }, [sheet, pop]);
   return (
-    <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : sheet?.menu === 'new' ? 'New' : 'Message options'} open={!!sheet} onClose={close}>
+    <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'who' ? 'Reactions' : sheet?.menu === 'chat' ? 'Chat options' : sheet?.menu === 'new' ? 'New' : 'Message options'} open={!!sheet} onClose={close}>
       {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} view={sheet.view} />}
+      {sheet?.menu === 'who' && <WhoMenu chatId={sheet.chat} cid={sheet.cid} emoji={sheet.emoji} />}
       {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
@@ -136,6 +137,37 @@ function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
   );
 }
 
+/** Kis ne kya reaction diya. Jis emoji ko dabaya us wale upar. Apna yahin se hatta hai. */
+function WhoMenu({ chatId, cid, emoji }: { chatId: string; cid: string; emoji: string }) {
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
+  const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
+  const [pick, setPick] = useState<string | null>(null); // null: sab
+  const list = item?.reactions ?? [];
+  const none = !list.length;
+  useEffect(() => { if (none) close(); }, [none]); // aakhri bhi hat gaya
+  if (!item || none) return null;
+  const { kinds, chosen, people: shown } = reactionView(list, me.username, pick);
+  const own = list.find((r) => r.from === me.username)?.emoji;
+  const usable = !!item.content && !item.content.deleted && !!item.id && !locked;
+  const give = (e: string) => { close(); void react(item, e); };
+  return (
+    <>
+      {usable && <div className="quick" role="group" aria-label="React">{QUICK.map((e) => <Button key={e} className={own === e ? 'own' : ''} aria-label={`React with ${e}`} aria-pressed={own === e} onClick={() => give(e)}>{e}</Button>)}</div>}
+      {kinds.length > 1 && <div id="reaction-tabs" className="filters reaction-tabs" role="group" aria-label="Filter reactions">
+        <Button aria-pressed={!chosen} onClick={() => setPick(null)}>All {list.length}</Button>
+        {kinds.map((k) => <Button key={k.emoji} aria-pressed={chosen === k.emoji} aria-label={`${k.emoji}, ${k.count}`} onClick={() => setPick(k.emoji)}>{k.emoji} {k.count}</Button>)}
+      </div>}
+      <ul className="who-list">{shown.sort((a, b) => Number(b.emoji === emoji) - Number(a.emoji === emoji)).map((r) => {
+        const mine = r.from === me.username;
+        const row = <><Face username={r.from} /><strong className="cut" dir="auto">{mine ? 'You' : personName({ me, people }, r.from)}</strong>{mine && usable && <small>Remove</small>}<span className="who-emoji">{r.emoji}</span></>;
+        return <li key={r.from}>{mine && usable ? <Button id="who-remove" onClick={() => give(r.emoji)}>{row}</Button> : <div>{row}</div>}</li>;
+      })}</ul>
+    </>
+  );
+}
+
 /** Upar reactions, phir roz ke chaar kaam, baqi sab "More" mein. */
 function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?: 'more' | 'delete' | 'react' }) {
   const me = useMe();
@@ -159,7 +191,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   const pick = (e: string) => { close(); void react(item, e); };
   if (view === 'react' && usable) return <div className="react-any"><EmojiPicker onPick={pick} /></div>;
 
-  const forAll = mine && !gone && (item.id || item.failed);
+  const forAll = mine && !gone && (item.id || item.failed || !item.blob); // jo abhi internet ke intezar mein hai woh bhi; file ko rokne ka apna button hai
   if (view === 'delete') {
     return (
       <div ref={rest} className="actions">

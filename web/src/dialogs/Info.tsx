@@ -13,10 +13,11 @@ import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
-import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
+import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
+import { LinesGhost } from '../ui/Ghost';
 import { Dialog } from '../ui/Dialog';
 import { MoodSign } from '../ui/Mood';
 import { autoOn } from '../lib/auto';
@@ -400,7 +401,7 @@ function Devices() {
     <Sheet title="Logged-in devices">
       <p className="hint devices-note">If you see a device you do not know, log it out and change your password.</p>
       {error && <div className="devices-note" role="status"><p className="hint">{error}</p><Button className="quiet" onClick={load}>Try again</Button></div>}
-      {!list && !error && <p className="hint devices-note">Loading…</p>}
+      {!list && !error && <LinesGhost />}
       {list && (
         <div id="devices" className="lines">
           {list.map((d) => (
@@ -449,7 +450,7 @@ function Report({ person }: { person: Stub }) {
 }
 
 function Forward({ item }: { item: Item }) {
-  const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
+  const [list] = useState(() => { const s = get(); return chatList(s, 'all', '').filter((c) => !blockedBy(s, c) && !onlyAdmins(s, c)).map((c) => ({ id: c.id, title: titleOf(s, c), photo: photoOf(s, c) })); });
   const [note, setNote] = useState('');
   return (
     <Sheet title="Forward to">
@@ -503,7 +504,7 @@ function EditHistory({ chatId, cid }: { chatId: string; cid: string }) {
   return (
     <Sheet title="Edit history">
       <section className="lines"><h3>Now</h3><p className="about" dir="auto">{item.content?.text}</p></section>
-      {list === null && <p className="hint info-hint">Loading…</p>}
+      {list === null && <LinesGhost count={2} />}
       {list && !list.length && <p className="hint info-hint">No earlier versions are kept for this message.</p>}
       {list && [...list].reverse().map((e) => (
         <section key={e.ts} className="lines"><h3>Before {whenText(e.ts)}</h3><p className="about" dir="auto">{e.text}</p></section>
@@ -566,7 +567,7 @@ function Admin() {
     try { await api('join-mode', { join }); await resync(); } catch (e) { void load(); toast(errorText(e)); }
   };
   const dismiss = async (id: number) => { try { await api('dismiss', { id }); await load(); } catch (e) { toast(errorText(e)); } };
-  if (!data) return <Sheet title="Admin"><p className="hint">Loading…</p></Sheet>;
+  if (!data) return <Sheet title="Admin"><LinesGhost count={4} /></Sheet>;
   return (
     <Sheet title="Admin">
       <dl className="stats">

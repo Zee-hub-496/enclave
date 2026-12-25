@@ -128,7 +128,7 @@ export function readyPhoto(f: Blob, quality: Quality, most: number) {
   }
   return job;
 }
-const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 /** Shakal badli ho to naam bhi: warna WebP file .jpg ke naam se save hoti. */
 export function photoName(name: string, type: string) {
   const end = ENDINGS[type];
@@ -140,6 +140,19 @@ export function photoName(name: string, type: string) {
 async function storyPreview(img: ImageBitmap) {
   const t = Math.min(1, 280 / Math.max(img.width, img.height));
   return toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(img.width * t)), Math.max(1, Math.round(img.height * t))), 0.7));
+}
+/** Wall ki photo aur us ki chhoti tasveer, jo note ke andar jati hai. most: base64 ke huroof. */
+export async function prepareWall(f: Blob, most: number) {
+  const { blob, w, h } = await preparePhoto(f);
+  const img = await createImageBitmap(blob);
+  try {
+    for (const [side, quality] of [[320, 0.68], [260, 0.6], [200, 0.55], [120, 0.5]] as const) {
+      const t = Math.min(1, side / Math.max(w, h));
+      const preview = await toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(img.width * t)), Math.max(1, Math.round(img.height * t))), quality));
+      if (preview.length <= most) return { blob, w, h, preview };
+    }
+    return { blob, w, h, preview: '' };
+  } finally { img.close(); }
 }
 /** Video ka aik frame, us ka size aur lambai. Browser video na khol sake to ghalti. */
 async function videoStill(f: Blob, patience = 10_000) {
@@ -258,7 +271,7 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
     async finish() {
       const seconds = elapsed();
       await stop();
-      return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 36) };
+      return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 48) };
     },
   };
 }
@@ -285,10 +298,13 @@ function speaker() {
   return a;
 }
 
+let chosen = 0; // aakhri dafa kis ko chalane ko kaha
 export async function togglePlay(cid: string, file: FileInfo, who: string) {
   const a = speaker();
+  const turn = ++chosen;
   if (usePlayer.getState().cid === cid) return a.paused ? a.play() : a.pause();
   const { url } = await fileBlob(file);
+  if (turn !== chosen) return; // file aate aate kuch aur chala diya, ya recording shuru kar di
   a.src = url;
   a.playbackRate = usePlayer.getState().speed;
   usePlayer.setState({ cid, who, at: 0 });
@@ -304,6 +320,7 @@ export function nextSpeed() {
   usePlayer.setState({ speed });
 }
 export function stopPlayer() {
+  chosen++;
   audio?.pause();
   audio?.removeAttribute('src');
   usePlayer.setState({ cid: null, who: '', playing: false, at: 0 });

@@ -1,6 +1,6 @@
 // Sardiyon mein home ka manzar: girti barf, neeche barf ke teele, aur aik snowman jo dabane par khush hota hai.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { move, SPRING } from '../lib/motion';
+import { useEffect, useRef, useState } from 'react';
+import { calm, move, SPRING } from '../lib/motion';
 import { isWinter, snow, type Snow } from '../lib/snow';
 import { get, useApp } from '../state/store';
 import { BODY } from './shape';
@@ -40,21 +40,44 @@ export function Winter({ people, on }: { people: boolean; on: boolean }) {
   }, []);
   useEffect(() => sky.current?.flow(on), [on]);
   // Lambi list ho to snowman hat jata hai: chat ke naam ke peeche ya upar kabhi nahi aata.
-  useLayoutEffect(() => {
+  useEffect(() => {
     const list = document.getElementById('chats');
     if (!people || !list) { setRoom(false); return; }
+    let frame = 0;
     const look = () => {
+      frame = 0;
       const top = man.current!.offsetTop - 14;
       const end = Math.max(0, ...[...list.children].map((el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight));
       setRoom(list.scrollHeight <= list.clientHeight + 1 && list.offsetTop + end < top);
     };
-    look();
-    const size = new ResizeObserver(look);
+    // Paimaish frame mein aik hi dafa: list bante waqt har tabdeeli par poora layout nahi banwana parta.
+    const soon = () => { frame ||= requestAnimationFrame(look); };
+    const size = new ResizeObserver(soon); // shuru mein bhi khud bulata hai
     size.observe(list);
-    const rows = new MutationObserver(look);
+    const rows = new MutationObserver(soon);
     rows.observe(list, { childList: true, attributes: true, attributeFilter: ['class'] });
-    return () => { size.disconnect(); rows.disconnect(); };
+    return () => { cancelAnimationFrame(frame); size.disconnect(); rows.disconnect(); };
   }, [people]);
+
+  // Khaali jagah dabao to snowman wahan barf ka gola phenkta hai. Chat, button aur likhai waise hi kaam karte hain.
+  const ready = people && room && on;
+  useEffect(() => {
+    const el = man.current!;
+    const side = el.parentElement!;
+    if (!ready) return;
+    const hurl = (e: MouseEvent) => {
+      if (calm() || !(e.target as Element).matches('.side, .chats')) return;
+      const box = side.getBoundingClientRect();
+      const to = { x: e.clientX - box.x, y: e.clientY - box.y };
+      const right = to.x > el.offsetLeft + el.offsetWidth / 2;
+      sky.current?.hurl({ x: el.offsetLeft + el.offsetWidth * (right ? 0.98 : 0.02), y: el.offsetTop + el.offsetHeight * 0.42 }, to);
+      const way = right ? 1 : -1;
+      move(el.querySelector<HTMLElement>(right ? '.arm.right' : '.arm.left'), [{ transform: 'none' }, { transform: `rotate(${-62 * way}deg)`, offset: 0.22 }, { transform: `rotate(${26 * way}deg)`, offset: 0.5 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' });
+      move(el.querySelector<HTMLElement>('svg'), [{ transform: 'none' }, { transform: `rotate(${-5 * way}deg)`, offset: 0.22 }, { transform: `rotate(${6 * way}deg)`, offset: 0.5 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' });
+    };
+    side.addEventListener('click', hurl);
+    return () => side.removeEventListener('click', hurl);
+  }, [ready]);
 
   const tap = () => {
     const el = man.current!;
@@ -74,9 +97,9 @@ export function Winter({ people, on }: { people: boolean; on: boolean }) {
           <path className="near" d="M0 74C110 58 210 62 330 84S600 112 760 84S1060 56 1200 82V120H0z" />
         </svg>
       </div>
-      <button ref={man} type="button" className={`snowman${fresh ? ' fresh' : ''}`} hidden={!people} data-away={!room || !on || undefined} disabled={!room || !on} aria-label="Snowman" onClick={tap}>
+      <button ref={man} type="button" className={`snowman${fresh ? ' fresh' : ''}`} hidden={!people} data-away={!room || !on || undefined} disabled={!room || !on} aria-label="Snowman" title="Click an empty spot and I will throw a snowball" onClick={tap}>
         <svg viewBox="-60 -14 310 360" aria-hidden="true">
-          <path className="twig" d="M10 222L-48 176M-30 190l-22 2M-26 193l-2-24M180 222l58-46M220 190l22 2M216 193l2-24" />
+          <path className="twig arm left" d="M10 222L-48 176M-30 190l-22 2M-26 193l-2-24" /><path className="twig arm right" d="M180 222l58-46M220 190l22 2M216 193l2-24" />
           <path className="ball" transform="translate(-14 134) scale(1.146)" d={BODY} />
           <path className="shape" d="M178 226Q188 250 176 284Q164 318 128 322" />
           <circle className="coal" cx="95" cy="236" r="7" /><circle className="coal" cx="95" cy="268" r="7" />

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { autoFrom, autoOn } from '../src/lib/auto';
 import * as crypt from '../src/lib/crypto';
 import { calls, fits, halfWritten, splitMentions, toNames, toUsernames } from '../src/lib/mention';
-import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
+import { crowdFor } from '../src/lib/crowd';
+import { amountText, closesText, codeFrom, dayName, deviceName, isBigEmoji, isRtl, leftText, linkInfo, messageLinkOf, plain, previewOf, readMessageLink, shortVersion, splitLinks, styled } from '../src/lib/format';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { born, COLOURS, PARTS, readLook, surprise, type Part } from '../src/lib/look';
@@ -15,8 +16,8 @@ import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, sameAlbum, statusOf, tellers, tintOf } from '../src/state/select';
-import { newChat } from '../src/state/store';
+import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf, typingText } from '../src/state/select';
+import { endEdit, get, newChat, patchDraft, set } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
 
@@ -515,7 +516,7 @@ describe('asli photo se chhupi baatein nikalna', () => {
   });
   it('naam nayi shakal ke mutabiq', () => {
     expect(['a.b.jpg', 'IMG_1.JPEG', 'shot'].map((n) => photoName(n, 'image/webp'))).toEqual(['a.b.webp', 'IMG_1.webp', 'shot.webp']);
-    expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.gif', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
+    expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.png', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
   });
 });
 
@@ -533,5 +534,81 @@ describe('message box ka camera', () => {
     expect([nextOf(['a', 'b'], 'a'), nextOf(['a', 'b'], 'b'), nextOf(['a', 'b'], undefined)]).toEqual(['b', 'a', 'a']);
     expect(shotName(new Date(2026, 0, 5, 9, 7, 3))).toBe('photo-20260105-090703.jpg');
     expect(['NotAllowedError', 'NotFoundError', 'NotReadableError'].map((name) => troubleOf({ name }))).toEqual(['blocked', 'missing', 'busy']);
+  });
+});
+describe('likhai ka rukh', () => {
+  it('pehla harf faisla karta hai, ginti aur nishan nahi', () => {
+    for (const t of ['السلام علیکم', '5 بجے ملتے ہیں', '😂 کیا بات ہے', '"کل" ok?', 'ﷺ']) expect(isRtl(t), t).toBe(true);
+    for (const t of ['Kal milte hain', '👍', '', '123', 'ok کل', '@ali السلام', 'été', 'https://a.com کل']) expect(isRtl(t), t).toBe(false);
+  });
+});
+
+describe('group ke rang', () => {
+  const me = { username: 'ali' } as Me;
+  const person = (username: string, colour?: number) => [username, { username, name: username, look: colour === undefined ? null : { colour } } as Person] as const;
+  const group = (...names: string[]) => ({ id: 'g', members: new Map(names.map((u) => [u, { read: 0, delivered: 0 }])) }) as unknown as Chat;
+  it('do logon ka aik hi rang ho to bhi group mein alag alag dikhte hain, aur main ginti mein nahi', () => {
+    const got = readTints(groupTints({ me, people: new Map([person('omar', 6), person('sara', 6)]) }, group('ali', 'omar', 'sara')));
+    expect(got.get('omar')).toBe(6);
+    expect(got.get('sara')).not.toBe(6);
+    expect(got.has('ali')).toBe(false);
+  });
+  it('khud chuna hua rang pehle: baghair chune wala use nahi le sakta', () => {
+    const own = tintOf({ me, people: new Map([person('omar')]) }, 'ali:omar');
+    const got = readTints(groupTints({ me, people: new Map([person('omar'), person('zoya', own)]) }, group('ali', 'omar', 'zoya')));
+    expect(got.get('zoya')).toBe(own);
+    expect(got.get('omar')).not.toBe(own);
+  });
+  it('saat tak sab alag; is se zyada par bhi sab ko rang milta hai', () => {
+    const names = Array.from({ length: 11 }, (_, i) => `dost${i}`);
+    const got = readTints(groupTints({ me, people: new Map(names.map((n) => person(n))) }, group('ali', ...names)));
+    expect(new Set(names.map((n) => got.get(n))).size).toBeGreaterThanOrEqual(7);
+    expect(got.size).toBe(11);
+  });
+  it('kamre ka rang mere messages ka hai: jis ne khud na chuna ho use nahi milta', () => {
+    const room = tintOf({ me, people: new Map() }, 'g');
+    const names = Array.from({ length: 7 }, (_, i) => `dost${i}`);
+    const got = readTints(groupTints({ me, people: new Map(names.map((n) => person(n))) }, group('ali', ...names)));
+    expect([...got.values()]).not.toContain(room);
+    expect(new Set(got.values()).size).toBe(7);
+  });
+});
+
+describe('login ke kirdaar', () => {
+  it('har screen upar se neeche tak bhari hoti hai, aur aakhri qataar poori', () => {
+    for (const [w, h, phone] of [[2560, 1290, false], [3840, 2050, false], [1280, 860, false], [761, 600, false], [390, 800, true], [320, 568, true]] as const) {
+      const { count, across } = crowdFor(w, h, phone);
+      const [tall, out] = phone ? [96, 10] : [165, 20];
+      expect(count % across).toBe(0);
+      expect((count / across) * tall - (phone ? 16 : 34) - out).toBeGreaterThanOrEqual(h);
+    }
+  });
+  it('bahut hi bari screen par bhi hadd mein', () => expect(crowdFor(7680, 4320, false).count).toBeLessThanOrEqual(320));
+});
+
+describe('koi likh raha hai', () => {
+  const s = { me: { username: 'ali' }, people: new Map(['sara', 'omar', 'hina'].map((u) => [u, { username: u, name: u.toUpperCase() } as Person])) } as unknown as Parameters<typeof typingText>[0];
+  const chat = (kind: Chat['kind'], ...who: [string, 'text' | 'voice'][]) => ({ kind, typing: new Map(who.map(([u, k]) => [u, { kind: k }])) }) as unknown as Chat;
+  it('group mein sab ginay jate hain, sirf pehla nahi', () => {
+    expect(typingText(s, chat('group'))).toBeNull();
+    expect(typingText(s, chat('group', ['sara', 'text']))).toBe('SARA is typing…');
+    expect(typingText(s, chat('group', ['sara', 'text'], ['omar', 'voice']))).toBe('SARA and OMAR are typing…');
+    expect(typingText(s, chat('group', ['sara', 'voice'], ['omar', 'voice'], ['hina', 'voice']))).toBe('3 people are recording…');
+  });
+  it('do logon ki chat mein naam ki zaroorat nahi', () => expect(typingText(s, chat('direct', ['sara', 'voice']))).toBe('recording…'));
+});
+
+describe('aadha likha message', () => {
+  const item = { chat: 'c', cid: 'x', from: 'ali', ts: 1, reactions: [], content: { kind: 'text', text: 'purana' } } as unknown as Item;
+  const draft = () => get().drafts.get('c');
+  it('edit chhorne ya hone par wapas aata hai, aur jawab ka hawala rakha ja sakta hai', () => {
+    set({ drafts: new Map() });
+    patchDraft('c', { text: 'aadhi baat' });
+    patchDraft('c', { edit: item, before: 'aadhi baat', text: 'purana' });
+    endEdit('c');
+    expect(draft()).toEqual({ text: 'aadhi baat', reply: null, edit: null });
+    patchDraft('c', { edit: item, before: '', text: 'purana' });
+    endEdit('c', item);
+    expect(draft()).toEqual({ text: '', reply: item, edit: null });
   });
 });

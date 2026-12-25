@@ -1,5 +1,5 @@
 // Computer par keyboard ke raaste.
-import { emptyDraft, get, patchDraft, set } from './store';
+import { emptyDraft, endEdit, get, patchDraft, set } from './store';
 import { goBack, openChat } from './open';
 import { chatList } from './select';
 import { focusText } from './actions';
@@ -29,7 +29,8 @@ function stepBack() {
   const draft = s.current ? s.drafts.get(s.current) ?? emptyDraft : emptyDraft;
   if (s.emoji) set({ emoji: false });
   else if (s.picked) set({ picked: null });
-  else if (s.current && (draft.reply || draft.edit)) patchDraft(s.current, { reply: null, edit: null, ...(draft.edit ? { text: '' } : {}) });
+  else if (s.current && draft.edit) endEdit(s.current);
+  else if (s.current && draft.reply) patchDraft(s.current, { reply: null });
   else if (s.current && s.info) set({ info: null });
   else if (s.current) goBack();
   else return false;

@@ -76,9 +76,12 @@ export async function openChat(id: string) {
     set((s) => ({ current: id, next: null, emoji: false, toEnd: s.toEnd + 1, ...(s.info?.view === 'chat' ? { info: { view: 'chat', chat: id } } : {}) }));
   });
   if (get().current !== id) return;
-  if (loading) {
+  // Khulte waqt list bhi taaza hui ho to aaya hua safha purana gina jata hai (loaded: false): dobara mangwate hain, warna saaye hi rehte.
+  const stale = () => get().current === id && get().chats.get(id)?.loaded === false;
+  if (loading || stale()) {
     try {
       await loading;
+      for (let n = 0; n < 3 && stale(); n++) await load(id);
     } catch (e) {
       if (signedOut(e)) return;
       if (!get().offline) setTimeout(() => { if (get().me && get().current === id && !get().chats.get(id)?.loaded) resyncSoon(); }, 2000);

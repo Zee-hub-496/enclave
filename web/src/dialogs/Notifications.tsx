@@ -3,7 +3,7 @@ import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText } from '../lib/net';
 import { health, keepPush, markTest, pushReady, type Health } from '../state/notify';
-import { Button, Icon } from '../ui/basics';
+import { Button, Icon, IconButton, Toned } from '../ui/basics';
 
 /** Phone ki settings se wapas aate hi taaza haal. often: safha khula ho to har 3 second. Home par sirf app mein wapas aane par: Android se poochne mein har dafa screen lamha bhar rukti hai. */
 export function useHealth(often = false) {
@@ -31,6 +31,11 @@ function Check({ ok, title, children, fix, label = 'Turn on' }: { ok: boolean | 
   );
 }
 
+const allow = async () => {
+  await Notification.requestPermission();
+  await keepPush();
+};
+
 /** Notification na aane ki har wajah aik jagah, sath us ka button. Aakhir mein asli test. */
 export function Notifications() {
   const [now, look] = useHealth(true);
@@ -38,8 +43,7 @@ export function Notifications() {
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (!native) void pushReady().then(setReady); }, [now.allowed]);
   const turnOn = async () => {
-    await Notification.requestPermission();
-    await keepPush();
+    await allow();
     setReady(await pushReady());
     look();
   };
@@ -74,14 +78,22 @@ export function Notifications() {
 const HIDDEN = 'baithak.notify-later';
 /** Home par yaad dihani, sirf jab kuch waqai band ho. "Not now" do hafte khamosh rakhta hai. */
 export function NotifyStrip({ open }: { open: () => void }) {
-  const [now] = useHealth();
+  const [now, look] = useHealth();
   const [later, setLater] = useState(() => Number(localStorage.getItem(HIDDEN)) > Date.now());
   if (later || !needsHelp(now)) return null;
+  /** Browser mein yahin se ho jata hai. Phone par wajah kai ho sakti hain, is liye poora safha. */
+  const fix = async () => {
+    if (native) return open();
+    await allow();
+    look();
+    const { allowed, blocked } = health();
+    if (allowed) toast('Notifications are on'); else if (blocked) toast('Blocked. You can allow them in your browser settings.');
+  };
   return (
     <div id="notify-strip" className="notify-strip">
-      <Icon name="bell" /><span>{now.allowed ? 'Messages may arrive late on this phone.' : 'Notifications are off on this device.'}</span>
-      <Button className="primary small-act" onClick={open}>Fix</Button>
-      <Button className="quiet small-act" onClick={() => { localStorage.setItem(HIDDEN, String(Date.now() + 14 * 86_400_000)); setLater(true); }}>Not now</Button>
+      <Toned icon="bell" tone={85} /><span>{now.allowed ? 'Messages may arrive late' : 'Notifications are off'}</span>
+      <Button className="primary small-act" onClick={() => void fix()}>{native ? 'Fix' : 'Turn on'}</Button>
+      <IconButton icon="close" label="Not now" title="Not now" onClick={() => { localStorage.setItem(HIDDEN, String(Date.now() + 14 * 86_400_000)); setLater(true); }} />
     </div>
   );
 }

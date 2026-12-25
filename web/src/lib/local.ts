@@ -39,6 +39,7 @@ export const marked = perUser<number>('marked');     // "na parha" ka nishan, au
 export const verified = perUser<string>('verified'); // jis dost ka security number maine milaya: us waqt ki uski key
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
+export const wallSeen = perUser<number>('wallSeen');   // har deewar par aakhri dekha hua note
 export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
 /** Kisi message ki yaad dihani. Sirf is device par, aur app khuli ho tab. */
 export interface Reminder { chat: string; at: number; text: string }
@@ -50,8 +51,25 @@ const LOCK = 'baithak.lock';
 export const appLock = {
   get: () => (typeof window === 'undefined' ? null : read<Lock | null>(LOCK, null)),
   set: (l: Lock) => write(LOCK, l),
-  clear: () => localStorage.removeItem(LOCK),
+  clear: () => { localStorage.removeItem(LOCK); localStorage.removeItem(LOCK_FAILS); },
 };
+const LOCK_AFTER = 'baithak.lockAfter';
+/** App kitni der door rehne par dobara band ho (milli second). 0: jaise hi door ho. */
+export const LOCK_AFTERS = [0, 60_000, 300_000, 900_000] as const;
+export const lockAfter = {
+  get: (): number => (typeof window === 'undefined' ? 60_000 : LOCK_AFTERS.find((t) => t === read<number>(LOCK_AFTER, 60_000)) ?? 60_000),
+  set: (ms: number) => write(LOCK_AFTER, ms),
+};
+const LOCK_FAILS = 'baithak.lockFails';
+/** Ghalat PIN: kitni dafa, aur kab tak rukna hai. Reload se bhi na mite. */
+export interface LockFails { n: number; until: number }
+export const lockFails = {
+  get: (): LockFails => (typeof window === 'undefined' ? { n: 0, until: 0 } : read<LockFails>(LOCK_FAILS, { n: 0, until: 0 })),
+  set: (f: LockFails) => write(LOCK_FAILS, f),
+  clear: () => localStorage.removeItem(LOCK_FAILS),
+};
+/** Pehli do ghaltiyan muft; phir 5 s, 10 s, 20 s... barhta hua, aakhir 5 minute. */
+export const waitAfter = (fails: number) => (fails < 3 ? 0 : Math.min(5_000 * 2 ** (fails - 3), 300_000));
 
 /** List ke upar apne khane: Family, Uni, Work. */
 export interface Folder { name: string; at: number; chats: string[] }

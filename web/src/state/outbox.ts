@@ -14,7 +14,7 @@ import { recipients } from './read';
 import { dropUnsent, keepUnsent, keptUnsent } from './unsent';
 import { addMessage, eyes, fresh, roadOpen, signOut } from './sync';
 import { blockedBy, directId, membersOf, named, onlyAdmins, previewIn, storyLabel } from './select';
-import { ask, dropItem, emptyDraft, get, myself, patchDraft, putItem, set } from './store';
+import { ask, dropItem, emptyDraft, endEdit, get, myself, patchDraft, putItem, set } from './store';
 
 type Lane = 'text' | 'file';
 interface Waiting { chat: string; cid: string }
@@ -122,11 +122,14 @@ async function deliver(at: Waiting) {
   if (!chat) throw failure('no_chat');
   const sealed = crypt.seal(item.content, { from: myself().username, chat: chat.id, cid: item.cid }, recipients(eyes(), chat));
   const { message } = await api<{ message: RawMessage }>('send', { chat: chat.id, ...sealed, file: item.content.file?.id, once: item.content.once, closes: item.content.closes, silent: !!item.content.silent });
+  if (cancelled.delete(at.cid)) return void await api('delete', { id: message.id }); // raste mein tha jab mitaya
   addMessage(chat.id, message);
 }
 
 /** Jo file abhi poori nahi gayi use wapas le lo: message bhi nahi rehta. */
+const cancelled = new Set<string>();
 export function cancelSend(item: Item) {
+  if ([...flying.text, ...flying.file].some((at) => at.cid === item.cid)) cancelled.add(item.cid);
   stopTransfer(item.cid);
   dropItem(item.chat, item.cid);
   dropUnsent(item.cid);
@@ -169,45 +172,57 @@ export function canWrite() {
 export async function sendText(text: string) {
   const chat = canWrite();
   if (!text || !chat) return;
-  const { edit } = get().drafts.get(chat.id) ?? emptyDraft;
+  const { edit, before } = get().drafts.get(chat.id) ?? emptyDraft;
   const reply = takeReply(chat.id);
-  patchDraft(chat.id, emptyDraft);
+  const typed = text;
+  if (edit) endEdit(chat.id); else patchDraft(chat.id, emptyDraft);
   text = toUsernames(text, membersOf(get(), chat));
   if (!edit) return queue(chat.id, { kind: 'text', text, reply });
   if (!edit.content || text === edit.content.text) return;
   try {
     await api('edit', { id: edit.id, ...crypt.seal({ ...edit.content, text }, { from: myself().username, chat: chat.id, cid: edit.cid }, recipients(eyes(), chat)) });
-  } catch (e) { toast(errorText(e)); }
+  } catch (e) {
+    toast(errorText(e));
+    // Nahi gaya: likha hua wapas khane mein. Is dauran kuch aur edit shuru kar diya ho to use nahi chherte.
+    const now = get().drafts.get(chat.id);
+    if (get().me && !now?.edit) patchDraft(chat.id, { edit, reply: null, text: typed, before: now?.text || before });
+  }
 }
 
 const VIDEO = /^video\/(mp4|webm|quicktime|3gpp)$/;
 /** Chuni hui files. Ek se zyada photos aur videos ho to sab par ek hi album ka nishan, taake ek grid mein dikhein. */
 export async function sendFiles(chat: string, files: readonly File[], text: string, once: boolean, quality: Quality) {
   const album = !once && files.filter((f) => f.type.startsWith('image/') || VIDEO.test(f.type)).length > 1 ? crypt.randomId() : undefined;
-  for (const [n, f] of files.entries()) await sendFile(chat, f, n ? '' : text, once, quality, album);
+  // Caption aur jawab ka hawala pehli file ke sath jate hain; woh na ja sake to agli ke sath, aur koi na jaye to caption wapas khane mein.
+  let reply = takeReply(chat);
+  let sent = false;
+  for (const f of files) if (await sendFile(chat, f, sent ? '' : text, reply, once, quality, album)) { sent = true; reply = null; }
+  if (!sent && text && get().me && !get().drafts.get(chat)?.text) patchDraft(chat, { text });
 }
-async function sendFile(chat: string, f: File, text: string, once: boolean, quality: Quality, album?: string) {
+/** true: line mein lag gayi. */
+async function sendFile(chat: string, f: File, text: string, reply: Quote | null, once: boolean, quality: Quality, album?: string) {
+  const no = (why: string) => { toast(why); return false; };
+  const go = (content: Content, blob: Blob, squeeze?: Item['squeeze']) => { queue(chat, content, blob, squeeze); return true; };
   const to = get().chats.get(chat);
   if (to) text = toUsernames(text, membersOf(get(), to));
-  const reply = takeReply(chat);
   const base = { name: (f.name || 'file').slice(0, 120), type: f.type, size: f.size };
   if (f.type.startsWith('image/')) {
     try {
       const { blob, reduced, ...shape } = await readyPhoto(f, quality, get().server.maxFile);
       if (reduced) toast(`This photo is over ${Math.floor(get().server.maxFile / 1048576)} MB, so it was sent in high quality.`);
       // Ek dafa wali ki dhundli jhalak bhi nahi jati.
-      return queue(chat, { kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), name: photoName(base.name, blob.type), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
+      return go({ kind: 'image', text, reply, file: { ...base, ...shape, ...(once && { thumb: '' }), name: photoName(base.name, blob.type), type: blob.type, size: blob.size }, ...(once && { once }), ...(album && { album }) }, blob);
     } catch {
-      if (once) return toast('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
+      if (once) return no('This photo could not be opened, so it was not sent.'); // aam file ban kar hamesha ke liye na chali jaye
       // browser yeh photo (jaise HEIC) nahi khol sakta: aam file ban sakti hai, magar us ki location hum nahi nikal sakte
-      if (!await ask(`${base.name} could not be opened here. It can be sent as a plain file, but any location saved inside it goes along.`, 'Send as file', false)) return;
+      if (!await ask(`${base.name} could not be opened here. It can be sent as a plain file, but any location saved inside it goes along.`, 'Send as file', false)) return false;
     }
   }
   const video = VIDEO.test(f.type);
-  if (f.size > (video ? LARGEST_VIDEO : get().server.maxFile)) return toast(errorText(failure('too_big')));
-  if (!video) return queue(chat, { kind: 'file', text, reply, file: base }, f);
+  if (f.size > (video ? LARGEST_VIDEO : get().server.maxFile)) return no(errorText(failure('too_big')));
+  if (!video) return go({ kind: 'file', text, reply, file: base }, f);
   const shape = await prepareVideo(f).catch(() => null); // browser yeh video nahi khol sakta: baghair tasveer ke jati hai
-  queue(chat, { kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, sharp(quality) ? 'hd' : 'normal');
+  return go({ kind: 'video', text, reply, file: { ...base, ...shape }, ...(album && shape && { album }) }, f, sharp(quality) ? 'hd' : 'normal');
 }
 /** Kisi bhi chat mein seedha text (forward ke saath likhi baat). */
 export function sendTextTo(chat: string, text: string) {
@@ -300,6 +315,7 @@ export async function react(item: Item, emoji: string) {
 
 export async function removeMessage(item: Item) {
   if (!await ask('Delete this message for everyone?', 'Delete')) return;
-  if (!item.id) { dropUnsent(item.cid); return dropItem(item.chat, item.cid); }
+  item = find(item) ?? item; // sawal khula tha ke message pohanch gaya
+  if (!item.id) return cancelSend(item);
   try { await api('delete', { id: item.id }); } catch (e) { if (codeOf(e) !== 'no_message') toast(errorText(e)); }
 }

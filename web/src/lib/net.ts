@@ -26,6 +26,10 @@ const ERRORS: Record<string, string> = {
   group_full: 'This group is full.',
   too_many_requests: 'This group has too many join requests right now.',
   too_many_stories: 'You can have up to 30 stories at a time. Delete one first.',
+  wall_full: 'This wall is full. Take something down first.',
+  no_note: 'This is no longer on the wall.',
+  already_open: 'This letter has already opened, so it can no longer be changed.',
+  note_too_long: 'This is too long for the wall. Make it shorter.',
   no_story: 'This story is no longer available.',
   poll_closed: 'This poll has closed.',
   bad_password: 'Incorrect password.',
@@ -78,10 +82,13 @@ async function ask<T>(path: string, body?: object): Promise<T> {
   } catch {
     throw failure('offline');
   }
-  if (res.status >= 502 && res.status <= 504) throw failure('offline'); // server abhi dobara chal raha hai: yeh jawab beech wale ka hai
+  if (restarting(res.status)) throw failure('offline');
   if (!res.ok) throw failure(data.error);
   return data;
 }
+
+/** Server abhi dobara chal raha hai: yeh jawab beech wale (proxy) ka hai, server ka inkaar nahi. */
+const restarting = (status: number) => status >= 502 && status <= 504;
 
 // fetch upload ki progress nahi batata, is liye XHR.
 export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track): Promise<string> {
@@ -94,7 +101,7 @@ export function upload(chat: string, bytes: Uint8Array, { moved, signal }: Track
     xhr.onerror = () => reject(failure('offline'));
     xhr.onabort = () => reject(failure('stopped'));
     signal.addEventListener('abort', () => xhr.abort());
-    xhr.onload = () => (xhr.status === 200 ? resolve(xhr.response.id) : reject(failure(xhr.response?.error ?? 'server')));
+    xhr.onload = () => (xhr.status === 200 ? resolve(xhr.response.id) : reject(failure(restarting(xhr.status) ? 'offline' : xhr.response?.error ?? 'server')));
     xhr.send(bytes as BufferSource as XMLHttpRequestBodyInit);
   });
 }

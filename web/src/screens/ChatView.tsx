@@ -1,6 +1,6 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dayName, midnight } from '../lib/format';
-import { calm, centre, move, onPhone, toast } from '../lib/motion';
+import { calm, centre, move, onEdgeBack, onPhone, toast } from '../lib/motion';
 import { usePlayer } from '../lib/media';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
@@ -8,15 +8,16 @@ import type { Chat, Item } from '../types';
 import { acceptKey, jumpTo, timerName, deleteForEveryone, goToMessage, hideMessages, pinMessage, stopPicking } from '../state/actions';
 import { goBack } from '../state/open';
 import { offerFiles, sendText } from '../state/outbox';
-import { blockedBy, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
+import { blockedBy, groupTints, readTints, isLit, onlyAdmins, peer, personName, photoOf, previewIn, sameAlbum, sorted, stateText, statusOf, tintOf, titleOf, typingText, type Status } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { loadOlder, rows } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton } from '../ui/basics';
+import { ChatGhost } from '../ui/Ghost';
 import { MoodSign } from '../ui/Mood';
 import { AlbumRow } from './Album';
 import { Composer } from './Composer';
 import { CalledYou } from './Mention';
-import { MessageRow } from './Message';
+import { MessageRow, Tints } from './Message';
 import { Seek } from './Seek';
 
 /** key={chat.id} ke sath banta hai: har chat ki talash, emoji aur scroll apna hota hai. */
@@ -35,6 +36,12 @@ export function ChatView({ chat }: { chat: Chat }) {
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [skin, tint, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
+  // Phone par baayein kinare se daayein khiskao: wapas list par, jaise back ka button.
+  useEffect(() => {
+    const off = new AbortController();
+    onEdgeBack(room.current!, goBack, off.signal);
+    return () => off.abort();
+  }, []);
   return (
     <div id="open" ref={room} data-wall={wall || undefined} className={`open k${tint}${picking ? ' selecting' : ''}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
@@ -193,16 +200,34 @@ function layOut(chat: Chat, me: string): Row[] {
   return list;
 }
 
+/** Chat khulte hi sirf itne messages bante hain jitne screen par aate hain; baqi us ke foran baad, taake khulna halka ho. */
+const firstRows = () => Math.ceil(innerHeight / 40) + 4;
+
 function Messages({ chat }: { chat: Chat }) {
   const { username } = useMe();
   const today = useApp((s) => s.today);
   const toEnd = useApp((s) => s.toEnd);
   const [typing] = chat.typing.keys();
-  const blocked = useApp((s) => !!blockedBy(s, chat));
+  const blocked = useApp((s) => !!blockedBy(s, chat) || onlyAdmins(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
   const shown = useApp((s) => s.current === chat.id);
-  const list = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const colours = useApp((s) => (chat.kind === 'group' ? groupTints(s, chat) : ''));
+  const tints = useMemo(() => readTints(colours), [colours]);
+  const whole = useMemo(() => layOut(chat, username), [chat.items, chat.members, chat.firstUnread, username, today]);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    if (!shown || all) return;
+    const t = setTimeout(() => setAll(true), 450); // khulne ki harkat ke baad
+    return () => clearTimeout(t);
+  }, [shown, all]);
+  const part = !all && !chat.firstUnread && whole.length > firstRows() + 8;
+  const list = useMemo(() => (part ? whole.slice(-firstRows()) : whole), [whole, part]);
+  const me = useMe();
+  const people = useApp((s) => s.people);
+  const nameOf = (u: string) => personName({ me, people }, u);
+  const named = (r: { item: Item; first: boolean }) => chat.kind === 'group' && r.first && r.item.from !== username;
+  const empty = !chat.loaded && !list.length; // abhi aa rahe hain
   const firstKey = list.find((r) => 'item' in r)?.key ?? '';
   const ol = useRef<HTMLOListElement>(null);
   useLayoutEffect(() => {
@@ -210,19 +235,20 @@ function Messages({ chat }: { chat: Chat }) {
   }, [shown]);
   return (
     <Scroller toEnd={toEnd} firstKey={firstKey} settled={chat.loaded} list={ol}>
-      {chat.more && <Older id={chat.id} />}
-      {!chat.loaded && !list.length && <div id="skeleton" className="skeleton" aria-hidden="true"><i /><i /><i /><i /><i /></div>}
-      <ol id="messages" ref={ol} className="messages">
+      {chat.more && !part && <Older id={chat.id} />}
+      {empty && <ChatGhost group={chat.kind === 'group'} />}
+      <Tints value={tints}><ol id="messages" ref={ol} className="messages" hidden={empty}>
         {list.map((r) => ('day' in r ? <li key={r.key} className="day">{r.day}</li>
           : 'unread' in r ? <li key={r.key} className="unread-line">New messages</li>
             : r.album ? <AlbumRow key={r.key} items={r.album} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />
-            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'} />))}
+            : <MessageRow key={r.key} item={r.item} first={r.first} last={r.last} status={r.status} group={chat.kind === 'group'}
+              sender={named(r) ? nameOf(r.item.from) : ''} photo={named(r) ? people.get(r.item.from)?.photo : null} quoted={r.item.content?.reply ? nameOf(r.item.content.reply.from) : ''} />))}
         {chat.loaded && !list.length && (
           <li className="day hello"><Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} className="big" /><p>Only the people in this chat can read its messages.</p>
             {!blocked && <Button className="wave-hello" onClick={() => void sendText('👋')}><span aria-hidden="true">👋</span>Say hello</Button>}</li>
         )}
         {typing && chat.loaded && <li className="dots busy" aria-hidden="true"><Face username={typing} /><i /><i /><i /></li>}
-      </ol>
+      </ol></Tints>
     </Scroller>
   );
 }
@@ -234,7 +260,9 @@ function Older({ id }: { id: string }) {
   const load = async (say: boolean) => {
     if (busy.current) return;
     busy.current = true;
-    try { await loadOlder(id); } catch (e) { if (say) toast(errorText(e)); } finally { busy.current = false; }
+    const el = ref.current; // state nahi: dobara render hote hi neeche wala observer phir mangwata, aur internet band ho to baar baar
+    el?.toggleAttribute('data-busy', true);
+    try { await loadOlder(id); } catch (e) { if (say) toast(errorText(e)); } finally { busy.current = false; el?.toggleAttribute('data-busy', false); }
   };
   useEffect(() => {
     const watch = new IntersectionObserver(([e]) => { if (e?.isIntersecting) void load(false); }, { root: document.getElementById('scroll'), rootMargin: '400px 0px 0px' });

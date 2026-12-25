@@ -8,7 +8,7 @@
 
 Messages, photos, voice notes and stories are locked on the sender's device.<br>Only the people they are meant for can open them. The server cannot.
 
-![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
+[![Version 6.0](https://img.shields.io/badge/Version-6.0-ffc83d)](https://github.com/sananmalik/enclave/releases) ![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
 
 [Features](#features) · [Quick start](#quick-start) · [Put it online](#put-it-online) · [How it works](#how-it-works) · [Documentation](#documentation)
 
@@ -53,12 +53,12 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ### Messages
 
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
-- React with any of 1,849 emoji, and find them by name
+- React with any of 1,849 emoji, and find them by name. Tap a reaction to see who gave it
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
 - Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
 - Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
-- Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x
+- Voice notes: one click or tap to record, then pause, listen or send. On a phone you can also hold the button and let go to send. Drag along the wave to move, and play at 1x, 1.5x or 2x
 - View-once photos, which the server deletes once everyone has opened them
 - Sixteen stickers, text hidden as a spoiler, silent messages and scheduled messages
 - Typing, online and last seen, with sent, delivered and seen ticks
@@ -67,7 +67,17 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 
 - Text on a colour, a photo or a video, in a tab of their own, for 24 hours
 - One lit segment on a person's window for each story you have not seen
-- Choose who can see them, see who watched, and reply or react in the chat
+- A new question every day to help you start, and one button that plays every new story
+- Contacts without a story sit in their own windows, asleep when they are offline; tap one to open the chat
+- Choose who can see them, see who watched and what they reacted with, and reply or react in the chat
+
+### Wall
+
+- A shared wall for every chat and group, for the things that should not scroll away: notes, photos, lists and countdowns
+- Seal a letter in an envelope and choose when it opens. Until then the server gives it to no one but its writer
+- Anyone can tick a list or add to it, and each tick shows the face of whoever did it
+- Hold a note and move it; everyone sees the new order at once
+- React to a note, change your own, or take it down
 
 ### Groups
 

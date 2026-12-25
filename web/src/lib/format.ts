@@ -1,7 +1,12 @@
 import type { Content, Kind } from '../types';
 import { STICKERS } from './stickers';
 
-export const clock = (ts: number) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// toLocaleTimeString har dafa naya formatter banata hai: har message ke waqt par yeh mehnga parta tha.
+const format = (options: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('en-GB', options); return (ts: number) => f.format(ts); };
+export const clock = format({ hour: '2-digit', minute: '2-digit' });
+const weekday = format({ weekday: 'long' });
+const shortDay = format({ day: 'numeric', month: 'short' });
+const fullDay = format({ day: 'numeric', month: 'short', year: 'numeric' });
 export const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const sizeText = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 /** Aa chuka aur kul, dono aik hi paimane mein: 3.1 of 8.4 MB */
@@ -21,9 +26,8 @@ export function dayName(ts: number, now = Date.now()) {
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  if (days < 7) return new Date(ts).toLocaleDateString('en-GB', { weekday: 'long' });
-  const year = new Date(ts).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } as const : {};
-  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...year });
+  if (days < 7) return weekday(ts);
+  return (new Date(ts).getFullYear() === new Date(now).getFullYear() ? shortDay : fullDay)(ts);
 }
 export function lastSeen(ts: number, now = Date.now()) {
   const day = dayName(ts, now);
@@ -50,6 +54,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 /** <input type="datetime-local"> apne hi waqt mein likhta hai. */
 export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
+const COMMON = /^(muhammad|mohammad|mohammed|muhammed|md|m|syed|sayyid|dr|mr|mrs|ms|محمد|سید)\.?$/i; // aksar naam in se shuru hote hain: akela "Muhammad" kisi ki pehchan nahi
+/** Chhota naam: pehla lafz, aam laqab chhor kar. "Muhammad Zeeshan" se "Zeeshan". */
+export function shortName(name: string) {
+  const words = name.trim().split(/\s+/);
+  return words.find((w) => !COMMON.test(w)) ?? words[0]!;
+}
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
 const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
@@ -150,3 +160,5 @@ export function linkInfo(link: string): LinkInfo | null {
 // Log aksar poora link paste karte hain, sirf code nahi.
 export const codeFrom = (text: string) => text.trim().split('invite=').at(-1)!;
 export const isUsername = (v: string) => /^[a-z0-9_]{3,20}$/.test(v);
+/** Urdu, Arabi waghera: pehla harf jis rukh ka ho, wohi rukh. Browser ka dir="auto" bhi yehi karta hai. */
+export const isRtl = (text: string) => /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(/\p{L}/u.exec(text)?.[0] ?? '');

@@ -8,7 +8,7 @@ import { Sticker } from '../ui/Sticker';
 import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
 import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
-import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
+import { emptyDraft, endEdit, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { EmojiPicker, warmEmoji } from '../ui/EmojiPicker';
@@ -24,6 +24,8 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const me = useApp((s) => s.me?.username);
   const slowed = chat.kind === 'group' && chat.slow > 0 && chat.owner !== me && !chat.admins.includes(me ?? '');
   const box = useRef<HTMLTextAreaElement>(null);
+  const mouse = useRef(false);
+  const last = useRef({ length: 0, line: Infinity }); // pichhli likhai kitni lambi thi, aur khaali khane ki unchai
   const group = chat.kind === 'group';
   // @ ke baad jo likha ja raha hai; null = koi naam nahi likha ja raha
   const [word, setWord] = useState<string | null>(null);
@@ -57,9 +59,16 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   // Likha hua browser khud sambhalta hai (Urdu keyboard aur autocorrect na tootein); hum sirf bahar se aayi tabdeeli lagate hain.
   useLayoutEffect(() => {
     const t = box.current!;
-    if (t.value !== text) t.value = text;
+    const outside = t.value !== text;
+    if (outside) t.value = text;
+    // Poora naapna mehnga hai (lambi chat ka layout bhi dobara banta hai): sirf tab jab likhai khane se bahar ho, ya pehle se kam hui ho.
+    const less = text.length < last.current.length;
+    last.current.length = text.length;
+    if (!outside && t.style.height && t.scrollHeight <= t.clientHeight && !(less && t.clientHeight > last.current.line)) return;
     t.style.height = 'auto';
-    t.style.height = `${Math.min(t.scrollHeight, 132)}px`;
+    const high = Math.min(t.scrollHeight, 132);
+    if (high) last.current.line = Math.min(last.current.line, high);
+    t.style.height = `${high}px`;
   }, [text, recording]);
   const shown = useApp((s) => s.current === chat.id);
   useLayoutEffect(() => { if (shown && hasMouse()) box.current!.focus(); }, [shown]);
@@ -97,7 +106,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     <>
       <div id="context" className="context" hidden={!about2}>
         <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
-        <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
+        <IconButton id="context-close" icon="close" label="Cancel" onClick={() => (edit ? endEdit(chat.id) : patchDraft(chat.id, { reply: null }))} />
       </div>
       {(hushed || slowed) && (
         <div id="send-notes" className="send-notes">
@@ -139,8 +148,9 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
           {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
-        <Button id="mic" className="primary send" aria-label="Record a voice note" title="Tap to record, or hold and let go to send" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={(e) => { if (e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (!e.detail) void record(); /* keyboard */ }}><Icon name="mic" /></Button>
+        <Button id="mic" className="primary send" aria-label="Record a voice note" title="Record a voice note" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
+          // Daba kar bolna sirf ungli se. Mouse aur keyboard: aik click, phir haath khali.
+          onPointerDown={(e) => { mouse.current = e.pointerType === 'mouse'; if (!mouse.current && e.button === 0 && !blocked) holdToRecord(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch'); }} onClick={(e) => { if (mouse.current || !e.detail) void record(); }}><Icon name="mic" /></Button>
       </form>
       {recording && <Recording />}
     </>
@@ -174,6 +184,8 @@ function Tray({ onPick, onSticker }: { onPick(e: string): void; onSticker(id: St
 
 function Recording() {
   const { seconds, levels, paused, hearing, hold } = useMeter();
+  const send = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!hold && hasMouse()) send.current?.focus({ preventScroll: true }); }, [!hold]); // Enter seedha bhej de
   if (hold) return <Holding seconds={seconds} levels={levels} left={hold.left} />;
   return (
     <div id="recording" className={`composer recording${paused ? ' paused' : ''}`}>
@@ -187,7 +199,7 @@ function Recording() {
           ? <IconButton id="rec-resume" className="rec-toggle" icon="mic" label="Continue recording" title="Continue recording" onClick={resumeRecording} />
           : <IconButton id="rec-pause" className="rec-toggle" icon="pause" label="Pause recording" title="Pause" onClick={pauseRecording} />}
       </div>
-      <Button id="rec-send" className="primary send" aria-label="Send voice note" onClick={() => void finishRecording(true)}><Icon name="send" /></Button>
+      <Button id="rec-send" ref={send} className="primary send" aria-label="Send voice note" title="Send" onClick={() => { if (useMeter.getState().seconds >= 0.7) void finishRecording(true); /* mic par double click: abhi shuru hui recording na jaye */ }}><Icon name="send" /></Button>
     </div>
   );
 }

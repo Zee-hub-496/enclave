@@ -5,7 +5,7 @@ import { native } from '../lib/local';
 import { toast } from '../lib/motion';
 import { api, errorText, failure } from '../lib/net';
 import type { Chat, Stub } from '../types';
-import { acceptInvite, choosePhoto, saveGroup } from '../state/actions';
+import { acceptInvite, choosePhoto, editGroup, saveGroup, type GroupForm } from '../state/actions';
 import { directId, relationOf } from '../state/select';
 import { set, useApp, useMe } from '../state/store';
 import { Avatar, Button, Icon, PersonLine } from '../ui/basics';
@@ -88,11 +88,16 @@ export function GroupEditor() {
 function Edit({ chat }: { chat: Chat | null }) {
   const me = useMe();
   const people = useApp((s) => s.people);
-  const [name, setName] = useState(chat?.title ?? '');
-  const [photo, setPhoto] = useState(chat?.photo ?? null);
-  const [about, setAbout] = useState(chat?.about ?? '');
-  const [members, setMembers] = useState<ReadonlySet<string>>(() => new Set([...chat?.members.keys() ?? []].filter((u) => u !== me.username)));
-  const { busy, error, onSubmit } = useForm(() => saveGroup(chat, name.trim(), photo, [...members].filter((u) => people.has(u)), undefined, about.trim()));
+  const [was] = useState<GroupForm>(() => ({ name: chat?.title ?? '', photo: chat?.photo ?? null, about: chat?.about ?? '', members: new Set([...chat?.members.keys() ?? []].filter((u) => u !== me.username)) }));
+  const [name, setName] = useState(was.name);
+  const [photo, setPhoto] = useState(was.photo);
+  const [about, setAbout] = useState(was.about);
+  const [members, setMembers] = useState(was.members);
+  const { busy, error, onSubmit } = useForm(async () => {
+    if (chat) await editGroup(chat.id, was, { name: name.trim(), photo, about: about.trim(), members });
+    else await saveGroup(null, name.trim(), photo, [...members].filter((u) => people.has(u)), undefined, about.trim());
+    set({ group: null });
+  });
   const toggle = (u: string) => setMembers((was) => { const now = new Set(was); if (!now.delete(u)) now.add(u); return now; });
   const choices = [...people.values()].filter((p) => !p.keyChanged && (p.friend || chat?.members.has(p.username)));
   return (

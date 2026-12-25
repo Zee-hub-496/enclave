@@ -3,7 +3,7 @@ import type { Folder } from '../lib/local';
 import { hue, lastSeen, previewOf } from '../lib/format';
 import { isBirthday, MOODS, moodNow } from '../lib/mood';
 import { calls, EVERYONE, handleOf, toNames, type Named } from '../lib/mention';
-import type { Chat, Content, Item, Me, Person, Relation, Story } from '../types';
+import type { Chat, Content, Item, Me, Person, Reaction, Relation, Story } from '../types';
 import type { State } from './store';
 
 export type Known = Pick<State, 'people'> & { me: Me | null };
@@ -16,6 +16,25 @@ export function tintOf(s: Known, id: string) {
   const own = id === mine ? s.me?.look : a === mine ? s.people.get(b ?? '')?.look : b === mine ? s.people.get(a!)?.look : null;
   return own?.colour ?? hue(id);
 }
+/**
+ * Group mein har shakhs ka alag rang. Khud chuna hua rang pehle, phir baqi ka apna; do ka aik ho to baad wale ko agla khaali.
+ * "naam:rang" ki likhai, taake online/offline hone par (rang wohi hon) poori chat dobara na bane.
+ */
+export function groupTints(s: Known, chat: Pick<Chat, 'id' | 'members'>) {
+  const me = s.me!.username;
+  const others = [...chat.members.keys()].filter((u) => u !== me).sort();
+  const chosen = (u: string) => s.people.get(u)?.look?.colour !== undefined;
+  const taken = new Set([tintOf(s, chat.id)]); // kamre ka rang mere apne messages ka hai
+  const tints = new Map<string, number>();
+  for (const u of [...others.filter(chosen), ...others.filter((u) => !chosen(u))]) {
+    const own = tintOf(s, directId(me, u));
+    const free = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => (own + i * 3) % 8).find((t) => !taken.has(t)) ?? own; // 3 ke qadam: agla rang door ka ho
+    taken.add(free);
+    tints.set(u, free);
+  }
+  return others.map((u) => `${u}:${tints.get(u)}`).join(' ');
+}
+export const readTints = (text: string): ReadonlyMap<string, number> => new Map(text.split(' ').filter(Boolean).map((t) => { const [u, n] = t.split(':'); return [u!, Number(n)]; }));
 export const peerOf = (s: Known, chat: Chat) => chat.id.split(':').find((u) => u !== s.me!.username)!;
 export const personName = (s: Known, username: string) => (username === s.me?.username ? 'You' : s.people.get(username)?.name ?? username);
 export const peer = (s: Known, chat: Chat): Person | undefined => (chat.kind === 'direct' ? s.people.get(peerOf(s, chat)) : undefined);
@@ -73,10 +92,13 @@ export function statusOf(me: string, chat: Chat, item: Item): Status {
 }
 
 export function typingText(s: Known, chat: Chat) {
-  const [first] = chat.typing;
+  const [first, second, ...more] = chat.typing;
   if (!first) return null;
-  const what = first[1].kind === 'voice' ? 'recording…' : 'typing…';
-  return chat.kind === 'group' ? `${personName(s, first[0])}: ${what}` : what;
+  const all = [first, second, ...more].filter((t) => !!t);
+  const what = all.every(([, t]) => t.kind === 'voice') ? 'recording…' : 'typing…';
+  if (chat.kind !== 'group') return what;
+  if (more.length) return `${all.length} people are ${what}`;
+  return second ? `${personName(s, first[0])} and ${personName(s, second[0])} are ${what}` : `${personName(s, first[0])} is ${what}`;
 }
 /** Kamre mein batti: dost online ho, ya group ka koi aur. */
 export const isLit = (s: Known, chat: Chat) => (chat.kind === 'direct' ? !!peer(s, chat)?.online
@@ -117,4 +139,13 @@ export function chatList(s: Pick<State, 'me' | 'people' | 'chats' | 'current' | 
     .filter((c) => filter === 'all' || (filter === 'groups' ? c.kind === 'group' : c.unread > 0 || !!s.marked?.[c.id] || c.id === s.current))
     .filter((c) => !word || titleOf(s, c).toLowerCase().includes(word) || (c.kind === 'direct' && peerOf(s, c).includes(word)))
     .sort((a, b) => Number(!!s.front[b.id]) - Number(!!s.front[a.id]) || (b.last?.ts ?? 0) - (a.last?.ts ?? 0) || titleOf(s, a).localeCompare(titleOf(s, b)));
+}
+/** Reactions ki fehrist: har emoji kitni dafa, chuna hua emoji (hat gaya ho to sab), aur log, apni reaction sab se upar. */
+export function reactionView(list: Reaction[], me: string, pick: string | null) {
+  const kinds = [...new Set(list.map((r) => r.emoji))].map((emoji) => ({ emoji, count: list.filter((r) => r.emoji === emoji).length }));
+  const chosen = pick && kinds.some((k) => k.emoji === pick) ? pick : null;
+  const people = (chosen ? list.filter((r) => r.emoji === chosen) : list)
+    .map((r) => ({ ...r, mine: r.from === me }))
+    .sort((a, b) => Number(b.mine) - Number(a.mine));
+  return { kinds, chosen, people };
 }

@@ -13,6 +13,7 @@ import { get, set, useApp } from '../state/store';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { QUALITY_NAMES, QualityPicker } from '../ui/Quality';
+import { PhotoEdit } from './PhotoEdit';
 
 export function Preview() {
   const files = useApp((s) => s.preview);
@@ -45,12 +46,8 @@ function Chosen({ files: given }: { files: File[] }) {
     setFiles([...files, ...more]);
     setAt(files.length);
   }, [given]);
-  const [urls, setUrls] = useState<ReadonlyMap<File, string>>(new Map());
-  useEffect(() => {
-    const made = new Map(given.filter((f) => /^(image|video)\//.test(f.type)).map((f) => [f, URL.createObjectURL(f)]));
-    setUrls(made);
-    return () => { for (const u of made.values()) URL.revokeObjectURL(u); };
-  }, [given]);
+  const urls = useUrls(files);
+  const [editing, setEditing] = useState<File | null>(null);
   const shown = files[Math.min(at, files.length - 1)]!;
   const [shape, setShape] = useState<Shape | null>(null); // jo video samne chal rahi hai
   const video = useVideoSize(shown, shape, sharp(quality));
@@ -64,10 +61,13 @@ function Chosen({ files: given }: { files: File[] }) {
     setFiles(files.filter((x) => x !== f));
     if (files.indexOf(f) < at) setAt(at - 1);
   };
+  // Badli hui photo asal ki jagah: caption, quality aur baqi files wahin rehti hain.
+  if (editing) return <PhotoEdit file={editing} onCancel={() => setEditing(null)} onDone={(made) => { setFiles((all) => all.map((f) => (f === editing ? made : f))); setEditing(null); }} />;
   return (
     <div className={`chosen k${tintOf(get(), chat.id)}`}>
       <header className="dialog-head"><h2 id="preview-title">{files.length > 1 ? `Send ${files.length} files to ${title}` : `Send to ${title}`}</h2>{photos && <IconButton id="preview-more" icon="camera" label="Take another photo" title="Take another photo" onClick={() => openCamera('chat')} />}<IconButton icon="close" label="Cancel" data-close onClick={() => set({ preview: null })} /></header>
       <div id="preview-body" className="preview-body">
+        {url && changeable(shown) && <Button id="preview-edit" className="preview-edit" aria-label="Edit photo" title="Crop, rotate, draw or add text" onClick={() => setEditing(shown)}><Icon name="edit" /><span>Edit</span></Button>}
         {url && shown.type.startsWith('image/') ? <img key={url} src={url} alt="" /> : url ? <video key={url} src={url} controls onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth && Number.isFinite(v.duration)) setShape({ file: shown, w: v.videoWidth, h: v.videoHeight, seconds: v.duration, size: shown.size }); }} />
           : <p><Icon name="file" /><strong>{shown.name}</strong>{sizeText(shown.size)}</p>}
       </div>
@@ -97,6 +97,17 @@ function Chosen({ files: given }: { files: File[] }) {
   );
 }
 
+/** Har photo aur video ka dikhane wala pata. Nayi file (jaise badli hui photo) ka naya, hati hui ka band. */
+function useUrls(files: readonly File[]): ReadonlyMap<File, string> {
+  const kept = useRef(new Map<File, string>());
+  const urls = kept.current;
+  for (const f of files) if (/^(image|video)\//.test(f.type) && !urls.has(f)) urls.set(f, URL.createObjectURL(f));
+  useEffect(() => {
+    for (const [f, u] of urls) if (!files.includes(f)) { URL.revokeObjectURL(u); urls.delete(f); }
+  }, [files]);
+  useEffect(() => () => { for (const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); }, []);
+  return urls;
+}
 const isVideo = (f: File) => f.type.startsWith('video/');
 const changeable = (f: File) => f.type.startsWith('image/') && f.type !== 'image/gif';
 /** Chuni hui photos ka asal wazan, pehle aur baad. Aik aik kar ke banti hain, taake phone ki yaad na bhare. */
