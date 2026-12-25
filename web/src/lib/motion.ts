@@ -260,7 +260,7 @@ export function onPullDown(sheet: HTMLElement, close: () => void, signal: AbortS
   sheet.addEventListener('touchstart', (e) => {
     const t = e.touches[0]!;
     const target = e.target as Element;
-    start = e.touches.length === 1 && onPhone() && !scrolled(target, sheet) && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all') ? { x: t.clientX, y: t.clientY } : null;
+    start = e.touches.length === 1 && onPhone() && !scrolled(target, sheet) && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all, .photo-edit') ? { x: t.clientX, y: t.clientY } : null;
     way = undefined;
     by = 0;
   }, { passive: true, signal });
