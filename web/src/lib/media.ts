@@ -128,7 +128,7 @@ export function readyPhoto(f: Blob, quality: Quality, most: number) {
   }
   return job;
 }
-const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const ENDINGS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif' };
 /** Shakal badli ho to naam bhi: warna WebP file .jpg ke naam se save hoti. */
 export function photoName(name: string, type: string) {
   const end = ENDINGS[type];
@@ -298,10 +298,13 @@ function speaker() {
   return a;
 }
 
+let chosen = 0; // aakhri dafa kis ko chalane ko kaha
 export async function togglePlay(cid: string, file: FileInfo, who: string) {
   const a = speaker();
+  const turn = ++chosen;
   if (usePlayer.getState().cid === cid) return a.paused ? a.play() : a.pause();
   const { url } = await fileBlob(file);
+  if (turn !== chosen) return; // file aate aate kuch aur chala diya, ya recording shuru kar di
   a.src = url;
   a.playbackRate = usePlayer.getState().speed;
   usePlayer.setState({ cid, who, at: 0 });
@@ -317,6 +320,7 @@ export function nextSpeed() {
   usePlayer.setState({ speed });
 }
 export function stopPlayer() {
+  chosen++;
   audio?.pause();
   audio?.removeAttribute('src');
   usePlayer.setState({ cid: null, who: '', playing: false, at: 0 });

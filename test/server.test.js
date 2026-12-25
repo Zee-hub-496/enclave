@@ -456,6 +456,23 @@ test('ghaib hone wale messages: timer sirf naye messages par, muddat par sab ke 
   live.ws.close();
 });
 
+test('muddat theek apne waqt par poori hoti hai, safai ke agle chakkar ka intezar nahi', async () => {
+  const live = await sara.listen();
+  const ids = [];
+  for (const after of [150, 400]) {
+    const { id } = (await ali.call('send', { chat: 'ali:sara', ...sealed('ali', 'sara') })).message;
+    app.db.prepare('UPDATE msgs SET expires = ? WHERE id = ?').run(Date.now() + after, id);
+    ids.push(id);
+  }
+  app.sweep(); // yahan se aage koi sweep nahi: doosra message pehle wale ke baad khud jata hai
+  const gone = (id) => live.events.some((e) => e.type === 'deleted' && e.id === id);
+  assert.equal(gone(ids[1]), false);
+  await until(() => gone(ids[0]));
+  await until(() => gone(ids[1]));
+  assert.equal((await sara.call('messages?chat=ali:sara')).messages.some((m) => ids.includes(m.id)), false);
+  live.ws.close();
+});
+
 test('naya password: purana kaam nahi karta, baqi devices log out, key wohi rehti hai', async () => {
   const zed = new Client();
   assert.equal((await zed.signup('zed_pw', (await ali.call('invite', {})).code)).status, 200);
@@ -608,6 +625,29 @@ test('baad mein bhejna: waqt par jata hai, sirf bhejne wala dekhta aur rok sakta
   await ali.call('unschedule', { id });
   assert.equal((await ali.call('scheduled?chat=ali:sara')).scheduled.length, 0);
   live.ws.close();
+});
+
+test('baad mein bhejna: likhne mein ghalti ho to message gum nahi hota, server chalta rehta hai, aur baqi nahi rukte', async () => {
+  const bad = sealed('ali', 'sara'), good = sealed('ali', 'sara');
+  for (const s of [bad, good]) await ali.call('schedule', { chat: 'ali:sara', ...s, due: Date.now() + 60_000 });
+  app.db.prepare('UPDATE scheduled SET due = 1').run();
+  app.db.exec(`CREATE TEMP TRIGGER boom BEFORE INSERT ON msgs WHEN NEW.cid = '${bad.cid}' BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+  const waiting = async () => (await ali.call('scheduled?chat=ali:sara')).scheduled.length;
+  const arrived = async (s) => (await sara.call('messages?chat=ali:sara')).messages.filter((m) => m.cid === s.cid).length;
+  app.releaseDue();
+  assert.deepEqual([await waiting(), await arrived(bad), await arrived(good)], [1, 0, 1]);
+  app.db.exec('DROP TRIGGER boom');
+  app.releaseDue();
+  app.releaseDue();
+  assert.deepEqual([await waiting(), await arrived(bad), await arrived(good)], [0, 1, 1]);
+});
+
+test('edit ki had: ek minute mein 60, us ke baad thora ruko', async () => {
+  const s = sealed('ali', 'sara');
+  const { id } = (await sara.call('send', { chat: 'ali:sara', ...s })).message;
+  const codes = [];
+  for (let i = 0; i < 61; i++) codes.push((await sara.call('edit', { id, ...sealed('ali', 'sara'), cid: s.cid })).status);
+  assert.deepEqual([codes[0], codes.at(-1)], [200, 429]);
 });
 
 test('purani likhai, typing chhupana aur khamosh message', async () => {
@@ -945,7 +985,12 @@ test('backup na ban sake to server chalta rehta hai aur batata hai', async () =>
 test('app ki files: pehchan wala pata hamesha ke liye, baqi har dafa poocha jata hai', async () => {
   const get = (path, headers = {}) => fetch(base + path, { headers });
   const html = await (await get('/')).text();
-  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]);
+  const preloaded = [...html.matchAll(/<link rel="modulepreload"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  const urls = [...html.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]).filter((u) => !preloaded.includes(u));
+  // Pehle se mangwayi hui file ka pata harf-ba-harf wohi ho jo app.js maangti hai, warna woh do dafa utarti hai.
+  const app = await (await get('/app.js')).text();
+  assert(preloaded.length > 0);
+  for (const u of preloaded) assert(app.includes(`".${u}"`), u);
   assert(urls.some((u) => u.startsWith('/app.js?v=')) && urls.some((u) => u.startsWith('/sodium.js?v=')));
   for (const u of urls) {
     const res = await get(u);

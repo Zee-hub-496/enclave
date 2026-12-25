@@ -396,7 +396,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .open[data-wall=stars] .scroll { background-image: radial-gradient(color-mix(in oklab, var(--accent) 45%, transparent) 1px, transparent 1.5px), radial-gradient(color-mix(in oklab, var(--soft) 30%, transparent) 1px, transparent 1.5px); background-size: 60px 60px, 37px 37px; background-position: 0 0, 18px 24px; }
 .open[data-wall=sun] .scroll { background-image: linear-gradient(170deg, color-mix(in oklab, #ff9a5a 16%, transparent), color-mix(in oklab, #b04aff 12%, transparent)); }
 .walls label[data-wall] span { padding-inline: 10px; }
-.scroll { flex: 1; overflow: hidden auto; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.scroll { contain: strict; /* likhte waqt ya khane ke barhne par chat ke saare messages ka layout dobara na bane */ flex: 1; overflow: hidden auto; padding: 14px clamp(20px, 7%, 96px) 18px; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .scroll:focus-visible { outline-offset: -3px; }
 .older { display: block; margin: 0 0 14px; font-size: calc(15px * var(--text)); }
 /* kinare 20px bahar tak: chhupa hua waqt aur buttons list ko baayein na khiska sakein */
@@ -1000,7 +1000,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
 @media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */
 /* zinda kirdaar: hansi, mood, saalgirah, Eid. Sirf transform aur opacity chalte hain. Reduce motion mein sab ruk jata hai (upar). */
-.laugh-face { opacity: 0; } .avatar .tears { fill: #58b7f0; }
+.laugh-face { opacity: 0; } .avatar:not([data-laugh], .glad) .laugh-face, :is(.messages, .chats) .avatar:not(.asleep, [data-blink]) :is(.shut-eyes, .nap-mouth, .zzz) { display: none; } /* chhupi shaklein: sainkron chehron mein banane par bhi waqt lagta hai */ .avatar .tears { fill: #58b7f0; }
 .avatar[data-laugh] :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { opacity: 0; } .avatar[data-laugh] .laugh-face { opacity: 1; }
 .avatar[data-laugh] > :is(svg, img) { transform-origin: 50% 100%; animation: giggle .26s ease-in-out 10 alternate; } @keyframes giggle { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(-5%); } }
 .talking .mouth, .talking.asleep .mouth { opacity: 1; animation: chatter .9s ease-in-out infinite; } .talking.asleep .nap-mouth { opacity: 0; }

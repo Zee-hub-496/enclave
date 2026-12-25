@@ -6,7 +6,8 @@ import type { Note, NoteBody, WallNews } from '../lib/board';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 
-export interface Draft { text: string; reply: Item | null; edit: Item | null }
+/** before: edit shuru karte waqt jo aadha likha tha. Edit khatam hote hi wapas aata hai. */
+export interface Draft { text: string; reply: Item | null; edit: Item | null; before?: string }
 export type InfoView =
   | { view: 'chat'; chat: string }
   | { view: 'person'; person: Person }
@@ -109,6 +110,11 @@ export const forgetEveryone = () => set(nobody);
 export const emptyDraft: Draft = { text: '', reply: null, edit: null };
 export function patchDraft(chat: string, change: Partial<Draft>) {
   set((s) => ({ drafts: new Map(s.drafts).set(chat, { ...(s.drafts.get(chat) ?? emptyDraft), ...change }) }));
+}
+/** Edit chhorna, ya ho jana: purane message ka text hat kar wohi wapas jo pehle likha ja raha tha. */
+export function endEdit(chat: string, reply: Item | null = null) {
+  const { before = '' } = get().drafts.get(chat) ?? emptyDraft;
+  set((s) => ({ drafts: new Map(s.drafts).set(chat, { text: before, reply, edit: null }) }));
 }
 export function patchChat(id: string, change: (chat: Chat) => Partial<Chat>) {
   set((s) => {

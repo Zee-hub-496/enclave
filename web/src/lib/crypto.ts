@@ -17,8 +17,11 @@ export const ready = (async () => {
   await s.ready;
 })();
 
+// Naye browser base64 khud karte hain, kayi guna tez. Message kholne ka bara hissa yehi tha. Purane browser mein libsodium wala.
+type Native = { fromBase64?(text: string, how: { alphabet: 'base64url' }): Uint8Array };
+const native = (Uint8Array as unknown as Native).fromBase64?.bind(Uint8Array);
 const b64 = (bytes: Uint8Array): string => s.to_base64(bytes, s.base64_variants.URLSAFE_NO_PADDING);
-const unb64 = (text: string): Uint8Array => s.from_base64(text, s.base64_variants.URLSAFE_NO_PADDING);
+export const unb64 = (text: string): Uint8Array => (native ? native(text, { alphabet: 'base64url' }) : s.from_base64(text, s.base64_variants.URLSAFE_NO_PADDING));
 
 function concat(...parts: Uint8Array[]) {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));

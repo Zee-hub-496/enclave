@@ -1,5 +1,5 @@
 // Sardiyon mein home ka manzar: girti barf, neeche barf ke teele, aur aik snowman jo dabane par khush hota hai.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { calm, move, SPRING } from '../lib/motion';
 import { isWinter, snow, type Snow } from '../lib/snow';
 import { get, useApp } from '../state/store';
@@ -40,20 +40,23 @@ export function Winter({ people, on }: { people: boolean; on: boolean }) {
   }, []);
   useEffect(() => sky.current?.flow(on), [on]);
   // Lambi list ho to snowman hat jata hai: chat ke naam ke peeche ya upar kabhi nahi aata.
-  useLayoutEffect(() => {
+  useEffect(() => {
     const list = document.getElementById('chats');
     if (!people || !list) { setRoom(false); return; }
+    let frame = 0;
     const look = () => {
+      frame = 0;
       const top = man.current!.offsetTop - 14;
       const end = Math.max(0, ...[...list.children].map((el) => (el as HTMLElement).offsetTop + (el as HTMLElement).offsetHeight));
       setRoom(list.scrollHeight <= list.clientHeight + 1 && list.offsetTop + end < top);
     };
-    look();
-    const size = new ResizeObserver(look);
+    // Paimaish frame mein aik hi dafa: list bante waqt har tabdeeli par poora layout nahi banwana parta.
+    const soon = () => { frame ||= requestAnimationFrame(look); };
+    const size = new ResizeObserver(soon); // shuru mein bhi khud bulata hai
     size.observe(list);
-    const rows = new MutationObserver(look);
+    const rows = new MutationObserver(soon);
     rows.observe(list, { childList: true, attributes: true, attributeFilter: ['class'] });
-    return () => { size.disconnect(); rows.disconnect(); };
+    return () => { cancelAnimationFrame(frame); size.disconnect(); rows.disconnect(); };
   }, [people]);
 
   // Khaali jagah dabao to snowman wahan barf ka gola phenkta hai. Chat, button aur likhai waise hi kaam karte hain.

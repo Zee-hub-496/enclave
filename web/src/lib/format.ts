@@ -1,7 +1,12 @@
 import type { Content, Kind } from '../types';
 import { STICKERS } from './stickers';
 
-export const clock = (ts: number) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// toLocaleTimeString har dafa naya formatter banata hai: har message ke waqt par yeh mehnga parta tha.
+const format = (options: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('en-GB', options); return (ts: number) => f.format(ts); };
+export const clock = format({ hour: '2-digit', minute: '2-digit' });
+const weekday = format({ weekday: 'long' });
+const shortDay = format({ day: 'numeric', month: 'short' });
+const fullDay = format({ day: 'numeric', month: 'short', year: 'numeric' });
 export const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const sizeText = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
 /** Aa chuka aur kul, dono aik hi paimane mein: 3.1 of 8.4 MB */
@@ -21,9 +26,8 @@ export function dayName(ts: number, now = Date.now()) {
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';
   if (days === 1) return 'Yesterday';
-  if (days < 7) return new Date(ts).toLocaleDateString('en-GB', { weekday: 'long' });
-  const year = new Date(ts).getFullYear() !== new Date(now).getFullYear() ? { year: 'numeric' } as const : {};
-  return new Date(ts).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...year });
+  if (days < 7) return weekday(ts);
+  return (new Date(ts).getFullYear() === new Date(now).getFullYear() ? shortDay : fullDay)(ts);
 }
 export function lastSeen(ts: number, now = Date.now()) {
   const day = dayName(ts, now);

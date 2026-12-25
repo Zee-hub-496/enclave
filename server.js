@@ -111,15 +111,32 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     }
   };
   let tellGone = () => {}; // pushChat neeche banta hai; tab tak koi sun bhi nahi raha
-  const sweep = () => {
+  /** Jin messages ki apni muddat poori ho gayi: sab ke paas se foran ghaib. */
+  const dropExpired = () => {
     const now = Date.now();
-    // Jin messages ki apni muddat poori ho gayi: sab ke paas se foran ghaib.
     const gone = q('SELECT id, chat, file FROM msgs WHERE expires IS NOT NULL AND expires < ?').all(now);
     if (gone.length) {
       q('DELETE FROM msgs WHERE expires IS NOT NULL AND expires < ?').run(now);
       dropFiles(gone.filter((m) => m.file).map((m) => ({ id: m.file })));
       for (const m of gone) tellGone(m);
     }
+  };
+  /** Agle ki muddat safai ke agle chakkar se pehle poori ho rahi hai to theek usi waqt, 10 minute baad nahi. Sab se chhota timer 1 ghante
+      ka hai, is liye naya message bhejte waqt yahan dekhna nahi parta. */
+  const SWEEP_MS = 10 * 60_000;
+  let expiring = null;
+  const watchExpiry = () => {
+    clearTimeout(expiring);
+    const { at } = q('SELECT MIN(expires) at FROM msgs WHERE expires IS NOT NULL').get();
+    if (at === null || at > Date.now() + SWEEP_MS) return;
+    expiring = setTimeout(() => safely(() => { dropExpired(); watchExpiry(); }), Math.max(0, at - Date.now()) + 5);
+    expiring.unref();
+  };
+  /** Waqt par khud chalne wale kaam: aik dafa ki ghalti (disk bhar gayi waghera) se poora server band na ho. */
+  const safely = (work) => { try { work(); } catch (e) { log('server error:', e); } };
+  const sweep = () => {
+    const now = Date.now();
+    dropExpired();
     const old = q('SELECT id, file FROM stories WHERE expires <= ?').all(now);
     if (old.length) {
       q('DELETE FROM stories WHERE expires <= ?').run(now);
@@ -137,6 +154,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     for (const [k, v] of attempts) if (v.reset < now) attempts.delete(k);
     // WAL file mein delete kiya hua data para rehta hai: use khali karein.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    watchExpiry();
   };
   const attempts = new Map(); // sirf memory mein, disk par IP save nahi hota
   const limit = (key, max, windowMs = 15 * 60_000) => {
@@ -165,9 +183,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   let closing = false;
   backupIfDue();
-  const sweeper = setInterval(() => { sweep(); backupIfDue(); }, 10 * 60_000);
+  const sweeper = setInterval(() => { safely(sweep); backupIfDue(); }, SWEEP_MS);
   sweeper.unref();
-  const releaser = setInterval(() => releaseDue(), 15_000); // scheduled messages zyada se zyada 15 second der se
+  const releaser = setInterval(() => safely(releaseDue), 15_000); // scheduled messages zyada se zyada 15 second der se
   releaser.unref();
 
   // ---------- live connections ----------
@@ -378,14 +396,14 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   /** Jin ka waqt aa gaya woh ab jate hain. Jo ab chat mein nahi (contact hata, group chhora) us ka message nahi jata. */
   const releaseDue = () => {
-    for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) {
+    for (const s of q('SELECT * FROM scheduled WHERE due <= ? ORDER BY due, id').all(Date.now())) safely(() => { // ek ki ghalti baqi ko na roke
       const chat = findChat(s.sender, s.chat);
       let no = !chat && 'no_chat';
-      try { if (chat) mayPost(chat, s.sender); } catch (e) { no = e.code; }
-      if (no === 'slow_mode') continue; // apni bari ka intezar: message rakha rehta hai
-      q('DELETE FROM scheduled WHERE id = ?').run(s.id);
+      try { if (chat) mayPost(chat, s.sender); } catch (e) { if (!(e instanceof HttpError)) throw e; no = e.code; }
+      if (no === 'slow_mode') return; // apni bari ka intezar: message rakha rehta hai
       if (!no) post(s.sender, chat, s, { silent: !!s.silent }); // warna ab chat nahi, ya sirf admin bol sakte hain
-    }
+      q('DELETE FROM scheduled WHERE id = ?').run(s.id); // pehle bheja, phir mitaya: beech mein ghalti ho to agli dafa phir jata hai, aur wohi cid double nahi hota
+    });
   };
   // Story kaun dekh sakta hai: bhejne wala khud, ya woh jis ke liye lock hui aur jo ab bhi contact hai (block ya hataya hua nahi).
   const mayWatch = (s, username) => s.owner === username || (Object.hasOwn(JSON.parse(s.keys), username) && areFriends(s.owner, username));
@@ -734,6 +752,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     },
 
     'POST /api/edit'({ me, body }) {
+      limit(`edit|${me.username}`, 60, 60_000);
       const m = messageById(body.id);
       if (m.gone) fail(404, 'no_message');
       requireChat(me, m.chat);
@@ -1247,7 +1266,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // Har file ke pate mein us ki pehchan (?v=...) hoti hai. Is liye browser use hamesha rakh sakta hai aur dobara poochta nahi;
   // file badle to pata bhi badal jata hai.
   const known = (url) => `${url}?v=${files.get(url).v}`;
-  const stamped = (text) => text.replace(/((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (files.has(url) ? before + known(url) : all));
+  // modulepreload ka pata saada rehta hai: app.js us file ko baghair ?v ke mangwati hai, aur alag pata ho to browser wohi file do dafa utarta hai.
+  const stamped = (text) => text.replace(/<link rel="modulepreload"[^>]*>|((?:href|src)="|url\()(\/[\w.-]+)(?=[")])/g, (all, before, url) => (before && files.has(url) ? before + known(url) : all));
   const shell = () => ['/', ...[...files.keys()].filter((url) => /\.(js|css|svg|woff2|webmanifest)$/.test(url) || url === '/icon-192.png').filter((url) => url !== '/baloo-urdu.woff2')].map(known);
   // Tarteeb: jo doosron ka pata likhta hai woh baad mein.
   const last = ['.css', '.html'];
@@ -1429,6 +1449,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
     closing = true;
     const stopped = backup?.stop();
     clearInterval(sweeper);
+    clearTimeout(expiring);
     clearInterval(releaser);
     clearInterval(heartbeat);
     for (const ws of wss.clients) ws.terminate();

@@ -183,7 +183,7 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
   const pick = (e: string) => { close(); void react(item, e); };
   if (view === 'react' && usable) return <div className="react-any"><EmojiPicker onPick={pick} /></div>;
 
-  const forAll = mine && !gone && (item.id || item.failed);
+  const forAll = mine && !gone && (item.id || item.failed || !item.blob); // jo abhi internet ke intezar mein hai woh bhi; file ko rokne ka apna button hai
   if (view === 'delete') {
     return (
       <div ref={rest} className="actions">

@@ -4,7 +4,7 @@ import { dueText, localTime } from '../lib/format';
 import { toast } from '../lib/motion';
 import { errorText, failure } from '../lib/net';
 import type { Scheduled as Waiting } from '../types';
-import { cancelScheduled, loadScheduled, scheduleMessage } from '../state/actions';
+import { cancelScheduled, clearScheduled, loadScheduled, scheduleMessage } from '../state/actions';
 import { set, useApp } from '../state/store';
 import { Button, IconButton } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -29,6 +29,7 @@ function ScheduleForm({ chat }: { chat: string }) {
     if (!text.trim()) throw failure('local', 'Write the message.');
     if (!Number.isFinite(due) || due < Date.now() + 60_000) throw failure('local', 'Choose a time at least one minute from now.');
     await scheduleMessage(chat, text.trim(), due);
+    clearScheduled(chat, draft.trim());
     close();
     toast(`Scheduled for ${dueText(due)}`);
   });
