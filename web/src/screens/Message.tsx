@@ -278,6 +278,17 @@ function shapeOf(file: FileInfo): React.CSSProperties {
   const [w, h] = [limit(file.w), limit(file.h)];
   return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
 }
+/** Chat mein nazar aane wali ho to true, aur phir true hi rehta hai. Aik screen pehle se, taake pohanchne tak photo tayar ho. */
+function useNear(el: React.RefObject<HTMLElement | null>, skip: boolean) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || skip) return;
+    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setNear(true); }, { root: document.getElementById('scroll'), rootMargin: '100% 0px' });
+    watch.observe(el.current!);
+    return () => watch.disconnect();
+  }, [near, skip]);
+  return near;
+}
 export function Picture(p: FileProps) {
   const { item, file, fill } = p;
   const now = useProgress(p);
@@ -288,6 +299,9 @@ export function Picture(p: FileProps) {
   const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
   const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
+  const box = useRef<HTMLDivElement>(null);
+  const ready = !!url || !file.id || hasFile(file.id); // apni bheji hui, ya pehle se utri hui: intezar kis cheez ka
+  const far = !useNear(box, waiting || ready) && !asked && !ready;
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -295,14 +309,14 @@ export function Picture(p: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
-    if (waiting) return;
+    if (waiting || far) return;
     setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id, tries, waiting]);
+  }, [file.id, tries, waiting, far]);
   const sending = isSending(item);
   return (
-    <div className="parcel">
+    <div className="parcel" ref={box}>
       <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
         style={fill ? undefined : shapeOf(file)}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />
