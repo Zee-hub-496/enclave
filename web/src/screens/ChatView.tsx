@@ -205,7 +205,7 @@ function Messages({ chat }: { chat: Chat }) {
   const today = useApp((s) => s.today);
   const toEnd = useApp((s) => s.toEnd);
   const [typing] = chat.typing.keys();
-  const blocked = useApp((s) => !!blockedBy(s, chat));
+  const blocked = useApp((s) => !!blockedBy(s, chat) || onlyAdmins(s, chat));
   const photo = useApp((s) => photoOf(s, chat));
   const face = useApp((s) => peer(s, chat)?.username);
   const shown = useApp((s) => s.current === chat.id);

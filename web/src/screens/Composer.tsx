@@ -8,7 +8,7 @@ import { Sticker } from '../ui/Sticker';
 import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
 import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
 import { membersOf, personName, previewIn, titleOf } from '../state/select';
-import { emptyDraft, get, patchDraft, set, useApp } from '../state/store';
+import { emptyDraft, endEdit, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
 import { EmojiPicker, warmEmoji } from '../ui/EmojiPicker';
@@ -98,7 +98,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     <>
       <div id="context" className="context" hidden={!about2}>
         <div><strong id="context-title">{edit ? 'Editing message' : about}</strong><span id="context-text" dir="auto">{about2 && previewIn(get(), chat, about2.content)}</span></div>
-        <IconButton id="context-close" icon="close" label="Cancel" onClick={() => patchDraft(chat.id, { reply: null, edit: null, ...(edit ? { text: '' } : {}) })} />
+        <IconButton id="context-close" icon="close" label="Cancel" onClick={() => (edit ? endEdit(chat.id) : patchDraft(chat.id, { reply: null }))} />
       </div>
       {(hushed || slowed) && (
         <div id="send-notes" className="send-notes">

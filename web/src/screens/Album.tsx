@@ -3,7 +3,7 @@ import { memo, useLayoutEffect, useRef } from 'react';
 import { clock } from '../lib/format';
 import { messageIn, onLongPress, onSwipe } from '../lib/motion';
 import type { Item } from '../types';
-import { jumpTo, openMenu, openViewer, replyTo, togglePick } from '../state/actions';
+import { goToQuoted, openMenu, openViewer, replyTo, togglePick } from '../state/actions';
 import { resend } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
@@ -67,7 +67,7 @@ export const AlbumRow = memo(function AlbumRow({ items, first, last, status, gro
       {named && <Avatar photo={photo} seed={directId(me.username, lead.from)} face={lead.from} className="face" />}
       <div className="bubble">
         {named && <div className="sender">{sender}</div>}
-        {reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(reply.cid)}><strong>{quoted}</strong><span dir="auto">{reply.text}</span></Button>}
+        {reply && <Button className={`quote${quoteTint}`} onClick={() => goToQuoted(lead.chat, reply.cid)}><strong>{quoted}</strong><span dir="auto">{reply.text}</span></Button>}
         <div className={`album n${Math.min(shown.length, 5)}`} role="group" aria-label={`${items.length} photos and videos`}>
           {shown.map((item, i) => <Tile key={item.cid} item={item} status={status} alone={items.length === 1} more={i === shown.length - 1 ? more : 0} picking={picking} />)}
         </div>

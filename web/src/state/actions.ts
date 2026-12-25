@@ -11,8 +11,8 @@ import { api, codeOf, errorText, failure } from '../lib/net';
 import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
 import { checked, lockFor, recipients, sharedWith } from './read';
-import { directId, editable, folderList, membersOf, named, personName, sorted, titleOf } from './select';
-import { ask, dropIds, get, myself, patchChat, patchDraft, set, type Spot } from './store';
+import { directId, editable, folderList, membersOf, named, onlyAdmins, personName, sorted, titleOf } from './select';
+import { ask, dropIds, endEdit, get, myself, patchChat, patchDraft, set, type Spot } from './store';
 import { eyes, holdingEvents, loadChat, loadOlder, resync, resyncSoon, rows, say } from './sync';
 
 export const focusText = () => document.getElementById('text')?.focus();
@@ -32,15 +32,20 @@ export async function replyPrivately(item: Item) {
   const id = directId(username, item.from);
   if (!get().people.get(item.from)?.friend) return toast('You can only reply privately to your contacts.');
   await openChat(id);
-  patchDraft(id, { reply: item, edit: null });
+  quote(id, item);
+}
+function quote(chat: string, item: Item) {
+  if (get().drafts.get(chat)?.edit) endEdit(chat, item); else patchDraft(chat, { reply: item });
   focusText();
 }
 export function replyTo(item: Item) {
-  patchDraft(item.chat, { reply: item, edit: null });
-  focusText();
+  const chat = get().chats.get(item.chat);
+  if (chat && onlyAdmins(get(), chat)) return toast(errorText(failure('announce_only'))); // likhne ka khana hai hi nahi
+  quote(item.chat, item);
 }
 export function startEdit(item: Item) {
-  patchDraft(item.chat, { edit: item, reply: null, text: editable(get(), get().chats.get(item.chat), item.content?.text ?? '') });
+  const { text = '', edit, before } = get().drafts.get(item.chat) ?? {};
+  patchDraft(item.chat, { edit: item, reply: null, before: edit ? before : text, text: editable(get(), get().chats.get(item.chat), item.content?.text ?? '') });
   focusText();
 }
 export function openMenu(item: Item, at: Spot | null) {
@@ -60,13 +65,19 @@ export function setStars(on: boolean) {
 }
 /** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
 export function editLast(chat: Chat) {
-  const mine = [...chat.items.values()].filter((i) => i.id && i.from === myself().username && i.content?.kind === 'text').sort((a, b) => b.id! - a.id!)[0];
+  const mine = [...chat.items.values()].filter((i) => i.id && i.from === myself().username && i.content?.kind === 'text' && !i.content.deleted).sort((a, b) => b.id! - a.id!)[0];
   if (mine) startEdit(mine);
   return !!mine;
 }
+/** Jawab ka hawala dabaya: asal message tak, chahe woh itna purana ho ke abhi aaya hi nahi. Story ka jawab ho to story. */
+export function goToQuoted(chat: string, cid: string) {
+  if (rows.get(cid)?.isConnected) return jumpTo(cid);
+  if (get().stories.some((s) => s.cid === cid)) return openStory(cid);
+  void goToMessage(chat, cid);
+}
 export function jumpTo(cid: string) {
   const row = rows.get(cid);
-  if (!row?.isConnected) return openStory(cid); // story ka jawab: hawala us story ka hai
+  if (!row?.isConnected) return;
   row.scrollIntoView({ block: 'center' });
   row.classList.remove('flash');
   void row.offsetWidth; // animation dobara shuru ho
@@ -274,18 +285,33 @@ export async function saveGroup(chat: Chat | null, name: string, photo: string |
   const kept = admins.filter((a) => all.includes(a) && a !== owner);
   const content = { kind: 'group', version: (chat?.version ?? 0) + 1, name, photo, members: all, owner, admins: kept, about: about.slice(0, 300) };
   await api('group', { id, ...crypt.seal(content, { from: username, chat: id, cid: crypt.randomId() }, lockFor(eyes(), all)), ...(owner === username && { admins: kept }) });
-  set({ group: null });
   await resync();
   if (!chat) void openChat(id);
 }
 export const runsGroup = (chat: Chat, username: string) => chat.owner === username || chat.admins.includes(username);
 /** Sirf malik: kisi member ko admin banana ya hatana. */
-export async function setAdmin(chat: Chat, username: string, on: boolean) {
-  const admins = on ? [...chat.admins, username] : chat.admins.filter((a) => a !== username);
-  try {
-    await saveGroup(chat, chat.title, chat.photo, [...chat.members.keys()].filter((u) => u !== myself().username), admins);
-  } catch (e) { toast(errorText(e)); }
+export const setAdmin = (chat: Chat, username: string, on: boolean) => changeGroup(chat.id, (now) => saveGroup(now, now.title, now.photo, [...now.members.keys()],
+  [...now.admins.filter((a) => a !== username), ...(on ? [username] : [])]));
+let changing: Promise<unknown> = Promise.resolve();
+/** Group ki poori list har dafa jati hai. Is liye tabdeeliyan aik ke baad aik, aur hamesha taaza list par:
+    warna do Approve jaldi dabane par doosra pehle wale ko nikal deta tha. */
+function inTurn(id: string, work: (now: Chat) => Promise<void>) {
+  const job = changing.then(async () => {
+    const now = get().me && get().chats.get(id);
+    if (now) await work(now);
+  });
+  changing = job.catch(() => {});
+  return job;
 }
+const changeGroup = (id: string, work: (now: Chat) => Promise<void>) => inTurn(id, work).catch((e: unknown) => { if (get().me) toast(errorText(e)); });
+export interface GroupForm { name: string; photo: string | null; about: string; members: ReadonlySet<string> }
+/** Edit group ka form: sirf woh badalta hai jo form mein badla. Is dauran kisi aur ne jo badla (naya member, naam) woh rehta hai. */
+export const editGroup = (id: string, was: GroupForm, form: GroupForm) => inTurn(id, (now) => {
+  const { people } = get();
+  const members = [...now.members.keys()].filter((u) => people.has(u) && (form.members.has(u) || !was.members.has(u)));
+  for (const u of form.members) if (!was.members.has(u) && people.has(u) && !members.includes(u)) members.push(u);
+  return saveGroup(now, form.name === was.name ? now.title : form.name, form.photo === was.photo ? now.photo : form.photo, members, now.admins, form.about === was.about ? now.about : form.about);
+});
 export const TIMERS: [number, string][] = [[0, 'Off'], [3600, '1 hour'], [86_400, '1 day'], [604_800, '7 days']];
 export const timerName = (ttl: number) => TIMERS.find(([t]) => t === ttl)?.[1] ?? 'Off';
 export async function setTimer(chat: Chat, ttl: number) {
@@ -346,6 +372,11 @@ export async function scheduleMessage(chatId: string, text: string, due: number)
   const silent = !!get().hush[chat.id];
   await api('schedule', { chat: chat.id, due, silent, ...crypt.seal(content, { from: username, chat: chat.id, cid: crypt.randomId() }, recipients(eyes(), chat)) });
 }
+/** Khane mein jo likha tha wohi schedule hua: ab khane mein na rahe, warna dobara bhej diya jata. */
+export function clearScheduled(chatId: string, text: string) {
+  const draft = get().drafts.get(chatId);
+  if (draft && !draft.edit && draft.text.trim() === text) patchDraft(chatId, { text: '', reply: null });
+}
 const toUsernamesIn = (chat: Chat, text: string) => (chat.kind === 'group' ? toUsernames(text, membersOf(get(), chat)) : text);
 export async function loadScheduled(chatId: string): Promise<Scheduled[]> {
   const { me } = get();
@@ -401,11 +432,7 @@ export async function stopGroupLink(chat: Chat) {
   try { await api('group-link', { chat: chat.id, off: true }); toast('The old link no longer works.'); } catch (e) { toast(errorText(e)); }
 }
 /** Manzoori: group ki maloomat naye member ke liye bhi lock ho kar dobara jati hai. */
-export async function letIn(chat: Chat, username: string) {
-  try {
-    await saveGroup(chat, chat.title, chat.photo, [...chat.members.keys(), username].filter((u) => u !== myself().username));
-  } catch (e) { toast(errorText(e)); }
-}
+export const letIn = (chat: Chat, username: string) => changeGroup(chat.id, (now) => saveGroup(now, now.title, now.photo, [...now.members.keys(), username]));
 export async function keepOut(chat: Chat, username: string) {
   try { await api('group-decline', { chat: chat.id, username }); patchChat(chat.id, (c) => ({ asking: c.asking.filter((u) => u !== username) })); } catch (e) { toast(errorText(e)); }
 }

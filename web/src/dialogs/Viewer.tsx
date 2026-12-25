@@ -1,7 +1,7 @@
 // Aayi hui photo ya video bari kar ke dekhna.
 // Phone: ungli se agli pichhli, do ungliyon ya do dafa dabane se zoom, neeche khench kar band. Computer: teer, aur click se zoom.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { fileBlob, hasFile, photoUrl } from '../lib/media';
+import { fileBlob, hasFile, photoName, photoUrl } from '../lib/media';
 import { move, toast, zoom } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { useTransfers } from '../lib/transfers';
@@ -184,7 +184,7 @@ function Media({ item, url, from }: NonNullable<Ui['viewer']>) {
   const aim = (x: number, y: number): View => { const p = middle({ x, y }); return inside({ s: 2.5, x: -p.x * 1.5, y: -p.y * 1.5 }); };
 
   const { file, text } = item.content!;
-  const save = () => void saveFile(isVideo(item) ? file! : { ...file!, name: file!.name.replace(/\.\w+$/, '') + (file!.type === 'image/gif' ? '.gif' : '.jpg') });
+  const save = () => void saveFile(isVideo(item) ? file! : { ...file!, name: photoName(file!.name, file!.type) });
   return (
     <>
       <div className="bar">

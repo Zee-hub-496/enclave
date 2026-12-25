@@ -17,7 +17,7 @@ import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar,
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
 import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf, typingText } from '../src/state/select';
-import { newChat } from '../src/state/store';
+import { endEdit, get, newChat, patchDraft, set } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
 
@@ -516,7 +516,7 @@ describe('asli photo se chhupi baatein nikalna', () => {
   });
   it('naam nayi shakal ke mutabiq', () => {
     expect(['a.b.jpg', 'IMG_1.JPEG', 'shot'].map((n) => photoName(n, 'image/webp'))).toEqual(['a.b.webp', 'IMG_1.webp', 'shot.webp']);
-    expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.gif', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
+    expect([photoName('x.JPEG', 'image/jpeg'), photoName('y.png', 'image/gif'), photoName('v1.2 final photo', 'image/png')]).toEqual(['x.JPEG', 'y.gif', 'v1.2 final photo.png']);
   });
 });
 
@@ -596,4 +596,19 @@ describe('koi likh raha hai', () => {
     expect(typingText(s, chat('group', ['sara', 'voice'], ['omar', 'voice'], ['hina', 'voice']))).toBe('3 people are recording…');
   });
   it('do logon ki chat mein naam ki zaroorat nahi', () => expect(typingText(s, chat('direct', ['sara', 'voice']))).toBe('recording…'));
+});
+
+describe('aadha likha message', () => {
+  const item = { chat: 'c', cid: 'x', from: 'ali', ts: 1, reactions: [], content: { kind: 'text', text: 'purana' } } as unknown as Item;
+  const draft = () => get().drafts.get('c');
+  it('edit chhorne ya hone par wapas aata hai, aur jawab ka hawala rakha ja sakta hai', () => {
+    set({ drafts: new Map() });
+    patchDraft('c', { text: 'aadhi baat' });
+    patchDraft('c', { edit: item, before: 'aadhi baat', text: 'purana' });
+    endEdit('c');
+    expect(draft()).toEqual({ text: 'aadhi baat', reply: null, edit: null });
+    patchDraft('c', { edit: item, before: '', text: 'purana' });
+    endEdit('c', item);
+    expect(draft()).toEqual({ text: '', reply: item, edit: null });
+  });
 });

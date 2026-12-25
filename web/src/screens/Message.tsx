@@ -5,7 +5,7 @@ import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRI
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { goToQuoted, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
@@ -117,7 +117,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       <div className={`bubble${c?.text && isRtl(c.text) ? ' rtl' : ''}`} ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
-        {c?.reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
+        {c?.reply && <Button className={`quote${quoteTint}`} onClick={() => goToQuoted(item.chat, c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
