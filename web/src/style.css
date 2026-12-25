@@ -559,7 +559,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .mention { display: inline-block; max-width: 100%; padding: .1em .36em 0; border-radius: .42em; font-weight: 700; line-height: 1.16; text-align: start; background: color-mix(in oklab, var(--body) 34%, transparent); } button.mention:hover { background: color-mix(in oklab, var(--body) 55%, transparent); }
 .mention.me { background: var(--lamp); color: var(--on-lamp); }
 @media (min-width: 761px) { .composer .box { padding: 4px 7px; border-radius: 25px; } .composer .icon { height: 40px; } .composer textarea { padding-block: 8px 4px; font-size: calc(18.5px * var(--text)); } .composer .send { width: 56px; height: 53px; padding-top: 5px; } }
-.composer .box .icon { color: var(--soft); } .composer .box .icon:hover { color: var(--ink); } /* likhai saamne, buttons us ke peeche */
+.composer .box .icon:not(.danger) { color: var(--soft); } .composer .box .icon:not(.danger):hover { color: var(--ink); } /* likhai saamne, buttons us ke peeche */
 .composer .box .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
 .send { width: 62px; height: 59px; padding: 6px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp) !important; color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); }
 .send { transition: transform .22s var(--hop); } .send:hover { transform: scale(1.08); } .send:active { transform: scale(.94); } .send:focus-visible { background: var(--lapis) !important; color: #fff; }
