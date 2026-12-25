@@ -11,6 +11,7 @@ import { Viewer } from './dialogs/Viewer';
 import { Menu } from './dialogs/Menu';
 import { AddContact, GroupEditor } from './dialogs/People';
 import { usePicks } from './dialogs/Picks';
+import { NoteMaker, NoteView } from './dialogs/Note';
 import { PollMaker } from './dialogs/Poll';
 import { ScheduleMaker } from './dialogs/Schedule';
 import { StoryMaker, StoryViewer } from './dialogs/Story';
@@ -77,6 +78,8 @@ function Main() {
       <ScheduleMaker />
       <StoryViewer />
       <StoryMaker />
+      <NoteView />
+      <NoteMaker />
       <Settings />
       <CharacterMaker />
       <AddContact />

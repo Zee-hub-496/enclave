@@ -141,6 +141,19 @@ async function storyPreview(img: ImageBitmap) {
   const t = Math.min(1, 280 / Math.max(img.width, img.height));
   return toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(img.width * t)), Math.max(1, Math.round(img.height * t))), 0.7));
 }
+/** Wall ki photo aur us ki chhoti tasveer, jo note ke andar jati hai. most: base64 ke huroof. */
+export async function prepareWall(f: Blob, most: number) {
+  const { blob, w, h } = await preparePhoto(f);
+  const img = await createImageBitmap(blob);
+  try {
+    for (const [side, quality] of [[320, 0.68], [260, 0.6], [200, 0.55], [120, 0.5]] as const) {
+      const t = Math.min(1, side / Math.max(w, h));
+      const preview = await toBase64(await canvasBlob(draw(img, Math.max(1, Math.round(img.width * t)), Math.max(1, Math.round(img.height * t))), quality));
+      if (preview.length <= most) return { blob, w, h, preview };
+    }
+    return { blob, w, h, preview: '' };
+  } finally { img.close(); }
+}
 /** Video ka aik frame, us ka size aur lambai. Browser video na khol sake to ghalti. */
 async function videoStill(f: Blob, patience = 10_000) {
   const el = document.createElement('video');

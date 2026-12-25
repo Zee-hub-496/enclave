@@ -188,7 +188,7 @@ function SeenBy({ story, open, onToggle }: { story: Story; open: boolean; onTogg
   const { views } = story;
   return (
     <footer className="answer">
-      {open && <ul className="viewers">{views.map((v) => <Viewer key={v.username} {...v} />)}</ul>}
+      {open && <ul className="viewers">{views.map((v) => <Viewer key={v.username} cid={story.cid} {...v} />)}</ul>}
       <Button id="story-viewers" className="viewers-open" aria-expanded={open} disabled={!views.length} onClick={onToggle}>
         <span className="poll-faces">{views.slice(0, 4).map((v) => <Face key={v.username} username={v.username} className="mini" />)}</span>
         {views.length ? `Seen by ${views.length}` : 'Not seen yet'}
@@ -196,9 +196,15 @@ function SeenBy({ story, open, onToggle }: { story: Story; open: boolean; onTogg
     </footer>
   );
 }
-function Viewer({ username, ts }: { username: string; ts: number }) {
+/** Emoji chat mein jawab ban kar aata hai: yahan bhi us ke naam ke sath dikhe. */
+function Viewer({ cid, username, ts }: { cid: string; username: string; ts: number }) {
   const name = useApp((s) => personName(s, username));
-  return <li><Face username={username} /><strong className="grow cut" dir="auto">{name}</strong><small>{ageText(ts)}</small></li>;
+  const emoji = useApp((s) => {
+    let last = '';
+    for (const i of s.chats.get(directId(s.me?.username ?? '', username))?.items.values() ?? []) if (i.from === username && i.content?.reply?.cid === cid && isBigEmoji(i.content.text)) last = i.content.text;
+    return last;
+  });
+  return <li><Face username={username} /><strong className="grow cut" dir="auto">{name}</strong>{emoji && <span className="who-emoji">{emoji}</span>}<small>{ageText(ts)}</small></li>;
 }
 
 // ---------- lagana ----------

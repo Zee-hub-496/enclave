@@ -1,14 +1,14 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, react, resend, vote } from '../state/outbox';
+import { cancelSend, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
-import { get, myself, useApp, useMe } from '../state/store';
+import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { autoOn } from '../lib/auto';
 import { useAutoFetch } from '../state/auto';
@@ -16,6 +16,7 @@ import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
 import { TttCard } from '../ui/Game';
 import { LudoTable } from '../ui/Ludo';
+import { Given, grouped } from '../ui/Who';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -230,16 +231,15 @@ function Poll({ item }: { item: Item }) {
 export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
-  const counts = new Map<string, string[]>();
-  for (const r of item.reactions) counts.set(r.emoji, [...(counts.get(r.emoji) ?? []), r.from]);
   return (
     <div className="reactions">
-      {[...counts].map(([emoji, who]) => {
+      {grouped(item.reactions).map(([emoji, who]) => {
         const names = who.map((u) => personName({ me, people }, u)).join(', ');
         const more = !!before && before.filter((r) => r.emoji === emoji).length < who.length;
+        const came = more ? who.filter((u) => u !== me.username && !before.some((r) => r.from === u && r.emoji === emoji)).at(-1) : undefined; // abhi abhi kis ne diya: naam lamha bhar upar
         return (
-          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} onClick={() => void react(item, emoji)}>
-            {who.length > 1 ? `${emoji} ${who.length}` : emoji}</Button>
+          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} aria-haspopup="dialog" onClick={(e) => set({ sheet: { menu: 'who', chat: item.chat, cid: item.cid, emoji, at: spot(e, e.currentTarget) } })}>
+            <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(personName({ me, people }, came))}</b>}</Button>
         );
       })}
     </div>
