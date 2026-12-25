@@ -542,11 +542,11 @@ function onEvent(e: ServerEvent) {
       if (!(chat.last?.id && chat.last.from !== s.me.username && chat.last.id > e.id)) { patchChat(chat.id, () => ({ unread: 0 })); keepNews({ ...chat, unread: 0 }); }
       return;
     case 'typing': {
-      const until = Date.now() + 5000;
-      patchChat(chat.id, (c) => ({ typing: new Map(c.typing).set(e.username, { kind: e.kind, until }) }));
-      setTimeout(() => {
-        if (get().chats.get(chat.id)?.typing.get(e.username)?.until === until) stopTyping(chat.id, e.username);
-      }, 5000);
+      const key = `${chat.id} ${e.username}`;
+      clearTimeout(typers.get(key));
+      typers.set(key, setTimeout(() => { typers.delete(key); stopTyping(chat.id, e.username); }, 5000));
+      // Likhte hue yeh khabar har dhai second aati hai: pehle se pata ho to list dobara na bane.
+      if (chat.typing.get(e.username)?.kind !== e.kind) patchChat(chat.id, (c) => ({ typing: new Map(c.typing).set(e.username, { kind: e.kind }) }));
       return;
     }
   }
@@ -584,11 +584,15 @@ function dropMessage(chat: Chat, id: number) {
     void messageOut(el?.dataset.shared === undefined ? el : null).then(drop); // album ki chhupi hui photo: poora album na hile
   } else drop();
 }
-const stopTyping = (id: string, username: string) => patchChat(id, (c) => {
-  const typing = new Map(c.typing);
-  typing.delete(username);
-  return { typing };
-});
+const typers = new Map<string, ReturnType<typeof setTimeout>>();
+function stopTyping(id: string, username: string) {
+  if (!get().chats.get(id)?.typing.has(username)) return; // message aa chuka
+  patchChat(id, (c) => {
+    const typing = new Map(c.typing);
+    typing.delete(username);
+    return { typing };
+  });
+}
 
 export function addMessage(id: string, raw: RawMessage) {
   const s = get();

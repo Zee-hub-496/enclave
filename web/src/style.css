@@ -194,11 +194,18 @@ label input { color: var(--ink); font-weight: 500; }
 /* likh raha hai: munh chalta hai */
 .busy .mouth { animation: talk .42s ease-in-out infinite alternate; } @keyframes talk { from { transform: scaleY(.55); } to { transform: scaleY(1.25); } }
 .niche { width: 100%; height: var(--high); }
-.row-chat .avatar > svg, .row-chat .avatar img { transition: transform .32s var(--hop); }
-.row-chat:hover .avatar > svg { transform: translateY(-7px); } .row-chat:active .avatar > svg { transform: scale(.95, .9); transform-origin: 50% 100%; } .row-chat:hover img { transform: scale(.94); }
-.chats.still { overflow: hidden; }
-.busy .avatar::after { animation: lamp 1.5s ease-in-out infinite alternate; }
-@keyframes lamp { 0%, 30% { opacity: 1; } 45% { opacity: .72; } 60% { opacity: .95; } 100% { opacity: .8; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* list mein: tasveer ya kirdaar jhoomta hai, nazar neeche likhai par, aur sar par bulbula. Sirf transform aur opacity. */
+.row-chat.busy > .avatar:not([data-laugh]) > :is(svg, img) { transform-origin: 50% 100%; animation: sway 1.5s ease-in-out infinite alternate; } @keyframes sway { from { transform: scale(var(--fit, 1)) rotate(-2.5deg); } to { transform: scale(var(--fit, 1)) rotate(2.5deg); } }
+.row-chat.busy > .avatar > img { --fit: .89; } .row-chat.busy > .avatar .look { transform: translate(3px, 9px) !important; }
+.row-chat:has(> .says) > .avatar, .says { grid-area: 1 / 1; }
+.says { position: relative; z-index: 2; place-self: start end; display: flex; align-items: center; gap: 5px; height: 38px; margin: -6px -4px 0 0; padding: 0 13px; border-radius: 19px; background: var(--says, var(--sheet)); box-shadow: 0 2px 10px rgb(24 32 70 / .2); transform-origin: 10% 110%; animation: speak .32s var(--hop) backwards; transition: transform .18s, opacity .18s; }
+.says.gone { transform: scale(.6); opacity: 0; } [data-dark] .says { --says: color-mix(in oklab, var(--sheet), #fff 12%); }
+.says::before { content: ""; position: absolute; z-index: -1; left: 12px; bottom: -4px; width: 13px; height: 13px; border-radius: 3px; background: inherit; transform: rotate(38deg) skew(12deg, 12deg); }
+.says i { width: 10px; height: 9.5px; background: var(--body); -webkit-mask: var(--pent); mask: var(--pent); animation: dot 1.1s infinite; } .says i:nth-last-child(2) { animation-delay: .16s; } .says i:last-child { animation-delay: .32s; }
+@keyframes dot { 0%, 55%, 100% { transform: none; } 25% { transform: translateY(-6px); } }
+.says.waves i { width: 5px; height: 19px; border-radius: 3px; -webkit-mask: none; mask: none; animation: level .5s ease-in-out infinite alternate; } .says.waves i:nth-last-child(2) { animation-delay: -.3s; } .says.waves i:last-child { animation-delay: -.7s; } @keyframes level { from { transform: scaleY(.3); } }
+.row-chat .says .avatar { width: 27px; height: 26px; margin-left: -4px; } .says span + span .avatar { margin-left: -11px !important; } .says span .avatar.who { --body: inherit; }
 .niche { position: relative; z-index: -1; background: var(--niche); -webkit-mask: var(--pent); mask: var(--pent); }
 .row-chat .row-main { gap: 0; padding: 0 2px; }
 .row-chat[aria-current]:not(.new)::before { content: ""; position: absolute; z-index: -1; inset: -9px -8px -7px; border-radius: 24px; background: var(--sheet); }
@@ -916,6 +923,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .row-chat .avatar { width: 54px; } .compact .avatar .pen { stroke-width: 8; } .compact .avatar .zzz { stroke-width: 8; }
 .compact .row-chat:hover .avatar > svg { transform: translateY(-2px); }
 .compact .row-chat[aria-current]:not(.new)::before { inset: 0; border-radius: 18px; }
+.compact .says { position: absolute; left: 27px; top: 1px; height: 22px; gap: 3px; margin: 0; padding: 0 7px; } .compact .says::before { left: 5px; bottom: -2px; width: 8px; height: 8px; } .compact .says i { width: 7px; height: 6.5px; } .compact .says.waves i { width: 3px; height: 12px; } .row-chat .says .avatar { flex: none; } .compact .says span { display: none; }
 .compact .row-line { gap: 6px; } .compact .row-called { display: none; }
 .compact .unread .row-last { color: var(--ink); font-weight: 600; } .compact .unread time { color: var(--ink); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }

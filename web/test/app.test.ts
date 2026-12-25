@@ -16,7 +16,7 @@ import { strip } from '../src/lib/strip';
 import { checked, forgetProfiles, keptProfile, readGroup, readMessage, readStar, readStory, recipients, type Eyes } from '../src/state/read';
 import { merge } from '../src/state/delta';
 import { stillThere } from '../src/state/keep';
-import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf } from '../src/state/select';
+import { chatList, groupTints, readTints, sameAlbum, statusOf, tellers, tintOf, typingText } from '../src/state/select';
 import { newChat } from '../src/state/store';
 import { REST, within, zoomAt } from '../src/lib/zoom';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawChat, RawMessage, RawStory, Story } from '../src/types';
@@ -584,4 +584,16 @@ describe('login ke kirdaar', () => {
     }
   });
   it('bahut hi bari screen par bhi hadd mein', () => expect(crowdFor(7680, 4320, false).count).toBeLessThanOrEqual(320));
+});
+
+describe('koi likh raha hai', () => {
+  const s = { me: { username: 'ali' }, people: new Map(['sara', 'omar', 'hina'].map((u) => [u, { username: u, name: u.toUpperCase() } as Person])) } as unknown as Parameters<typeof typingText>[0];
+  const chat = (kind: Chat['kind'], ...who: [string, 'text' | 'voice'][]) => ({ kind, typing: new Map(who.map(([u, k]) => [u, { kind: k }])) }) as unknown as Chat;
+  it('group mein sab ginay jate hain, sirf pehla nahi', () => {
+    expect(typingText(s, chat('group'))).toBeNull();
+    expect(typingText(s, chat('group', ['sara', 'text']))).toBe('SARA is typing…');
+    expect(typingText(s, chat('group', ['sara', 'text'], ['omar', 'voice']))).toBe('SARA and OMAR are typing…');
+    expect(typingText(s, chat('group', ['sara', 'voice'], ['omar', 'voice'], ['hina', 'voice']))).toBe('3 people are recording…');
+  });
+  it('do logon ki chat mein naam ki zaroorat nahi', () => expect(typingText(s, chat('direct', ['sara', 'voice']))).toBe('recording…'));
 });

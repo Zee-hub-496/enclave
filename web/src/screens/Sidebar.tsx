@@ -8,10 +8,10 @@ import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '.
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
-import { chatList, contacts, folderList, isRemoved, named, peer, personName, photoOf, previewIn, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
+import { chatList, contacts, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
 import { Stories } from './Stories';
-import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
+import { Avatar, Button, Face, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 import { MoodSign } from '../ui/Mood';
 import { Night, useNight } from '../ui/Night';
 import { SnowCap, useWinter, Winter } from '../ui/Winter';
@@ -296,6 +296,25 @@ function useFlip(parent: React.RefObject<HTMLElement | null>, current: string | 
   }, [order, compact]);
 }
 
+/** Koi likh raha hai: us ke kirdaar ke sar par bulbula. Group mein us ka chehra aur rang bhi; aawaz record ho to nuqton ki jagah lehrein. */
+function Says({ chat }: { chat: Chat }) {
+  const now = [...chat.typing].slice(0, 2).map(([u, t]) => `${u} ${t.kind}`).join(',');
+  const [shown, setShown] = useState(now);
+  useEffect(() => {
+    if (now) { setShown(now); return; }
+    const t = setTimeout(() => setShown(''), 180); // jate jate simat jaye
+    return () => clearTimeout(t);
+  }, [now]);
+  const tints = useApp((s) => (shown && chat.kind === 'group' ? groupTints(s, chat) : ''));
+  if (!shown) return null;
+  const who = shown.split(',').map((t) => t.split(' ') as [string, string]);
+  const colours = readTints(tints);
+  const tint = colours.get(who[0]![0]);
+  return (
+    <span className={`says${now ? '' : ' gone'}${who.every(([, kind]) => kind === 'voice') ? ' waves' : ''}${tint === undefined ? '' : ` k${tint}`}`} aria-hidden="true">
+      {chat.kind === 'group' && who.map(([u]) => <span key={u} className={`k${colours.get(u)}`}><Face username={u} className="mini" /></span>)}<i /><i /><i /></span>
+  );
+}
 const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolean }) {
   const me = useMe();
   useApp((s) => s.today); // aadhi raat ko waqt "Yesterday" ban jaye
@@ -317,19 +336,24 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
   const said = useApp((s) => (last ? previewIn(s, chat, last.content) : ''));
   const called = useApp((s) => unreadCalls(s, chat).length > 0);
   const day = last && dayName(last.ts);
+  const fresh = !!chat.unread || markedOn;
+  // Naya message na chhupe: us ke hote hue "typing" sirf bulbule mein.
+  const instead = chat.unread ? null : typing;
   return (
-    <button type="button" className={`row-chat k${tint}${chat.unread || markedOn ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
+    <button type="button" className={`row-chat k${tint}${fresh ? (compact ? ' unread' : ' new') : ''}${typing ? ' busy' : ''}`} data-chat={chat.id} aria-current={open || undefined} onPointerEnter={(e) => { if (e.pointerType === 'mouse') warmUp(chat.id); }} onPointerDown={() => warmUp(chat.id)} onClick={() => void openChat(chat.id)}
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
-      <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
+      <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online && !typing} className={online ? 'online' : ''} />
+      <Says chat={chat} />
       <span className="row-main">
         <span className="row-line"><span className="row-name cut">{title}</span><MoodSign username={face} />{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
-          {!typing && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}
-          {!typing && draft && <span className="unsent">Draft:</span>}
-          {!typing && !draft && kind && SIGN[kind] && <Icon name={SIGN[kind]} className="sign" />}
-          <span className={`row-last cut${typing ? ' live' : ''}`} dir="auto">
-            {typing ?? (draft || (last ? sender + said : 'No messages yet'))}</span>
+          {!instead && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}
+          {!instead && draft && <span className="unsent">Draft:</span>}
+          {!instead && !draft && kind && SIGN[kind] && <Icon name={SIGN[kind]} className="sign" />}
+          <span className={`row-last cut${instead ? ' live' : ''}`} dir="auto">
+            {instead ?? (draft || (last ? sender + said : 'No messages yet'))}</span>
+          {typing && !instead && <span className="sr">{typing}</span>}
           {muted && <Icon name="mute" />}
           {!chat.unread && markedOn && <span className="badge marked" aria-label="Marked as unread" />}
           {chat.unread > 0 && <span key={chat.unread} className="badge bump" aria-label={`${chat.unread} new messages${called ? ', you were mentioned' : ''}`}>{called ? '@' : ''}{chat.unread}</span>}
