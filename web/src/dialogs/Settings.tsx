@@ -238,6 +238,7 @@ function Privacy() {
     } catch (e) { toast(errorText(e)); } finally { setBusy(false); }
   };
   const blocked = useApp((s) => s.server.blocked.length);
+  const lockOn = useApp((s) => s.lockOn);
   return (
     <>
     <div id="privacy" className="lines">
@@ -250,9 +251,21 @@ function Privacy() {
         <Icon name="edit" /><span>Hide "typing…"</span><i className="switch" /></Button>
       <p className="hint privacy-note">If you hide online and last seen or read receipts, you cannot see them for other people either.</p>
     </div>
+    <div id="app-lock" className="lines">
+      <h3>App lock</h3>
+      <Line id="pin-open" icon="shield" note={lockOn ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>{lockOn ? 'Turn off app lock' : 'Turn on app lock'}</Line>
+      {lockOn && <>
+        <Line id="lock-now" icon="lock" onClick={lockNow}>Lock now</Line>
+        <label className="lock-after">Lock after being away for
+          <select defaultValue={lockAfter.get()} onChange={(e) => lockAfter.set(Number(e.target.value))}>
+            {LOCK_AFTERS.map((ms) => <option key={ms} value={ms}>{AFTER_LABELS[ms]}</option>)}
+          </select>
+        </label>
+        <p className="hint privacy-note">You can also lock from the lock button at the top of your chats.</p>
+      </>}
+    </div>
     <div className="lines">
       <h3>Security</h3>
-      <Line id="pin-open" icon="shield" note={appLock.get() ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>App lock</Line>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
       <Line id="devices-open" icon="grid" onClick={() => set({ settings: null, info: { view: 'devices' } })}>Logged-in devices</Line>
       <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
@@ -362,16 +375,10 @@ function PinForm() {
     <form id="pin-form" noValidate onSubmit={onSubmit}>
       <h2 id="pin-title">App lock</h2>
       {has ? <>
-        <Button id="lock-now" className="primary" onClick={lockNow}>Lock now</Button>
-        <label>Lock after being away for
-          <select aria-label="Lock after being away for" defaultValue={lockAfter.get()} onChange={(e) => lockAfter.set(Number(e.target.value))}>
-            {LOCK_AFTERS.map((ms) => <option key={ms} value={ms}>{AFTER_LABELS[ms]}</option>)}
-          </select>
-        </label>
         <p className="hint">Enter your PIN to turn app lock off.</p>
         <label>PIN <input name="current" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
       </> : <>
-        <p className="hint">Enclave asks for this PIN when it opens, and after you have been away for a while (you choose how long, once it is on). It is kept on this device only. If you forget it, log out and log in again.</p>
+        <p className="hint">Enclave asks for this PIN when it opens, and after you have been away for a while. Once it is on, choose how long in Settings, Privacy. It is kept on this device only. If you forget it, log out and log in again.</p>
         <label>New PIN (4 to 8 digits) <input name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
         <label>PIN again <input name="again" type="password" inputMode="numeric" autoComplete="off" maxLength={8} /></label>
       </>}

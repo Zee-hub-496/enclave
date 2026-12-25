@@ -4,7 +4,7 @@ import { clock, dayName } from '../lib/format';
 import { isWinter } from '../lib/snow';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
+import { goToMessage, loadEverything, lockNow, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -38,12 +38,14 @@ function Rooms() {
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
   const winter = useApp((s) => !s.current && isWinter(s.today));
   const snow = useApp((s) => s.snow);
+  const lockOn = useApp((s) => s.lockOn);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
   return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
-    <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
+    <span className="rooms-end">{lockOn && <IconButton id="lock-now-home" icon="lock" label="Lock now" title="Lock now" onClick={lockNow} />}
+    {winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
     {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
