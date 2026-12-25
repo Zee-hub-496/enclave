@@ -4,7 +4,7 @@ import { clock, dayName } from '../lib/format';
 import { isWinter } from '../lib/snow';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
+import { goToMessage, loadEverything, lockNow, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -41,12 +41,14 @@ function Rooms() {
   const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
   const winter = useApp((s) => !s.current && isWinter(s.today));
   const snow = useApp((s) => s.snow);
+  const lockOn = useApp((s) => s.lockOn);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
   return <div className="rooms" role="group" aria-label="Chats, stories or wall">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}{room('wall', 'Wall', stuck, 'with something new')}
-    <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
+    <span className="rooms-end"><IconButton id="lock-now-home" icon="lock" label={lockOn ? 'Lock now' : 'Set up app lock'} title={lockOn ? 'Lock now' : 'Set up app lock'} onClick={() => (lockOn ? lockNow() : set({ pin: true }))} />
+    {winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
     {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
