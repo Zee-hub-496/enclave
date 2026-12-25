@@ -92,10 +92,13 @@ export function statusOf(me: string, chat: Chat, item: Item): Status {
 }
 
 export function typingText(s: Known, chat: Chat) {
-  const [first] = chat.typing;
+  const [first, second, ...more] = chat.typing;
   if (!first) return null;
-  const what = first[1].kind === 'voice' ? 'recording…' : 'typing…';
-  return chat.kind === 'group' ? `${personName(s, first[0])}: ${what}` : what;
+  const all = [first, second, ...more].filter((t) => !!t);
+  const what = all.every(([, t]) => t.kind === 'voice') ? 'recording…' : 'typing…';
+  if (chat.kind !== 'group') return what;
+  if (more.length) return `${all.length} people are ${what}`;
+  return second ? `${personName(s, first[0])} and ${personName(s, second[0])} are ${what}` : `${personName(s, first[0])} is ${what}`;
 }
 /** Kamre mein batti: dost online ho, ya group ka koi aur. */
 export const isLit = (s: Known, chat: Chat) => (chat.kind === 'direct' ? !!peer(s, chat)?.online

@@ -56,7 +56,7 @@ export interface Item {
 }
 
 export interface Member { username: string; read: number; delivered: number }
-export interface Typing { kind: 'text' | 'voice'; until: number }
+export interface Typing { kind: 'text' | 'voice' }
 
 export interface Chat {
   id: string;
