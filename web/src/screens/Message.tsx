@@ -110,7 +110,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
 
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${big || (c?.sticker && !c.deleted) ? ' bare' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}

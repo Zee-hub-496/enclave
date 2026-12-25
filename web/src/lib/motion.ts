@@ -128,7 +128,7 @@ export function messageIn(el: HTMLElement, mine: boolean) {
 export const messageOut = async (el?: HTMLElement | null) => settled(!el?.isConnected ? null : move(el, [
   { height: `${el.offsetHeight}px`, opacity: 1, transform: 'none' },
   { height: `${el.offsetHeight}px`, opacity: 0, transform: 'scale(.86)', offset: 0.5 },
-  { height: '0', marginTop: '0', opacity: 0, transform: 'scale(.86)' },
+  { height: '0', marginTop: '0', marginBottom: '0', opacity: 0, transform: 'scale(.86)' },
 ], { duration: 300, fill: 'forwards' }));
 
 // Sirf emoji wala message: woh emoji ur kar bikharte hain.

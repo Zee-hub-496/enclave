@@ -427,12 +427,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .message.grouped { margin-left: 44px; max-width: calc(94% - 44px); }
 .mine { margin-left: auto; max-width: 76%; }
 .message:not(.mine) + .mine, .mine + .message:not(.mine) { margin-top: 12px; }
+/* sticker aur bara emoji ka apna dabba nahi: khali jagah hi unhein aas paas ke alfaz se alag rakhti hai */
+.message.bare { margin-bottom: 9px; } .message.bare:not(.first) { margin-top: 12px; }
 /* apne messages daayein, doosron ke baayein, waqt bubble ke andar */
 .bubble { position: relative; min-width: 60px; padding: 7px 12px 4px; border-radius: 16px; overflow-wrap: anywhere; font-size: calc(16.5px * var(--text)); line-height: 1.38; color: var(--ink); background: var(--sheet); box-shadow: 0 1px 1.5px color-mix(in oklab, var(--ink) 12%, transparent); transform-origin: 0 0; }
 .mine .bubble { background: var(--mine); transform-origin: 100% 0; }
 .theirs.first .bubble { border-top-left-radius: 5px; } .mine.first .bubble { border-top-right-radius: 5px; }
-/* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair */
-.bubble:has(> .sticker, > .body.big, > .poll, > .game) { padding: 0; background: none; box-shadow: none; }
+/* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair, group ke rang wale bubble ke bhi */
+.message > .bubble.bubble:has(> .sticker, > .body.big, > .poll, > .game) { padding: 0; background: none; box-shadow: none; }
 /* photo kinaron tak */
 .bubble:has(> .album, > .picture, > .parcel > .picture) { padding: 4px 4px 3px; border-radius: 20px; } .bubble > :is(.album, .picture, .parcel:has(> .picture)), .bubble > .parcel > .picture { margin: 0 0 4px; border-radius: 16px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > :not(.album, .picture, .parcel, .halt) { margin-inline: 8px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > .body { display: inline-block; max-width: calc(100% - 16px); }
 .bubble .link-card { background: color-mix(in oklab, var(--ink) 6%, transparent); }
@@ -445,12 +447,12 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .bubble.rtl { text-align: right; } .bubble.rtl > :not(.body, .room) { text-align: left; }
 .body code { border-radius: 6px; padding: 2px 6px 0; font: 500 .86em/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--field); } .body strong { font-weight: 750; }
 .body a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
-.body.big { margin-left: -6px; font-size: 76px; line-height: 1.1; letter-spacing: 0; }
+.body.big { display: block; margin: 3px 0 0 -4px; font-size: 54px; line-height: 1.3; letter-spacing: 0; } /* block: warna emoji apni line se upar nikal kar pichhle message par charhta hai */
 .broken { color: var(--soft); }
 /* group: har shakhs ka naam, bubble aur us ka hawala us ke apne rang mein */
 .theirs.tinted .bubble { background: color-mix(in oklab, var(--body) var(--tint-them, 15%), var(--sheet)); } [data-dark] { --tint-them: 17%; } .tinted > .bubble > .sender { color: var(--say); } .tinted > .avatar.face.who { --body: inherit; }
 .bubble .quote.tinted { border-left-color: var(--say); } .bubble .quote.tinted strong { color: var(--say); font-weight: 700; }
-.sticker { width: 168px; height: 170px; max-width: 100%; margin: 2px 0 2px -6px; stroke: none; fill: #1e2547; }
+.sticker { width: 168px; height: 170px; max-width: 100%; margin: 6px 0 2px -6px; stroke: none; fill: #1e2547; }
 .meta { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 -2px 0 16px; font-size: calc(12.5px * var(--text)); line-height: 17px; white-space: nowrap; font-weight: 400; letter-spacing: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
 .meta.room { display: inline-flex; visibility: hidden; margin-left: 10px; height: 1px; vertical-align: baseline; user-select: none; } .meta.snug { position: absolute; right: 12px; bottom: 5px; margin-left: 0; }
 .bubble:has(> .link-card) > .room { display: none; } .bubble:has(> .link-card) > .snug { position: static; margin-left: 16px; }
