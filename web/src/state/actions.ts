@@ -1,13 +1,14 @@
 // Baqi kaam jo user karta hai: contacts, groups, photo dekhna, save aur copy.
+import { hasLive } from '../lib/camera';
 import * as crypt from '../lib/crypto';
-import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, stars, wallpapers } from '../lib/local';
+import { compactList, appLock, archived, folders, marked, nicknames, removed, reminders, front, groups, muted, native, pins, saved, snowfall, stars, starry, verified as checkedKeys, wallpapers } from '../lib/local';
 import { fileBlob, forgetFile, toText } from '../lib/media';
-import { previewOf } from '../lib/format';
+import { messageLinkOf, previewOf } from '../lib/format';
 import { toUsernames } from '../lib/mention';
 import { toast } from '../lib/motion';
 import { openStory } from './stories';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import type { Chat, FileInfo, Item, Scheduled, Sealed, Stub } from '../types';
+import type { Chat, FileInfo, Item, Person, Scheduled, Sealed, Stub } from '../types';
 import { closeChat, openChat } from './open';
 import { checked, lockFor, recipients, sharedWith } from './read';
 import { directId, editable, folderList, membersOf, named, personName, sorted, titleOf } from './select';
@@ -49,6 +50,14 @@ export function setCompact(on: boolean) {
   compactList.set(on);
   set({ compact: on });
 }
+export function setSnow(on: boolean) {
+  snowfall.set(on);
+  set({ snow: on, snowAt: performance.now() });
+}
+export function setStars(on: boolean) {
+  starry.set(on);
+  set({ starry: on });
+}
 /** Upar wala teer khaali khane mein: apna aakhri message durust karo. */
 export function editLast(chat: Chat) {
   const mine = [...chat.items.values()].filter((i) => i.id && i.from === myself().username && i.content?.kind === 'text').sort((a, b) => b.id! - a.id!)[0];
@@ -78,6 +87,16 @@ export async function goToMessage(chatId: string, cid: string) {
   // Chat khulte hi neeche jati hai: us ke baad message tak.
   if (has()) requestAnimationFrame(() => requestAnimationFrame(() => jumpTo(cid)));
   else toast('This message is no longer in the chat.');
+}
+
+/** Message ka link copy karna: sirf chat aur message ki pehchan jati hai. */
+export function copyMessageLink(chat: string, cid: string) {
+  return copyText(messageLinkOf(location.origin, chat, cid));
+}
+/** Chat mein tap kiye hue message link ke liye: chat khuli ho to wahin le jata hai. */
+export function openMessageLink(chat: string, cid: string) {
+  if (!get().chats.has(chat)) return void toast('You do not have access to that chat.');
+  void goToMessage(chat, cid);
 }
 
 export const unstar = (cid: string) => set({ stars: stars.set(myself().username, cid, undefined) });
@@ -230,6 +249,8 @@ export async function removePerson(p: Stub) {
 }
 export function acceptKey(p: Stub & { publicKey: string }) {
   pins.set(myself().username, p.username, p.publicKey);
+  checkedKeys.set(myself().username, p.username, undefined); // nayi key ko dobara milana hoga
+
   resyncSoon();
 }
 // Invite link: bhejne wala foran contact ban jata hai.
@@ -458,6 +479,16 @@ export function setNickname(username: string, name: string) {
     return { people: new Map(s.people).set(username, { ...p, name: own || real, realName: own ? real : undefined }) };
   });
 }
+/** "Maine number milaya": us waqt ki key yaad rakhte hain, sirf is device par. Key badle to nishan khud hat jata hai. */
+export function setVerified(person: Person, on: boolean) {
+  const { username: me } = myself();
+  checkedKeys.set(me, person.username, on ? person.publicKey : undefined);
+  set((s) => {
+    const p = s.people.get(person.username);
+    return p ? { people: new Map(s.people).set(person.username, { ...p, verified: on && !p.keyChanged, wasVerified: false }) } : s;
+  });
+  toast(on ? `${person.name} is marked as verified` : 'Verified mark removed');
+}
 export const WALLPAPERS: [string, string][] = [['', 'None'], ['dots', 'Dots'], ['grid', 'Grid'], ['waves', 'Waves'], ['stars', 'Stars'], ['sun', 'Sunset']];
 export function setWallpaper(chat: string, name: string) {
   set({ walls: wallpapers.set(myself().username, chat, name || undefined) });
@@ -476,10 +507,9 @@ export function takePhoto(then: (photo: string) => void) {
   use = then;
   openCamera('face');
 }
-/** Phone par us ki apni camera app (behtar tasveer, koi nayi ijazat nahi); computer par hamari khirki. */
+export const phoneCamera = (target: 'chat' | 'face') => document.getElementById(target === 'chat' ? 'pick-camera' : 'pick-selfie')?.click();
+/** Browser mein app ke andar ka camera; Android app mein, ya jahan browser camera na de, phone ki apni camera app. */
 export function openCamera(target: 'chat' | 'face') {
-  // mouse ya qalam wale phone khud ko computer batate hain, is liye Android app mein hamesha phone ka camera
-  if (native || matchMedia('(pointer: coarse)').matches) document.getElementById(target === 'chat' ? 'pick-camera' : 'pick-selfie')?.click();
-  else set({ camera: target });
+  if (hasLive()) set({ camera: target, emoji: false }); else phoneCamera(target);
 }
 export const photoChosen = (photo: string) => use?.(photo);

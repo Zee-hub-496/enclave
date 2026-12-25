@@ -1,9 +1,10 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
+import { isWinter } from '../lib/snow';
 import { calm, centre, hasMouse, move, toast } from '../lib/motion';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS, setCompact } from '../state/actions';
+import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -11,6 +12,9 @@ import { chatList, contacts, folderList, isRemoved, named, peer, personName, pho
 import { get, set, useApp, useMe } from '../state/store';
 import { Stories } from './Stories';
 import { Avatar, Button, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
+import { MoodSign } from '../ui/Mood';
+import { Night, useNight } from '../ui/Night';
+import { SnowCap, useWinter, Winter } from '../ui/Winter';
 
 const SIGN: Partial<Record<Kind, IconName>> = { image: 'photo', video: 'video', voice: 'mic', file: 'file', sticker: 'smile' };
 type View = Filter | 'archived' | `folder:${string}`;
@@ -32,12 +36,15 @@ function Rooms() {
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
   const compact = useApp((s) => s.compact);
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const winter = useApp((s) => !s.current && isWinter(s.today));
+  const snow = useApp((s) => s.snow);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
   return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
-    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</div>;
+    <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
+    {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
 function rowsOf(spans: number[], columns: number) {
@@ -64,6 +71,8 @@ export function Sidebar() {
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
   const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
+  const sieve = many || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
+  const hasFolders = Object.keys(folders).length > 0;
   const [busy, setBusy] = useState(false);
   /** Naam dabane par: sab band, list shuru se, aur server se taaza data. Page dobara load nahi hota, is liye na bheje messages nahi khote. */
   const refresh = async () => {
@@ -81,55 +90,71 @@ export function Sidebar() {
       if (!signedOut(e)) toast('Could not refresh. Check your internet connection.');
     } finally { setBusy(false); }
   };
+  const winter = useWinter();
+  const night = useNight();
   return (
-    <aside className="side">
+    <aside className={`side${winter.shown || night ? ' scenic' : ''}`}>
+      {night && <Night />}
+      {winter.shown && <Winter people={!stories && !search.trim()} on={winter.on} />}
       <header className="side-head">
         <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
-        <div id="filters" className="filters" role="group" aria-label="Filter chats" hidden={stories || (!many && !stored && filter === 'all')}>
-          {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
-        </div>
+        <MyDoor />
       </header>
       <Rooms />
-      {!stories && Object.keys(folders).length > 0 && (
-        <div id="folders" className="filters folders" role="group" aria-label="Folders">
-          {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
-          {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
-          {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+      {!stories && (sieve || hasFolders) && (
+        <div className="sieve">
+          {sieve && <div id="filters" className="filters" role="group" aria-label="Filter chats">
+            {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
+          </div>}
+          {hasFolders && (
+            <div id="folders" className="filters folders" role="group" aria-label="Folders">
+              {folderList(folders).map(([id, f]) => <Button key={id} aria-pressed={filter === `folder:${id}`} onClick={() => setFilter(filter === `folder:${id}` ? 'all' : `folder:${id}`)}><Icon name="folder" /><span dir="auto">{f.name}</span></Button>)}
+              {open && filter !== 'all' && folders[open] && <IconButton id="folder-edit" icon="edit" label="Edit folder" title="Edit folder" onClick={() => set({ folder: { id: open } })} />}
+              {Object.keys(folders).length < MAX_FOLDERS && <IconButton id="folder-new" className="plus" icon="close" label="New folder" title="New folder" onClick={() => set({ folder: { id: null } })} />}
+            </div>
+          )}
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
       {!offline && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
       {stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
-      <Ground>
-        <div className="search"><Icon name="search" />
-          <input id="search" type="search" placeholder="Search" aria-label="Search chats" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
-          {!search && hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
-      </Ground>
+      <Ground search={search} setSearch={setSearch} />
     </aside>
   );
 }
 
-/** Imarat ka farsh: saare kaam angoothe ke paas. */
-function Ground({ children }: { children: ReactNode }) {
+/** Upar kone mein apna kirdaar: Settings ka darwaza. */
+function MyDoor() {
   const me = useMe();
+  return (
+    <Button id="me" className="my-door" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
+      <Avatar photo={me.photo} seed={me.username} className="small" /><span className="gear"><Icon name="settings" /></span></Button>
+  );
+}
+/** Imarat ka farsh: talash aur nayi baat, angoothe ke paas. Talash likhte hi + ghoom kar × ban jata hai. */
+function Ground({ search, setSearch }: { search: string; setSearch(s: string): void }) {
   const waiting = useApp((s) => s.server.requests.length);
-  const newGroup = () => {
-    if (contacts(get()).length) return set({ group: { chat: null } });
-    set({ add: true });
-    setTimeout(() => toast('Add a contact first, then you can start a group.')); // dialog khulne ke baad, us ke upar
+  const open = useApp((s) => s.sheet?.menu === 'new');
+  const box = useRef<HTMLInputElement>(null);
+  const winter = useWinter();
+  const plus = (e: React.MouseEvent<HTMLElement>) => {
+    if (search) { setSearch(''); box.current!.focus(); return; }
+    const r = e.currentTarget.getBoundingClientRect();
+    set({ sheet: { menu: 'new', at: { x: r.right, y: r.top } } });
   };
   return (
     <div className="ground">
-      {children}
-      <Button id="requests" className="icon" title="Contact requests" aria-label="Contact requests" onClick={() => set({ info: { view: 'requests' } })}>
-        <Icon name="inbox" /><b id="requests-count" className="badge" hidden={!waiting}>{waiting}</b></Button>
-      <Button id="contacts-open" className="icon" title="Contacts" aria-label="Contacts" onClick={() => set({ info: { view: 'contacts' } })}><Icon name="book" /></Button>
-      <Button id="new-group" className="icon" title="New group" aria-label="New group" onClick={newGroup}><Icon name="group" /></Button>
-      <Button id="add" className="icon add" title="Add contact" aria-label="Add contact" onClick={() => set({ add: true })}><Icon name="add" /></Button>
-      <Button id="me" className="icon" title="Settings" aria-label="Settings" onClick={() => set({ settings: 'home' })}>
-        <Avatar photo={me.photo} seed={me.username} className="tiny" /></Button>
+      <div className="search" onClick={() => box.current!.focus()}><Icon name="search" />
+        <input id="search" ref={box} type="search" placeholder="Search chats" aria-label="Search chats and messages" autoComplete="off" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {!search && hasMouse() && <Button id="go-open" className="go-open" title="Go to a chat or an action" onClick={() => set({ go: true })}><kbd>{MAC ? '⌘ K' : 'Ctrl K'}</kbd></Button>}</div>
+      <div className="plus-spot">
+        <Button id="new" className={`primary send${search || open ? ' turned' : ''}`} aria-haspopup={search ? undefined : 'dialog'} title={search ? 'Clear search' : 'Add contact, new group and more'}
+          aria-label={search ? 'Clear search' : waiting ? `New, ${waiting} contact ${waiting === 1 ? 'request' : 'requests'} waiting` : 'New'} onClick={plus}><Icon name="close" /></Button>
+        {winter.shown && <SnowCap on={winter.on} />}
+        {waiting > 0 && !search && <b id="requests-count" className="badge" aria-hidden="true">{waiting}</b>}
+      </div>
     </div>
   );
 }
@@ -297,7 +322,7 @@ const ChatRow = memo(function ChatRow({ chat, open }: { chat: Chat; open: boolea
       onContextMenu={(e) => { e.preventDefault(); if (!get().sheet) set({ sheet: { menu: 'chat', chat: chat.id, at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } }); }}>
       <Avatar photo={photo} seed={chat.id} face={face} group={chat.kind === 'group'} asleep={chat.kind === 'direct' && !online} className={online ? 'online' : ''} />
       <span className="row-main">
-        <span className="row-line"><span className="row-name cut">{title}</span>{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
+        <span className="row-line"><span className="row-name cut">{title}</span><MoodSign username={face} />{first && <Icon name="pin" className="pin" />}{last && <time>{day === 'Today' ? clock(last.ts) : day}</time>}</span>
         {called && <span className="row-called">Mentioned you</span>}
         <span className="row-line">
           {!typing && !draft && mine && <Tick status={statusOf(me.username, chat, last)} />}

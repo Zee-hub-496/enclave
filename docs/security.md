@@ -13,12 +13,14 @@
 | Data | Protection |
 |---|---|
 | Messages, photos, videos, voice notes, files, reactions | The server cannot open them (X25519 + XSalsa20-Poly1305, libsodium) |
-| Group names and photos, profile photos, the About text | The server cannot open them |
+| Group names and photos, profile photos, the About text, your mood and birthday | The server cannot open them. Your contacts and people in your groups can see your mood and birthday (day and month, no year) |
 | Poll questions, answers and votes | The server cannot open them. It sees who voted, not for what, and **when the poll closes**, because it refuses later votes |
+| Games (Tic-tac-toe, Ludo) | The server cannot open them. It sees who made a move and when, not which game or what the move was. The dice are made from secret numbers of all players, and every device checks each move |
 | Stories | The server cannot open them. It sees who posted one, **which contacts it is for**, who watched it and when, and it deletes the story and its file after 24 hours. Someone you remove or block loses access at once |
 | Who you hide stories from | Kept only on your device, so set it again on each device. The server is not told who you left out, but sees which contacts a story is for |
 | View-once photos | The server cannot open them. It sees that a photo is view-once and who opened it, refuses to give it out again, and deletes it once everyone has opened it. Older versions of the app, which would show it like any other photo, do not get it at all |
 | Chat folders | Kept only on your device, **not encrypted** there. The server does not know about them |
+| Download automatically (photos, videos, voice notes, files) | Kept only on your device. Files that load by themselves are still encrypted on the way and opened on your device. The server sees each download, as it does when you tap |
 | Chat exports | Made on your device. The file is **not encrypted**: anyone who gets it can read it |
 | Scheduled messages | Locked on your device when you schedule them. The server cannot open them, but sees **when** they will be sent |
 | Disappearing message timers, group admins | **Visible to the server**, which enforces them |
@@ -26,12 +28,16 @@
 | Group invite links and join requests | **Visible to the server**: which group a link belongs to, and who asked to join |
 | Messages sent without sound | **Visible to the server**: that a message is silent, so that it does not notify anyone |
 | Nicknames, wallpapers, reminders, unread marks | Kept only on your device |
+| Which contacts you verified | Kept only on your device, with the key you checked. The server is not told |
 | App lock PIN | A hash of the PIN is kept on the device. It hides the screen, it does not add encryption: anyone who can read the device's storage can get past it |
 | Messages deleted for everyone | The text, file, reactions and votes are erased from the server. Only an empty placeholder stays, so the chat shows "This message was deleted". A reply that quoted it keeps its short quote |
 | Starred messages | Kept only on your device, locked with your own key. The server does not know about them |
 | Recent messages and unsent messages on your device | Kept so the app opens without internet: the last 50 messages of up to 40 chats, still locked, and anything not sent yet, locked with your own key. Logging out deletes them. A message deleted for everyone is removed the next time the device connects |
 | Change log | **Visible to the server**: a number for the latest change to each chat and account, with no time and no content, so that a device coming back gets only what is new. A deleted chat leaves the log within 10 minutes |
 | Link cards | Made on your device from the link's own text. No website is contacted |
+| Logged-in devices | **Visible to the server**: for each login, when it started and the browser's own description of itself (for example "Chrome on Windows"). It is kept until the login ends or expires, and shown only to you in Settings > Privacy |
+| Message links | Made on your device. A link holds only the chat's id and the message's id, no text. For a direct chat the id is the two usernames, so whoever you send the link to can see them. It opens only for members of that chat. The part after `#` is never sent to the server |
+| Version check | When someone opens Settings > About, your server asks GitHub for the list of versions, at most about once an hour. GitHub sees your server's internet address, and nothing about the people who use it. `UPDATE_CHECK=0` turns it off |
 | Passwords | Never sent to the server; keys are derived with Argon2id |
 | Contact lists, requests, blocks and reports | **Visible to the server** |
 | Who messaged whom, when, which messages are pinned and by whom, and when it was seen | **Visible to the server** until deleted |

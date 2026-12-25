@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { hasMouse, onPhone } from '../lib/motion';
-import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar } from '../state/actions';
+import { hasMouse, onPhone, toast } from '../lib/motion';
+import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remindMe, replyPrivately, toggleHush, copyText, exportChat, leaveGroup, openCamera, phoneCamera, toggleArchive, hideMessages, pinMessage, replyTo, saveFile, startEdit, startPicking, toggleFront, toggleMute, toggleStar, copyMessageLink } from '../state/actions';
+import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, named, peer } from '../state/select';
+import { blockedBy, contacts, named, peer } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -33,39 +34,63 @@ export function Menu({ picks }: { picks: Picks }) {
     placed.current = sheet.at;
     el.classList.toggle('pop', pop);
     el.style.left = el.style.top = '';
-    if (pop && sheet.at) place(el, sheet.at);
+    if (pop && sheet.at) place(el, sheet.at, sheet.menu === 'new');
   }, [sheet, pop]);
   return (
-    <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : 'Message options'} open={!!sheet} onClose={close}>
+    <Dialog id="sheet" className="sheet bottom" label={sheet?.menu === 'chat' ? 'Chat options' : sheet?.menu === 'new' ? 'New' : 'Message options'} open={!!sheet} onClose={close}>
       {sheet?.menu === 'message' && <MessageMenu chatId={sheet.chat} cid={sheet.cid} view={sheet.view} />}
       {sheet?.menu === 'chat' && <ChatMenu id={sheet.chat} inside={!!sheet.inside} />}
       {sheet?.menu === 'attach' && (
         <div className="actions">
           <Act icon="photo" onClick={() => picks.media()}>Photo or video</Act>
           <Act icon="camera" onClick={() => openCamera('chat')}>Camera</Act>
+          {!native && matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => phoneCamera('chat')}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
           <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
+          <Act icon="dice" onClick={() => set({ gameMaker: get().current })}>Game</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}
           <Act icon="clock" onClick={() => set({ schedule: get().current })}>Schedule a message</Act>
         </div>
       )}
+      {sheet?.menu === 'new' && <NewMenu />}
       {!pop && <div className="actions"><Act icon="close" onClick={() => {}}>Close</Act></div>}
     </Dialog>
   );
 }
-function place(el: HTMLElement, at: Spot) {
+/** left: menu button ke daayein kinare se baayein khule. */
+function place(el: HTMLElement, at: Spot, left = false) {
   const { offsetWidth: w, offsetHeight: h } = el;
-  const [right, under] = [at.x + w + 8 > innerWidth, at.y + h + 8 > innerHeight];
+  const [right, under] = [left || at.x + w + 8 > innerWidth, at.y + h + 8 > innerHeight];
   el.style.left = `${Math.max(8, right ? at.x - w : at.x)}px`;
   el.style.top = `${Math.max(8, under ? Math.min(at.y - 8, innerHeight - 8) - h : at.y)}px`;
   el.style.transformOrigin = `${right ? '100%' : '0'} ${under ? '100%' : '0'}`;
 }
-const Act = ({ icon, danger, onClick, children }: { icon: IconName; danger?: boolean; onClick(): void; children: string }) => (
-  <Button className={danger ? 'danger' : ''} onClick={() => {
+const Act = ({ icon, danger, count = 0, onClick, children, ...rest }: { id?: string; icon: IconName; danger?: boolean; count?: number; onClick(): void; children: string }) => (
+  <Button {...rest} className={danger ? 'danger' : ''} onClick={() => {
     flushSync(close); // pehle band, taake focus agle kaam ko mile
     onClick();
-  }}><Icon name={icon} />{children}</Button>
+  }}><Icon name={icon} />{children}{count > 0 && <b className="badge">{count}</b>}</Button>
 );
+
+/** Neeche wala +. Koi intezar mein ho to darkhwastein sab se upar. */
+function NewMenu() {
+  const waiting = useApp((s) => s.server.requests.length);
+  const newGroup = () => {
+    if (contacts(get()).length) return set({ group: { chat: null } });
+    set({ add: true });
+    setTimeout(() => toast('Add a contact first, then you can start a group.')); // dialog khulne ke baad, us ke upar
+  };
+  const requests = <Act id="requests" icon="inbox" count={waiting} onClick={() => set({ info: { view: 'requests' } })}>Contact requests</Act>;
+  return (
+    <div className="actions new-menu">
+      {waiting > 0 && requests}
+      <Act id="add" icon="add" onClick={() => set({ add: true })}>Add contact</Act>
+      <Act id="new-group" icon="group" onClick={newGroup}>New group</Act>
+      <Act id="contacts-open" icon="book" onClick={() => set({ info: { view: 'contacts' } })}>Contacts</Act>
+      {!waiting && requests}
+    </div>
+  );
+}
 
 /** Chat ke kaam. Chat ke andar ⋮ se khule to us chat ke apne kaam bhi (talash, chunna, baad mein bhejna). */
 function ChatMenu({ id, inside }: { id: string; inside: boolean }) {
@@ -142,9 +167,10 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
     <>
       {usable && inGroup && !mine && friend && <Act icon="reply" onClick={() => void replyPrivately(item)}>Reply privately</Act>}
       {file && c?.text && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-      {(starred || (c && !gone && item.id && !c.once)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
+      {(starred || (c && !gone && item.id && !c.once && !c.game)) && <Act icon="star" onClick={() => toggleStar(item)}>{starred ? 'Unstar message' : 'Star message'}</Act>}
       {usable && <Act icon="pin" onClick={() => void pinMessage(item, !isPinned)}>{isPinned ? 'Unpin message' : 'Pin message'}</Act>}
       {item.id && <Act icon="one" onClick={() => startPicking(item)}>Select</Act>}
+      {item.id && !gone && <Act icon="copy" onClick={() => void copyMessageLink(chatId, cid)}>Copy message link</Act>}
       {mine && !gone && item.id && <Act icon="eye" onClick={() => set({ info: { view: 'message', chat: chatId, cid } })}>Message info</Act>}
       {item.edited && item.id && <Act icon="edit" onClick={() => set({ info: { view: 'edits', chat: chatId, cid } })}>Edit history</Act>}
       {item.id && !gone && (reminded ? <Act icon="bell" onClick={() => cancelReminder(cid)}>Cancel reminder</Act>
@@ -167,9 +193,9 @@ function MessageMenu({ chatId, cid, view }: { chatId: string; cid: string; view?
       )}
       <div className="tiles">
         {usable && <Act icon="reply" onClick={() => replyTo(item)}>Reply</Act>}
-        {c?.text ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
+        {c?.text && !c.game ? <Act icon="copy" onClick={() => void copyText(named(get(), get().chats.get(chatId), c.text))}>Copy</Act>
           : file && <Act icon="save" onClick={() => void saveFile(file)}>Save</Act>}
-        {usable && !c.once && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
+        {usable && !c.once && !c.game && <Act icon="forward" onClick={() => set({ info: { view: 'forward', item } })}>Forward</Act>}
         {item.id && forAll ? <Button className="danger" onClick={() => show('delete')}><Icon name="bin" />Delete</Button>
           : (item.id || forAll) && <Act icon="bin" danger onClick={() => void (item.id ? hideMessages(chatId, [item]) : removeMessage(item))}>Delete</Act>}
       </div>

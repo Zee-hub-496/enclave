@@ -6,6 +6,7 @@ services:
       TRUST_PROXY: "1"
       MESSAGE_DAYS: ${MESSAGE_DAYS:-7}
       BACKUP_PATH: /backup
+      UPDATE_CHECK: ${UPDATE_CHECK:-1}
       BACKUP_DAYS: ${BACKUP_DAYS:-3}
     volumes:
       - chat:/data

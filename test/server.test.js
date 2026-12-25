@@ -12,6 +12,7 @@ import { createApp } from '../server.js';
 import { lastBackup, listBackups, makeBackup } from '../backup.js';
 import { openDb } from '../db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from '../push.js';
+import { compare, createUpdates, readReleases } from '../updates.js';
 
 const b = (n) => randomBytes(n).toString('base64url');
 const dir = mkdtempSync(join(tmpdir(), 'baithak-'));
@@ -404,7 +405,7 @@ test('version 7 ka database version 9 ban jata hai, messages samet', () => {
   db.exec("DROP TABLE opened; DROP INDEX msgs_once; ALTER TABLE msgs DROP COLUMN once; ALTER TABLE msgs DROP COLUMN closes; PRAGMA user_version = 7; INSERT INTO meta VALUES ('nishan', 'x')");
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 15);
   assert.equal(again.prepare("SELECT value FROM meta WHERE key = 'nishan'").get().value, 'x');
   again.prepare('SELECT once, closes FROM msgs').all();
   again.close();
@@ -473,6 +474,41 @@ test('naya password: purana kaam nahi karta, baqi devices log out, key wohi reht
   const back = await new Client().call('login', { username: 'zed_pw', authKey: fresh.newAuthKey });
   assert.deepEqual([back.status, back.wrappedKey], [200, fresh.wrappedKey]);
   assert.equal((await new Client().call('salt', { username: 'zed_pw' })).salt, fresh.salt);
+});
+
+let zedKey; // agle tests bhi isi account se login karte hain
+test('login ki fehrist: apna device pehchana jata hai, aik ya baqi sab se log out, doosre ka login nahi chhua jata', async () => {
+  const zed = new Client();
+  assert.equal((await zed.signup('zed_dev', (await ali.call('invite', {})).code)).status, 200);
+  zedKey = zed.authKey;
+  const phone = new Client(), laptop = new Client();
+  assert.equal((await phone.call('login', { username: 'zed_dev', authKey: zed.authKey }, { 'user-agent': 'Phone-UA Android 14' })).status, 200);
+  assert.equal((await laptop.call('login', { username: 'zed_dev', authKey: zed.authKey }, { 'user-agent': 'Laptop-UA' })).status, 200);
+  const { devices } = await phone.call('devices');
+  assert.equal(devices.length, 3); // signup wala bhi
+  assert.ok(devices.every((d) => /^[0-9a-f]{16}$/.test(d.id) && d.created > 0));
+  const mine = devices.find((d) => d.current);
+  assert.match(mine.device, /Phone-UA/);
+  assert.equal(devices.filter((d) => d.current).length, 1);
+  const theirs = devices.find((d) => d.device === 'Laptop-UA');
+  const live = await laptop.listen();
+  assert.equal((await phone.call('device-end', { id: mine.id })).status, 404); // apna device logout se jata hai
+  assert.equal((await phone.call('device-end', { id: 'zz' })).status, 400);
+  assert.equal((await phone.call('device-end', {})).status, 400);
+  assert.equal((await ali.call('device-end', { id: theirs.id })).status, 404); // doosre shakhs ka login nahi chhua
+  assert.equal((await laptop.call('me')).status, 200);
+  const done = await phone.call('device-end', { id: theirs.id });
+  assert.deepEqual([done.status, done.loggedOut], [200, 1]);
+  assert.equal((await laptop.call('me')).status, 401);
+  await until(() => live.ws.readyState === WebSocket.CLOSED);
+  assert.equal((await zed.call('me')).status, 200);
+  assert.equal((await phone.call('me')).status, 200);
+  const rest = await phone.call('device-end', { others: true });
+  assert.deepEqual([rest.status, rest.loggedOut], [200, 1]);
+  assert.equal((await zed.call('me')).status, 401);
+  assert.equal((await phone.call('me')).status, 200);
+  assert.equal((await phone.call('devices')).devices.length, 1);
+  assert.equal((await new Client().call('devices')).status, 401);
 });
 
 test('group admin: naam aur members badal sakta hai, malik ya doosre admin ko nahi nikal sakta', async () => {
@@ -708,14 +744,14 @@ test('adhoora version 6 bhi poora ho jata hai', () => {
   db.exec('DROP TABLE scheduled; DROP INDEX msgs_expires; ALTER TABLE chats DROP COLUMN admins; ALTER TABLE msgs DROP COLUMN expires; PRAGMA user_version = 6');
   db.close();
   const again = openDb(path);
-  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
+  assert.equal(again.prepare('PRAGMA user_version').get().user_version, 15);
   assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('scheduled', 'msgs_expires')").get().n, 2);
   assert.ok(again.prepare('PRAGMA table_info(chats)').all().some((c) => c.name === 'admins'));
   assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'expires'));
   again.close();
 });
 
-test('version 12 ya 13 ki har shakal version 14 par poori hoti hai', () => {
+test('version 12 ya 13 ki har shakal version 15 par poori hoti hai', () => {
   // Live server ka 13 (event log, gone nahi), aur kisi laptop ke 12 ki dono shaklein
   for (const [name, drop, from] of [['v12-stories', 'ALTER TABLE msgs DROP COLUMN gone', 12], ['v12-gone', 'DROP TABLE story_views; DROP TABLE stories', 12], ['v13-log', 'ALTER TABLE msgs DROP COLUMN gone', 13]]) {
     const path = join(dir, `${name}.db`);
@@ -723,7 +759,7 @@ test('version 12 ya 13 ki har shakal version 14 par poori hoti hai', () => {
     db.exec(`${drop}; PRAGMA user_version = ${from}`);
     db.close();
     const again = openDb(path);
-    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 14);
+    assert.equal(again.prepare('PRAGMA user_version').get().user_version, 15);
     assert.ok(again.prepare('PRAGMA table_info(msgs)').all().some((c) => c.name === 'gone'), name);
     assert.equal(again.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name IN ('stories', 'story_views')").get().n, 2, name);
     again.close();
@@ -825,6 +861,8 @@ test('salt se pata nahi chalta ke member kaun hai, aur password guessing rukti h
   assert.equal(last.error, 'too_many');
 });
 
+// Windows par folder ka fsync EPERM deta hai (Linux par theek). Wahan yeh test chhor diye jate hain, taake lal nishan ka matlab asli kharabi ho.
+const notWindows = { skip: process.platform === 'win32' && 'Windows par folder fsync mumkin nahi' };
 const DAY = 86_400_000;
 const setup = (name) => {
   const root = join(dir, name);
@@ -833,7 +871,7 @@ const setup = (name) => {
   return o;
 };
 
-test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti', () => {
+test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti', notWindows, () => {
   const o = setup('bk');
   const db = openDb(o.dbPath);
   assert.equal(db.prepare('PRAGMA journal_mode').get().journal_mode, 'wal');
@@ -869,7 +907,7 @@ test('roz ka backup: poora, purane hat jate hain, files dobara jagah nahi leti',
   db.close();
 });
 
-test('server khud backup banata hai, aur us se wapas chal parta hai', async () => {
+test('server khud backup banata hai, aur us se wapas chal parta hai', notWindows, async () => {
   const o = setup('bk2');
   const logs = [];
   const a = createApp({ ...o, backupPath: o.dir, log: (l) => logs.push(l) });
@@ -888,7 +926,7 @@ test('server khud backup banata hai, aur us se wapas chal parta hai', async () =
   assert.equal(existsSync(`${o.dbPath}-wal`), false);
 
   const b2 = createApp({ dbPath: join(o.dir, name, 'baithak.db'), filesPath: join(o.dir, name, 'files'), log: () => {} });
-  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 14);
+  assert.equal(b2.db.prepare('PRAGMA user_version').get().user_version, 15);
   await b2.close();
 });
 
@@ -980,7 +1018,7 @@ test('bare group mein har shakhs ko sirf apni chaabi milti hai, aur vote sab tak
     const sid = b(32);
     const chat = `g:${b(16)}`;
     for (const u of users) own.db.prepare("INSERT INTO users (username, name, is_admin, salt, auth_hash, public_key, wrapped_key) VALUES (?1, ?1, 0, '', x'00', '', '')").run(u);
-    own.db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
+    own.db.prepare('INSERT INTO sessions (hash, username, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(sid).digest(), users[0], Date.now() + 1e9);
     own.db.prepare("INSERT INTO chats (id, kind, owner) VALUES (?, 'group', ?)").run(chat, users[0]);
     for (const u of users) own.db.prepare('INSERT INTO chat_members (chat, username) VALUES (?, ?)').run(chat, u);
     // Aakhri shakhs offline hai.
@@ -1037,9 +1075,9 @@ test('khule connection par wohi requests, wohi hadein', async () => {
   for (const [path, b1] of [['admin'], ['file?id=x'], ['password', {}], ['logout', {}], ['../api/admin'], ['constructor'], ['//evil/x']]) assert.equal((await ask(path, b1)).status, 404, path);
   // Logout ke baad khula connection bhi kuch nahi deta.
   const c = new Client();
-  assert.equal((await c.signup('khatam')).status, 200);
+  assert.equal((await c.call('login', { username: 'zed_dev', authKey: zedKey })).status, 200); // naya account nahi: aik ghante mein 10 ki hadd sab tests ki mushtarka hai
   const l2 = await c.listen();
-  app.db.prepare("DELETE FROM sessions WHERE username = 'khatam'").run();
+  app.db.prepare("DELETE FROM sessions WHERE username = 'zed_dev'").run();
   l2.ws.send(JSON.stringify({ id: 1, path: 'me' }));
   await until(() => l2.events.some((e) => e.type === 'answer'));
   assert.equal(l2.events.find((e) => e.type === 'answer').status, 401);
@@ -1263,4 +1301,41 @@ test('list ki shakal: nayi cheez jorein to server.js mein LIST_SHAPE barhana hai
     const now = own.db.prepare('SELECT shape FROM runs').get().shape;
     assert.deepEqual({ chat: shape(chat), profile: shape(person.profile) }, known[now], 'LIST_SHAPE barhayein aur nayi shakal yahan likhein');
   } finally { base = old; await own.close(); }
+});
+
+const feed = (...list) => `<feed><id>x/releases</id><title>notes</title>${list.map(([tag, html]) => `<entry><id>tag:github.com,2008:Repository/1/${tag}</id><updated>2026-12-24T16:26:59Z</updated><title>x</title><content type="html">${html.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')}</content></entry>`).join('')}</feed>`;
+test('about: GitHub ki feed se versions, sirf saada likhai mein', () => {
+  const [first, second, ...rest] = readReleases(feed(['v5.9', '<p>Purana</p>'], ['v5.10', '<h2>New</h2>\n<ul>\n<li>&quot;A&quot; &amp; <b>B</b></li>\n<li><script>alert(1)</script>&lt;img&gt;</li></ul>'], ['nightly', '<p>x</p>']));
+  assert.deepEqual([first.version, second.version, rest.length], ['5.10', '5.9', 0]);
+  assert.deepEqual(first.notes, [{ title: 'New', lines: ['"A" & B', 'alert(1)<img>'] }]);
+  assert.deepEqual(second.notes, [{ title: '', lines: ['Purana'] }]);
+  for (const bad of ['', '<html>error</html>', '<entry></entry>', null]) assert.deepEqual(readReleases(bad), []);
+  assert.deepEqual([compare('5.3', '5.3.0'), compare('5.10', '5.9') > 0, compare('5.3.1', '5.4') < 0], [0, true, true]);
+});
+test('about: GitHub se ghante mein ek dafa; jawab na aaye to pichhla rehta hai; band ho to kabhi nahi', async () => {
+  let asked = 0, up = true, time = 1e12;
+  const ask = async () => { asked++; if (!up) throw new Error('offline'); return { ok: true, text: async () => feed(['v5.4', '<p>Naya</p>']) }; };
+  const about = createUpdates({ ask, now: () => time, installed: '5.3.0' });
+  const all = await Promise.all([about(), about(), about()]);
+  assert.deepEqual([asked, all[2].version, all[2].update, all[2].releases[0].version], [1, '5.3.0', true, '5.4']);
+  time += 3_500_000; await about(); assert.equal(asked, 1);
+  up = false; time += 200_000;
+  assert.deepEqual([(await about()).update, asked], [true, 2]);
+  await about(); assert.equal(asked, 2); // foran dobara nahi
+  assert.equal((await createUpdates({ ask, installed: '5.3.0' })()).update, null);
+  up = true;
+  assert.equal((await createUpdates({ ask, installed: '5.4.0' })()).update, false);
+  asked = 0;
+  assert.deepEqual([(await createUpdates({ ask, on: false })()).checking, asked], [false, 0]);
+});
+test('about: sirf login walon ko, aur version package.json wala', async () => {
+  const other = createApp({ dbPath: ':memory:', filesPath: join(dir, 'about'), log: () => {}, updates: { on: false } });
+  await new Promise((r) => other.server.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${other.server.address().port}`;
+  try {
+    assert.equal((await fetch(`${at}/api/about`)).status, 401);
+    const res = await fetch(`${at}/api/signup`, { method: 'POST', headers: { origin: at, 'content-type': 'application/json' }, body: JSON.stringify({ invite: other.firstInvite, username: 'abby', name: 'A', salt: b(16), authKey: b(32), publicKey: b(32), wrappedKey: b(72) }) });
+    const got = await (await fetch(`${at}/api/about`, { headers: { cookie: res.headers.get('set-cookie').split(';')[0] } })).json();
+    assert.equal(got.version, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  } finally { await other.close(); }
 });

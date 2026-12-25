@@ -36,6 +36,7 @@ export const stars = perUser<Star>('stars');
 export const archived = perUser<number>('archived'); // list se hati hui chats, aur kab
 export const removed = perUser<number>('removed');   // mitayi hui chats: us waqt ka aakhri message id. Naya aaye to wapas
 export const marked = perUser<number>('marked');     // "na parha" ka nishan, aur kab
+export const verified = perUser<string>('verified'); // jis dost ka security number maine milaya: us waqt ki uski key
 export const nicknames = perUser<string>('nicknames'); // apne rakhe hue naam, sirf mujhe dikhte hain
 export const wallpapers = perUser<string>('wallpapers'); // har chat ka parda
 export const storyHidden = perUser<true>('storyHidden'); // jin contacts ko meri stories nahi jatin
@@ -70,11 +71,36 @@ export const lessData = {
   set: (on: boolean) => write(LESS, on),
 };
 
+const QUALITY = 'baithak.quality';
+/** Photo kitni bari jaye. original: jaisi hai waisi, sirf chhupi baatein (jagah waghera) nikal kar. */
+export const QUALITIES = ['saver', 'standard', 'high', 'original'] as const;
+export type Quality = (typeof QUALITIES)[number];
+/** Video bhi isi chunao par chalti hai: yeh do 1080p, baqi 720p. */
+export const sharp = (q: Quality) => q === 'high' || q === 'original';
+export const photoQuality = {
+  get: (): Quality => (typeof window === 'undefined' ? 'standard' : QUALITIES.find((q) => q === read<string>(QUALITY, 'standard')) ?? 'standard'),
+  set: (q: Quality) => write(QUALITY, q),
+};
+
 const COMPACT = 'baithak.compact';
 /** Chhoti qataaron wali chat list, bare chehron ki jagah. */
 export const compactList = {
   get: () => typeof window !== 'undefined' && read<boolean>(COMPACT, false),
   set: (on: boolean) => write(COMPACT, on),
+};
+
+const SNOW = 'baithak.snow';
+/** Sardiyon mein home par barf. */
+export const snowfall = {
+  get: () => typeof window === 'undefined' || read<boolean>(SNOW, true),
+  set: (on: boolean) => write(SNOW, on),
+};
+
+const STARS = 'baithak.stars';
+/** Dark mode mein home par tare. */
+export const starry = {
+  get: () => typeof window === 'undefined' || read<boolean>(STARS, true),
+  set: (on: boolean) => write(STARS, on),
 };
 
 export const recentEmoji = {

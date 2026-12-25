@@ -1,21 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as crypt from '../lib/crypto';
 import { hue, sizeText } from '../lib/format';
-import { appLock, lessData } from '../lib/local';
+import { appLock, lessData, photoQuality } from '../lib/local';
+import { daysIn, MOODS, moodNow, readBirthday, type MoodId } from '../lib/mood';
 import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
-import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin } from '../state/actions';
+import { isWinter } from '../lib/snow';
+import { checkPin, choosePhoto, takePhoto, removePin, setCompact, setPin, setSnow, setStars } from '../state/actions';
 import { dropPages, keptSize } from '../state/keep';
 import { health } from '../state/notify';
 import { unsent } from '../state/outbox';
 import { ask, get, set, useApp, useMe, type SettingsPage } from '../state/store';
-import { resync, saveProfile, signOut } from '../state/sync';
+import { resync, saveProfile, setMood, signOut } from '../state/sync';
 import { PAINTS, setSkin, SIZES, type Skin, type Theme } from '../state/theme';
-import { Avatar, Button, Icon, Line, Logo } from '../ui/basics';
+import { Avatar, Button, Icon, Line } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
 import { useForm } from '../ui/form';
+import { QualityPicker } from '../ui/Quality';
+import { AboutPage } from './About';
 import { Install } from '../ui/Install';
 import { needsHelp } from './Notifications';
+import { AutoDownload } from './AutoDownload';
 
 const close = () => set({ settings: null });
 const go = (settings: SettingsPage) => set({ settings });
@@ -46,7 +51,7 @@ function Pages({ page }: { page: SettingsPage }) {
     <>
       <header className="page-head"><Button ref={top} className="icon" aria-label={home ? 'Close' : 'Back to settings'} data-close onClick={() => (home ? close() : go('home'))}><Icon name="back" /></Button><h2 id="settings-title">{TITLES[page]}</h2></header>
       <div key={page} className={`settings-page${home ? '' : ' inner'}`}>
-        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <About />}
+        {home ? <Home /> : page === 'profile' ? <Profile /> : page === 'look' ? <Appearance /> : page === 'privacy' ? <Privacy /> : page === 'storage' ? <Storage /> : <AboutPage />}
       </div>
     </>
   );
@@ -77,6 +82,7 @@ function Home() {
         <Avatar photo={me.photo} seed={me.username} />
         <span className="row-main"><strong className="cut" dir="auto">{me.name}</strong><small className="cut" dir="auto">{me.about || `@${me.username}`}</small><span className="me-edit">Edit profile and character</span></span>
       </Button>
+      <MoodPick />
       <div className="lines">
         <Line id="settings-look" icon="sun" note={COLOUR_NAMES[skin.paint]} onClick={() => go('look')}>Appearance</Line>
         <Line id="notify-open" icon="bell" note={needsHelp(now) ? 'Needs attention' : now.allowed ? 'On' : 'Off'} onClick={() => set({ settings: null, info: { view: 'notifications' } })}>Notifications</Line>
@@ -102,9 +108,10 @@ function Profile() {
   const photo = picked === undefined ? me.photo : picked;
   useEffect(() => setPicked(undefined), [me.photo, JSON.stringify(me.look)]); // character abhi mehfooz hua: purani chuni hui photo us ke upar na lage
   const use = (p: string | null) => { setPicked(p); setChanged(true); };
-  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '' }) => {
+  const { busy, error, onSubmit } = useForm(async ({ name = '', about = '', day = '', month = '' }) => {
     if (!name.trim()) throw failure('bad_name');
-    await saveProfile({ name: name.trim(), photo, about: about.trim(), look: me.look });
+    if (!day !== !month) throw failure('bad_birthday');
+    await saveProfile({ name: name.trim(), photo, about: about.trim(), birthday: readBirthday({ day: Number(day), month: Number(month) }) });
     go('home');
     await resync();
   });
@@ -118,11 +125,53 @@ function Profile() {
         <p id="my-username" className="hint">@{me.username}</p>
         <label>Name <input name="name" maxLength={40} autoComplete="off" defaultValue={me.name} /></label>
         <AboutMe onChange={() => setChanged(true)} />
+        <BirthdayPick />
         {error}
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
       </form>
       {!me.isAdmin && <div className="lines"><Line id="delete-open" icon="bin" danger onClick={() => set({ settings: null, deleting: true })}>Delete my account</Line></div>}
     </>
+  );
+}
+
+const HOUR = 3_600_000;
+const LASTS: [string, number | null][] = [['1 hour', HOUR], ['8 hours', 8 * HOUR], ['No end', null]];
+/** Aaj kaisa hai: aik dabane se apna kirdaar badal jata hai, aur doston ki list mein bhi. */
+function MoodPick() {
+  const me = useMe();
+  const now = useApp((s) => moodNow(s.me?.mood));
+  const [lasts, setLasts] = useState(() => { const until = now && me.mood!.until; return until === null && now ? 2 : until && until - Date.now() <= HOUR ? 0 : 1; });
+  const pick = (id: MoodId | null, i = lasts) => {
+    const time = LASTS[i]![1];
+    setMood(id && { id, until: time && Date.now() + time }).catch((e: unknown) => toast(errorText(e)));
+  };
+  return (
+    <section className="mood" aria-label="Your mood">
+      <h3>How are you today?</h3>
+      <div className="mood-tiles" role="group" aria-label="Mood">
+        {([null, ...Object.keys(MOODS)] as (MoodId | null)[]).map((id) => (
+          <Button key={id ?? 'none'} data-mood={id ?? 'none'} aria-pressed={now === id} onClick={() => { if (now !== id) pick(id); }}><Avatar seed={me.username} look={me.look} mood={id} /><span>{id ? MOODS[id] : 'No mood'}</span></Button>
+        ))}
+      </div>
+      {now && <fieldset id="mood-lasts" className="segments"><legend>Show it for</legend>
+        {LASTS.map(([label], i) => <label key={label}><input type="radio" name="mood-lasts" value={label} checked={lasts === i} onChange={() => { setLasts(i); pick(now, i); }} /><span>{label}</span></label>)}
+      </fieldset>}
+    </section>
+  );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function BirthdayPick() {
+  const me = useMe();
+  const [day, setDay] = useState(me.birthday?.day ?? 0);
+  const [month, setMonth] = useState(me.birthday?.month ?? 0);
+  const days = month ? daysIn(month) : 31;
+  return (
+    <fieldset className="birthday"><legend>Birthday</legend>
+      <select name="day" aria-label="Day" value={day || ''} onChange={(e) => setDay(Number(e.target.value))}><option value="">Day</option>{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select>
+      <select name="month" aria-label="Month" value={month || ''} onChange={(e) => { const m = Number(e.target.value); setMonth(m); if (m && day > daysIn(m)) setDay(0); }}><option value="">Month</option>{MONTHS.map((name, i) => <option key={name} value={i + 1}>{name}</option>)}</select>
+      <p className="hint">Your character wears a party hat that day. Your contacts and people in your groups can see it. No year is saved.</p>
+    </fieldset>
   );
 }
 
@@ -141,29 +190,12 @@ function AboutMe({ onChange }: { onChange(): void }) {
   );
 }
 
-function About() {
-  return (
-    <>
-      <div className="about-app"><Logo /><strong>Enclave</strong><span id="app-version">Version {__VERSION__}</span></div>
-      <p className="hint about-text">A private chat app that runs on your group's own server.</p>
-      <div className="lines">
-        <h3>How it protects you</h3>
-        <p className="line"><Icon name="lock" /><span>Messages, photos and files are locked on your device. Only the people in the chat can open them.</span></p>
-        <p className="line"><Icon name="folder" /><span>Everything is kept on your own server, not with a company.</span></p>
-        <p className="line"><Icon name="eye" /><span>No ads and no tracking.</span></p>
-      </div>
-      <div className="lines">
-        <h3>More</h3>
-        <a className="line" href="https://github.com/sananmalik/enclave/blob/main/docs/security.md" target="_blank" rel="noopener noreferrer"><Icon name="shield" /><span>What is and is not protected</span></a>
-        <a className="line" href="https://github.com/sananmalik/enclave" target="_blank" rel="noopener noreferrer"><Icon name="book" /><span>Source code and guides</span></a>
-      </div>
-    </>
-  );
-}
-
 function Appearance() {
   const { theme, paint, black, text } = useApp((s) => s.skin);
   const compact = useApp((s) => s.compact);
+  const snow = useApp((s) => s.snow);
+  const stars = useApp((s) => s.starry);
+  const winter = useApp((s) => isWinter(s.today));
   const me = useMe();
   return (
     <>
@@ -187,6 +219,8 @@ function Appearance() {
           <label key={label}><input type="radio" name="list-size" value={label} checked={compact === value} onChange={() => setCompact(value)} /><span>{label}</span></label>
         ))}
       </fieldset>
+      <Button id="stars" className="line" role="switch" aria-checked={stars} disabled={theme === 'light'} onClick={() => setStars(!stars)}><Icon name="star" /><span>Stars on the home screen when dark</span><i className="switch" /></Button>
+      {winter && <Button id="snow" className="line" role="switch" aria-checked={snow} onClick={() => setSnow(!snow)}><Icon name="snow" /><span>Winter snow on the home screen</span><i className="switch" /></Button>}
       <p className="hint privacy-note">Appearance is saved on this device only.</p>
     </>
   );
@@ -220,6 +254,7 @@ function Privacy() {
       <h3>Security</h3>
       <Line id="pin-open" icon="shield" note={appLock.get() ? 'On' : 'Off'} onClick={() => set({ settings: null, pin: true })}>App lock</Line>
       <Line id="password-open" icon="lock" onClick={() => set({ settings: null, password: true })}>Change password</Line>
+      <Line id="devices-open" icon="grid" onClick={() => set({ settings: null, info: { view: 'devices' } })}>Logged-in devices</Line>
       <Line id="blocked" icon="block" note={blocked || 'None'} disabled={!blocked} onClick={() => set({ settings: null, info: { view: 'blocked' } })}>Blocked people</Line>
     </div>
     </>
@@ -230,6 +265,7 @@ function Storage() {
   const on = useApp((s) => s.lessData);
   const server = useApp((s) => s.server);
   const [size, setSize] = useState<{ chats: number; bytes: number } | null>(null);
+  const [quality, setQuality] = useState(photoQuality.get);
   const measure = () => keptSize().then(setSize, () => {}); // private window mein yeh jagah hoti hi nahi
   useEffect(() => { void measure(); }, []);
   const clear = async () => {
@@ -248,11 +284,16 @@ function Storage() {
         <Line id="clear-kept" icon="bin" disabled={!size?.chats} onClick={() => void clear()}>Clear saved chats</Line>
         <p className="hint privacy-note">The latest messages of your recent chats, kept encrypted so that Enclave opens quickly and works offline.</p>
       </div>
+      <div id="photo-quality" className="lines">
+        <h3>Sending</h3>
+        <QualityPicker value={quality} onPick={(q) => { photoQuality.set(q); setQuality(q); }} />
+      </div>
       <div id="data-use" className="lines">
         <Button id="less-data" className="line" role="switch" aria-checked={on} onClick={() => { lessData.set(!on); set({ lessData: !on }); }}>
           <Icon name="photo" /><span>Use less data</span><i className="switch" /></Button>
-        <p className="hint privacy-note">Photos in chats load only when you tap them, and chats are not loaded ahead of time. For this device only.</p>
+        <p className="hint privacy-note">Nothing in chats loads until you tap it, and chats are not loaded ahead of time. For this device only.</p>
       </div>
+      <AutoDownload />
       <div className="lines">
         <h3>On the server</h3>
         <p className="line"><Icon name="clock" /><span id="ttl">{server.ttlDays ? `Messages are deleted automatically after ${server.ttlDays} days.` : 'Messages are kept until you delete them.'}</span></p>

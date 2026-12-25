@@ -2,20 +2,23 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { safetyNumber } from '../lib/crypto';
 import { fileBlob, hasFile, photoUrl } from '../lib/media';
+import { deviceName } from '../lib/format';
 import { toast, useWide } from '../lib/motion';
 import { api, errorText } from '../lib/net';
-import type { Chat, Item, Person, Relation, Stub } from '../types';
-import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
+import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
+import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
 import { forward, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
 import { blockedBy, chatList, directId, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
-import { get, set, useApp, useMe, type InfoView } from '../state/store';
+import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
+import { MoodSign } from '../ui/Mood';
+import { autoOn } from '../lib/auto';
 import { whenText } from '../screens/Message';
 import { Notifications } from './Notifications';
 
@@ -48,6 +51,7 @@ function View({ info }: { info: InfoView }) {
     case 'admin': return <Admin />;
     case 'starred': return <Starred />;
     case 'contacts': return <Contacts />;
+    case 'devices': return <Devices />;
     case 'notifications': return <Sheet title="Notifications"><Notifications /></Sheet>;
     case 'edits': return <EditHistory chatId={info.chat} cid={info.cid} />;
     case 'message': return <MessageInfo chatId={info.chat} cid={info.cid} />;
@@ -78,6 +82,7 @@ function ChatInfo({ id }: { id: string }) {
       <div className={`info-head k${tint}`}>
         <Avatar photo={photo} seed={id} face={person?.username} group={chat.kind === 'group'} asleep={!!person && !online} className={`big${online ? ' online' : ''}`} />
         <strong className="info-name" dir="auto">{title}</strong>
+        {person && <p className="info-mood"><MoodSign username={person.username} words /></p>}
         <p dir="auto">{person ? `@${person.username}` : `Group, ${chat.members.size} members`}</p>
       </div>
       {person?.about && <section className="lines"><h3>About</h3><p className="about" dir="auto">{person.about}</p></section>}
@@ -136,17 +141,34 @@ function Nickname({ person }: { person: Person }) {
   );
 }
 
+/** Dost ki key sahi hone ki jaanch: number ya QR milao, phir "verified" ka nishan lagao. */
+function Verify({ person }: { person: Person }) {
+  const me = useMe();
+  const groups = useMemo(() => safetyNumber(me, person), [me, person]);
+  return (
+    <details className="lines verify">
+      <summary className="line"><Icon name="shield" /><span>Verify security code</span>{person.verified && <small className="verified-tag"><Icon name="lock" />Verified</small>}</summary>
+      <p className="hint">Compare this code with the one on their phone, in person or on a call. If it is the same, no one is intercepting your messages.</p>
+      <p id="safety" className="safety">{groups.map((g, i) => <span key={i}>{g}</span>)}</p>
+      <div className="verify-qr"><QR text={groups.join('')} label="QR code of your security code with this contact" /></div>
+      <p className="hint">The other person sees the same code. Only the two of you can match it.</p>
+      {person.wasVerified && <p id="was-verified" className="hint verify-lost">You had verified this contact, but their key has changed. Compare the new code before you trust it.</p>}
+      <div className="verify-buttons">
+        {person.verified
+          ? <Button id="unverify" className="quiet" onClick={() => setVerified(person, false)}>Remove verified mark</Button>
+          : <Button id="verify" onClick={() => setVerified(person, true)} disabled={person.keyChanged}>The codes match: mark as verified</Button>}
+      </div>
+    </details>
+  );
+}
+
 function Contact({ person, mute }: { person: Person; mute: ReactNode }) {
   const me = useMe();
   return (
     <>
       <Nickname person={person} />
       <section className="lines">{mute}</section>
-      <details className="lines verify">
-        <summary className="line"><Icon name="lock" /><span>Security number</span></summary>
-        <p className="hint">Compare this number with the one on their phone, in person or on a call. If they match, no one is intercepting your messages.</p>
-        <p id="safety" className="safety">{safetyNumber(me, person).map((g, i) => <span key={i}>{g}</span>)}</p>
-      </details>
+      <Verify person={person} />
       <section className="lines">
         <Line icon="save" onClick={() => void exportChat(directId(me.username, person.username))}>Export chat</Line>
         <Line icon="bin" danger onClick={() => void clearChat(directId(me.username, person.username))}>Clear chat</Line>
@@ -270,7 +292,7 @@ function Shot({ item }: { item: Item }) {
   const file = item.content!.file!;
   const [url, setUrl] = useState(() => photoUrl(file.thumb!));
   useEffect(() => {
-    if (get().lessData && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
+    if (!autoOn(get(), 'photos') && !hasFile(file.id!)) return; // chhoti tasveer kaafi hai
     let gone = false;
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => {});
     return () => { gone = true; };
@@ -344,8 +366,47 @@ function Contacts() {
           </Button>
         ))}
       </div>
-      {!all.length && <p className="hint info-hint">No contacts yet. Add someone with the add contact button.</p>}
+      {!all.length && <p className="hint info-hint">No contacts yet. Close this and tap + to add someone.</p>}
       {all.length > 0 && !list.length && <p className="hint info-hint">No contact with that name.</p>}
+    </Sheet>
+  );
+}
+
+/** Kahan kahan login hai. Kisi aik se, ya apne ke ilawa sab se log out. */
+function Devices() {
+  const [list, setList] = useState<Device[] | null>(null);
+  const [error, setError] = useState('');
+  const load = () => {
+    setError('');
+    api<{ devices: Device[] }>('devices').then((r) => setList(r.devices), (e: unknown) => setError(errorText(e)));
+  };
+  useEffect(load, []);
+  const end = async (d: Device) => {
+    if (!await ask(`Log out ${deviceName(d.device)}? It will need the password to come back.`, 'Log out')) return;
+    try { await api('device-end', { id: d.id }); toast('Logged out'); load(); } catch (e) { toast(errorText(e)); }
+  };
+  const endOthers = async () => {
+    if (!await ask('Log out every device except this one?', 'Log out all')) return;
+    try { const { loggedOut } = await api<{ loggedOut: number }>('device-end', { others: true }); toast(`${loggedOut} ${loggedOut === 1 ? 'device' : 'devices'} logged out`); load(); } catch (e) { toast(errorText(e)); }
+  };
+  const others = list?.filter((d) => !d.current).length ?? 0;
+  return (
+    <Sheet title="Logged-in devices">
+      <p className="hint devices-note">If you see a device you do not know, log it out and change your password.</p>
+      {error && <div className="devices-note" role="status"><p className="hint">{error}</p><Button className="quiet" onClick={load}>Try again</Button></div>}
+      {!list && !error && <p className="hint devices-note">Loading…</p>}
+      {list && (
+        <div id="devices" className="lines">
+          {list.map((d) => (
+            <div key={d.id} className="line device">
+              <Icon name="grid" />
+              <span className="row-main"><span className="cut">{deviceName(d.device)}{d.current && <small className="device-tag">This device</small>}</span><small className="cut">{d.created ? `Logged in ${whenText(d.created)}` : 'Logged in earlier'}</small></span>
+              {!d.current && <Button className="quiet" onClick={() => void end(d)}>Log out</Button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {others > 0 && <div className="lines"><Line id="devices-others" icon="exit" danger onClick={() => void endOthers()}>Log out all other devices</Line></div>}
     </Sheet>
   );
 }

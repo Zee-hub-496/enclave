@@ -1,17 +1,21 @@
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
-import { jumpTo, openMenu, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
 import { cancelSend, react, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
+import { autoOn } from '../lib/auto';
+import { useAutoFetch } from '../state/auto';
 import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
+import { TttCard } from '../ui/Game';
+import { LudoTable } from '../ui/Ludo';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -43,6 +47,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
   const picking = useApp((s) => s.picked?.chat === item.chat);
   const picked = useApp((s) => !!s.picked?.cids.has(item.cid));
   const was = usePrevious(status);
+  const talking = usePlayer((p) => p.playing && p.cid === item.cid);
   const reactionsWere = usePrevious(item.reactions);
   const c = item.content;
   const big = !!c && isBigEmoji(c.text);
@@ -74,7 +79,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
-      {named && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className="face" />}
+      {(named || (group && !mine && talking)) && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className={`face${talking ? ' talking' : ''}`} />}
       <div className="bubble" ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
@@ -83,9 +88,10 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
           : c.kind === 'poll' ? <Poll item={item} />
+          : c.game ? (c.game.type === 'ttt' ? <TttCard item={item} /> : <LudoTable item={item} inline />)
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
-        {c && c.kind !== 'poll' && c.text && <LinkCard text={c.text} />}
+        {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
         <span className="meta">{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
           {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
       </div>
@@ -100,7 +106,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
 });
 
 export const Linked = ({ text, group }: { text: string; group: boolean }) => splitLinks(text).map((part, i) => (i % 2
-  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
+  ? <a key={i} href={part} target="_blank" rel="noopener noreferrer" onClick={(e) => { const m = e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey ? readMessageLink(part, location.origin) : null; if (m) { e.preventDefault(); openMessageLink(m.chat, m.cid); } }}>{part}</a> : <Fragment key={i}>{styled(part).map((p, n) => show(p, n, group))}</Fragment>));
 /** Message ke pehle link ka card. Sab kuch link ke apne pate se: kisi website se kuch nahi mangwaya jata. */
 function LinkCard({ text }: { text: string }) {
   const href = text.includes('||') ? undefined : splitLinks(text)[1]; // chhupi hui baat ka unwan card na bata de
@@ -272,9 +278,9 @@ export function Picture(p: FileProps) {
   const [broken, setBroken] = useState(false);
   const [tries, setTries] = useState(0);
   const { blob } = item;
-  const less = useApp((s) => s.lessData);
+  const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
-  const waiting = less && !asked && !url && !!file.id && !hasFile(file.id);
+  const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -323,6 +329,7 @@ function Clip(p: FileProps) {
   const { item, file, fill } = p;
   const now = useProgress(p);
   const sending = isSending(item);
+  useAutoFetch('videos', file, sending);
   const long = file.seconds ? minutes(Math.max(1, file.seconds)) : '';
   const note = now.text ?? [long, hasFile(file.id ?? '') ? '' : now.size].filter(Boolean).join(', ');
   return (
@@ -341,6 +348,7 @@ function Clip(p: FileProps) {
 function PlainVideo(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
+  useAutoFetch('videos', file, isSending(item));
   const [url, setUrl] = useState<string>();
   if (url) return <div className="picture" style={{ width: 380, maxWidth: '100%' }}><video src={url} controls autoPlay playsInline /></div>;
   const play = async () => {
@@ -354,6 +362,7 @@ const STILL = { cid: null, playing: false, at: 0 };
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
+  useAutoFetch('voice', file, isSending(item));
   const player = usePlayer((p) => (p.cid === item.cid ? p : STILL)); // sirf bajne wala note dobara banta hai
   const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
@@ -363,7 +372,7 @@ function Voice(p: FileProps) {
   return (
     <div className="voice">
       <Button className="icon" disabled={isSending(item) || now.busy} aria-label={player.playing ? 'Pause' : 'Play voice note'}
-        onClick={() => { togglePlay(item.cid, file)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
+        onClick={() => { togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
       <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
         {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
       </span>
@@ -375,6 +384,7 @@ function Voice(p: FileProps) {
 
 function Download(p: FileProps) {
   const now = useProgress(p);
+  useAutoFetch('files', p.file, isSending(p.item));
   const { kept, word } = now;
   return <Parcel {...now} name={p.file.name} icon={kept ? 'one' : word ? 'file' : 'save'} full={kept} idle={kept ? 'Downloaded' : word ?? 'Download'} sending={isSending(p.item)} onClick={() => { if (!now.busy) void saveFile(p.file, true); }} />;
 }

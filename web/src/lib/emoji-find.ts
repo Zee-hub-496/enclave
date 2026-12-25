@@ -5,6 +5,21 @@ export const parseEmoji = (all: readonly (readonly [string, string, string])[]):
   title, sign, list: lines.split('\n').map((l) => { const at = l.indexOf(' '); return { e: l.slice(0, at), words: l.slice(at + 1) }; }),
 }));
 
+/** Picker ki aik qataar: khane ka naam, ya chand emoji. y: upar se kitni door. */
+export interface Line { key: string; y: number; title: string; list: Emoji[] }
+export const [ROW, HEAD] = [40, 28]; // style.css ke .picker-row aur .picker-lines h3 wale paimane
+export function linesOf(groups: readonly EmojiGroup[], columns: number) {
+  const lines: Line[] = [];
+  let y = 0;
+  for (const { title, list } of groups) {
+    if (!list.length) continue;
+    lines.push({ key: title, y, title, list: [] });
+    y += HEAD;
+    for (let i = 0; i < list.length; i += columns, y += ROW) lines.push({ key: `${title} ${i}`, y, title: '', list: list.slice(i, i + columns) });
+  }
+  return { lines, tall: y };
+}
+
 // Jo log sach mein bhejte hain: lafz mile to sab se pehle yeh.
 const COMMON = '❤️ 😂 👍 😭 🙏 😍 🥰 😊 🎉 🔥 😘 😁 💕 😅 👏 😢 🤔 😎 💔 ✨ 🌹 🎂 👌 😡 😴 🤲 ☕ 🍵 ✅ 👋 💯 😮 🤣 🥳 💪 🎁 ⚽ 🏏 🌙 ⭐'.split(' ');
 

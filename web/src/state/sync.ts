@@ -1,7 +1,10 @@
 // Server se rishta: data lana, live khabrein, aur connection ka tootna-jurna.
 import * as crypt from '../lib/crypto';
-import { appLock, archived, folders, marked, nicknames, reminders, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
+import { appLock, archived, folders, marked, nicknames, reminders, verified as checkedKeys, wallpapers, removed, front, groups, muted, native, pins, saved as savedFiles, session, stars } from '../lib/local';
 import { forgetFiles, stopPlayer } from '../lib/media';
+import { laugh } from '../lib/life';
+import { hasLaugh } from '../lib/format';
+import type { Mood } from '../lib/mood';
 import { messageOut, onPhone, passage, toast } from '../lib/motion';
 import { api, codeOf, errorText, failure, useRoad } from '../lib/net';
 import type { Chat, FreshList, Item, Me, MeResponse, Person, RawMessage, ServerEvent } from '../types';
@@ -9,10 +12,12 @@ import { clearNotice, forgetPush, keepPush, notifyBrowser, pushOn } from './noti
 import { addToPage, dropFromPage, forgetList, keepList, keepNews, keepPage, keptList, keptPage, listPath, updateInPage, wholeList } from './keep';
 import { closeChat, forgetPlace, openChat, warmTop } from './open';
 import { movingFiles } from '../lib/transfers';
+import { goToMessage } from './actions';
 import { emptyOutbox, flush, restoreUnsent } from './outbox';
 import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
+import { gameNews } from './games';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
@@ -21,7 +26,8 @@ let retry = 0;
 let retryTimer = 0;
 let asleep = false; // app background mein: wahan service ya push notifications sambhalte hain
 let wanted: string | null = null; // notification se aayi chat, login mukammal hone tak
-export const setWanted = (id: string | null) => { wanted ??= id; };
+let wantedMessage: string | null = null; // us chat ka kaun sa message (link se)
+export const setWanted = (id: string | null, message: string | null = null) => { if (wanted == null) { wanted = id; wantedMessage = message; } };
 
 /** Naye message sirf ek dafa harkat ke sath aate hain. */
 export const fresh = new Set<string>();
@@ -74,18 +80,21 @@ function apply(data: MeResponse) {
   const self = same && s.me?.publicKey === data.me.publicKey ? s.me.self : crypt.sharedKey(data.me.publicKey, saved.secretKey);
   const mine = keptProfile(data.me.profile, data.me.username, self);
   const { username, name, isAdmin, publicKey } = data.me;
-  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
+  const me: Me = { username, name, isAdmin, publicKey, secretKey: saved.secretKey, self, photo: mine?.photo ?? null, about: mine?.about ?? '', look: mine?.look ?? null, mood: mine?.mood ?? null, birthday: mine?.birthday ?? null, hidePresence: !!data.me.hidePresence, noReceipts: !!data.me.noReceipts, hideTyping: !!data.me.hideTyping };
 
   let known = pins.all(username);
   const nick = nicknames.all(username);
+  const checkedBy = checkedKeys.all(username);
   const people = new Map<string, Person>(data.members.map(({ profile, ...p }) => {
     if (!known[p.username]) known = pins.set(username, p.username, p.publicKey);
     const keyChanged = known[p.username] !== p.publicKey;
+    const milaya = !!checkedBy[p.username];
+    const verified = milaya && !keyChanged && checkedBy[p.username] === p.publicKey;
     const was = same ? s.people.get(p.username) : undefined;
     const shared = was?.publicKey === p.publicKey ? was.shared : crypt.sharedKey(p.publicKey, me.secretKey);
     const seen = keyChanged ? null : keptProfile(profile, p.username, shared);
     const own = nick[p.username];
-    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null }];
+    return [p.username, { ...p, ...(own && { name: own, realName: p.name }), keyChanged, verified, wasVerified: milaya && !verified, shared, photo: seen?.photo ?? null, about: seen?.about ?? '', look: seen?.look ?? null, mood: seen?.mood ?? null, birthday: seen?.birthday ?? null }];
   }));
 
   const see: Eyes = { me, people };
@@ -130,7 +139,7 @@ function apply(data: MeResponse) {
 
   // Naya dost aaye to meri photo aur status us ke liye bhi lock kar dein.
   if (mine && profileReaders().some((u) => !data.me.profileFor.includes(u))) {
-    saveProfile(me, true).catch(() => {});
+    saveProfile({}, true).catch(() => {});
   }
 }
 
@@ -141,12 +150,24 @@ function profileReaders() {
   return [...people.values()].filter((p) => !p.keyChanged && !hidden.has(p.username))
     .sort((a, b) => Number(b.friend) - Number(a.friend)).slice(0, 900).map((p) => p.username);
 }
-export function saveProfile({ name, photo, about, look }: Pick<Me, 'name' | 'photo' | 'about' | 'look'>, quiet = false) {
-  const { username } = myself();
+/** Sirf jo badla woh dein: baqi apni haalat se aata hai, taake aik cheez mehfooz karte hue doosri na mite. */
+export function saveProfile(change: Partial<Pick<Me, 'name' | 'photo' | 'about' | 'look' | 'mood' | 'birthday'>>, quiet = false) {
+  const { username, name, photo, about, look, mood, birthday } = { ...myself(), ...change };
   return api('profile', {
     name, quiet,
-    ...crypt.seal({ kind: 'profile', photo, about, ...(look && { look }) }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
+    ...crypt.seal({ kind: 'profile', photo, about, ...(look && { look }), ...(mood && { mood }), ...(birthday && { birthday }) }, { from: username, chat: 'profile', cid: crypt.randomId() }, lockFor(eyes(), [username, ...profileReaders()])),
   });
+}
+
+let moods: Promise<unknown> = Promise.resolve();
+/** Mood foran badalta hai, mehfooz peeche hota hai. Aik ke baad aik bhejte hain: jaldi jaldi badlein to aakhri hi rehta hai. */
+export function setMood(mood: Mood | null) {
+  const was = myself().mood;
+  const wear = (m: Mood | null) => set((s) => ({ me: s.me && { ...s.me, mood: m } }));
+  wear(mood);
+  const job = moods.then(() => saveProfile({ mood }));
+  moods = job.catch(() => { if (get().me?.mood === mood) wear(was); });
+  return job;
 }
 
 // Server se data aate waqt live events rok kar rakhte hain aur baad mein lagate hain,
@@ -223,7 +244,9 @@ export async function resync() {
   if (!get().me) return;
   markRead();
   openWanted();
+  if (wanted && wantedMessage) toast('You do not have access to that chat.'); // taaza list mein bhi nahi mili
   wanted = null;
+  wantedMessage = null;
   flush('text');
   flush('file');
 }
@@ -249,12 +272,16 @@ function openWanted() {
   if (!s.me || !wanted) return;
   const id = ask ? wanted.slice(5) : wanted;
   if (id === 'requests' ? !s.server.requests.length : !s.chats.has(id)) return;
+  const message = ask || id === 'requests' ? null : wantedMessage;
   wanted = null;
+  wantedMessage = null;
   if (id === 'requests') set({ info: { view: 'requests' } });
+  else if (message) void goToMessage(id, message);
   else void openChat(id).then(() => { if (ask) set({ info: { view: 'chat', chat: id } }); });
 }
-export function openFromOutside(id: string) {
+export function openFromOutside(id: string, message: string | null = null) {
   wanted = id;
+  wantedMessage = message;
   openWanted();
   if (wanted && get().me) resyncSoon();
 }
@@ -529,6 +556,10 @@ function changeMessage(chat: Chat, raw: RawMessage) {
   const item = readMessage(eyes(), raw);
   if (chat.last?.id === item.id) keepNews(chat, raw);
   updateInPage(raw);
+  if (item.content?.game) queueMicrotask(() => gameNews(item)); // state badalne ke baad
+  const before = chat.items.get(item.cid)?.reactions;
+  // Mere message par kisi ne abhi abhi hansi wala reaction diya.
+  if (before && item.from === myself().username) for (const r of item.reactions) if (r.from !== item.from && hasLaugh({ text: r.emoji }) && !before.some((b) => b.from === r.from && b.emoji === r.emoji)) laugh(r.from);
   patchChat(chat.id, (c) => ({
     items: c.items.has(item.cid) ? new Map(c.items).set(item.cid, item) : c.items,
     last: c.last?.id === item.id ? item : c.last,
@@ -576,6 +607,7 @@ export function addMessage(id: string, raw: RawMessage) {
   if (isNew) keepNews(get().chats.get(id)!, raw);
   addToPage(raw);
   if (!isNew || mine) return;
+  if (hasLaugh(item.content)) laugh(raw.from);
   const here = s.current === id && !document.hidden;
   if (here) markRead();
   // Naam le kar bulaya ho to khamosh (mute) group bhi bata deta hai.

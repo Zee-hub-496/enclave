@@ -171,7 +171,7 @@ label input { color: var(--ink); font-weight: 500; }
 .filters button { padding: 5px 13px 2px; color: var(--soft); font-weight: 600; border-radius: 12px; }
 .filters button:hover { color: var(--ink); }
 .filters button[aria-pressed=true], .filters button[aria-pressed=true]:hover { color: var(--on-lamp); background: var(--lamp); }
-.folders { position: relative; z-index: 3; flex: none; align-items: center; margin: 2px 18px 0; overflow-x: auto; scrollbar-width: none; }
+.folders { align-items: center; }
 .folders button { flex: none; } .folders button:not(.icon) { display: flex; align-items: center; gap: 7px; } .folders button svg { width: 18px; height: 18px; } .plus svg { transform: rotate(45deg); } .folders .icon { width: 36px; height: 34px; padding: 0; }
 .offline { display: flex; align-items: center; gap: 9px; padding: 9px 22px 7px; background: var(--warn); font-size: calc(15.5px * var(--text)); }
 .offline i { width: 12px; height: 11px; background: #b87400; -webkit-mask: var(--pent); mask: var(--pent); animation: blink .9s infinite alternate; }
@@ -216,19 +216,23 @@ label input { color: var(--ink); font-weight: 500; }
 .badge.bump { position: absolute; right: -10px; bottom: -30px; width: 44px; height: 42px; padding-top: 14px; font-size: 17px; animation: pop .36s var(--hop); }
 .opening .avatar > svg { inset: 33% 31%; width: 38%; height: 38%; fill: none; stroke: var(--dark); stroke-width: 2; } .opening .row-name { flex: none; white-space: normal; line-height: 1.2; } .opening .row-last { flex: none; overflow: hidden; font-weight: 400; }
 .empty { grid-column: 1 / -1; padding: 12px 0 8px; color: var(--ink); font-size: calc(21px * var(--text)); line-height: 1.25; max-width: 26em; display: grid; gap: 16px; justify-items: start; }
-.ground { flex: none; display: flex; align-items: center; gap: 0; margin: 0 22px; margin-bottom: max(16px, env(safe-area-inset-bottom)); padding: 7px 10px; border-radius: 24px; background: var(--sheet); }
-.ground .badge { position: absolute; top: -3px; right: -2px; }
-.ground > .icon { width: 38px; }
-#me { margin: 0 -4px 0 4px; }
-.search { position: relative; flex: 1; min-width: 0; }
-.search svg { position: absolute; left: 6px; top: 10px; width: 20px; height: 20px; pointer-events: none; }
+.my-door { position: relative; z-index: 1; flex: none; margin: 4px -4px 0 auto; padding: 2px; border-radius: 16px; } .my-door .avatar { width: 46px; height: 44px; transition: transform .26s var(--hop); } .my-door:hover .avatar { transform: scale(1.07); }
+.gear { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 50%; background: var(--sheet); box-shadow: 0 0 0 2px var(--panel); } .gear svg { width: 15px; height: 15px; transition: transform .5s var(--glide); } .my-door:hover .gear svg { transform: rotate(90deg); }
+/* chhantna aur folders aik hi line mein */
+.sieve { position: relative; z-index: 3; flex: none; display: flex; align-items: center; gap: 2px; margin: 6px 0 8px; padding: 0 22px; overflow-x: auto; scrollbar-width: none; } .sieve > * { flex: none; }
+.sieve .filters button { padding: 5px 12px 2px; }
+/* message box jaisa hi: safed patti, sath paanch-kona button */
+.ground { flex: none; display: flex; align-items: center; gap: 10px; width: calc(100% - 28px); max-width: 620px; margin: 0 auto max(14px, env(safe-area-inset-bottom)); }
+.search { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 54px; padding: 0 16px; border-radius: 27px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); cursor: text; transition: box-shadow .16s; } [data-dark] .search { box-shadow: 0 6px 22px rgb(0 0 0 / .34); }
+.search > svg { flex: none; width: 21px; height: 21px; color: var(--soft); transition: color .16s, transform .26s var(--hop); }
+.search:focus-within { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2.5px var(--accent); } .search:focus-within > svg { color: var(--accent); transform: scale(1.1) rotate(-8deg); }
 .search input, .seek input { background: none !important; box-shadow: none !important; font-size: calc(18px * var(--text)) !important; }
-.search input { padding: 9px 6px 7px 36px !important; }
-.go-open { position: absolute; right: 10px; top: 8px; color: var(--soft); } .go-open:hover { color: var(--ink); }
-@media (max-width: 1360px) { .in-chat .go-open { display: none; } } /* tang list mein talash ki jagah pehle */
+.search input { flex: 1; min-width: 0; padding: 9px 4px 6px 11px !important; text-overflow: ellipsis; } .search input::placeholder { color: var(--soft); } .search input::-webkit-search-cancel-button { display: none; }
+.go-open { flex: none; margin-right: -4px; color: var(--soft); } .go-open:hover { color: var(--ink); } .search:focus-within .go-open { display: none; }
+.plus-spot { position: relative; flex: none; } .plus-spot svg { width: 27px; height: 27px; transform: rotate(45deg); transition: transform .3s var(--hop); } .plus-spot .turned svg { transform: none; }
+.plus-spot .badge { position: absolute; top: -7px; right: -6px; background: var(--ink); color: var(--panel); pointer-events: none; animation: pop .36s var(--hop); }
+.new-menu .badge { margin-left: auto; }
 kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inherit; font-size: calc(14px * var(--text)); line-height: 1.3; text-align: center; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line); }
-.search:focus-within .go-open { display: none; }
-.search:focus-within { border-radius: 16px; box-shadow: inset 0 0 0 2.5px var(--accent); }
 
 /* kamra */
 .chat { contain: strict; min-width: 0; min-height: 0; overflow: hidden; }
@@ -385,7 +389,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .mine .bubble { background: var(--mine); transform-origin: 100% 0; }
 .theirs.first .bubble { border-top-left-radius: 5px; } .mine.first .bubble { border-top-right-radius: 5px; }
 /* sticker, bara emoji aur poll apne aap mein poore hain: bubble ke baghair */
-.bubble:has(> .sticker, > .body.big, > .poll) { padding: 0; background: none; box-shadow: none; }
+.bubble:has(> .sticker, > .body.big, > .poll, > .game) { padding: 0; background: none; box-shadow: none; }
 /* photo kinaron tak */
 .bubble:has(> .album, > .picture, > .parcel > .picture) { padding: 4px 4px 3px; border-radius: 20px; } .bubble > :is(.album, .picture, .parcel:has(> .picture)), .bubble > .parcel > .picture { margin: 0 0 4px; border-radius: 16px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > :not(.album, .picture, .parcel, .halt) { margin-inline: 8px; } .bubble:has(> .album, > .picture, > .parcel > .picture) > .body { display: block; }
 .bubble .link-card { background: color-mix(in oklab, var(--ink) 6%, transparent); }
@@ -518,24 +522,27 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .context > div { flex: 1; min-width: 0; display: grid; padding: 1px 0 0 12px; border-left: 4px solid var(--say); font-size: calc(16px * var(--text)); line-height: 1.3; }
 .context strong { font-weight: 600; }
 .context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
-.emoji { flex: none; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; height: min(300px, 40dvh); display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); align-content: start; padding: 0 clamp(14px, 7% - 6px, 90px) 8px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; border-radius: 24px 24px 0 0; background: var(--deep); animation: rise .16s var(--glide); }
-.emoji button:hover { background: var(--hover); }
-/* tamam emoji: jo khane nazar nahi aate woh bante bhi nahi (content-visibility) */
-.picker { display: flex; flex-direction: column; min-height: 0; height: min(320px, 42dvh); }
-.tray .picker { max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 0 clamp(10px, 7% - 6px, 90px); }
-.picker-find { flex: none; position: relative; margin: 8px 0 4px; } .picker-find svg { position: absolute; left: 12px; top: 10px; width: 19px; height: 19px; color: var(--soft); pointer-events: none; }
-.picker-find input { padding: 8px 12px 5px 40px !important; font-size: 17px !important; border-radius: 14px !important; }
-.picker-jump { flex: none; display: flex; justify-content: space-between; padding: 0 2px; } .picker-jump button { flex: 1; max-width: 46px; height: 36px; font-size: 19px; line-height: 1; text-align: center; filter: grayscale(1); opacity: .7; } .picker-jump button:hover, .picker-jump button:focus-visible { filter: none; opacity: 1; background: var(--hover); }
-.picker-all { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.picker-group { content-visibility: auto; }
-.picker-group h3 { margin: 0; height: 34px; padding: 9px 6px 4px; line-height: 21px; color: var(--soft); font-size: 15px; font-weight: 500; }
-.picker-group > div { display: grid; }
-.picker-group button { min-width: 0; height: 46px; font-size: 27px; line-height: 1; text-align: center; } .picker-group button:hover { background: var(--hover); }
+/* tamam emoji: sirf nazar aane wali qataarein banti hain, is liye qataar ki oonchai pakki hai (lib/emoji-find.ts) */
+.picker { display: flex; flex-direction: column; min-height: 0; height: min(316px, 50dvh); padding: 10px 10px 0; }
+.picker-find { flex: none; position: relative; margin-bottom: 4px; } .picker-find svg { position: absolute; left: 10px; top: 8px; width: 17px; height: 17px; color: var(--soft); pointer-events: none; }
+.picker-find input { height: 34px; padding: 4px 8px 2px 33px !important; font-size: 16px !important; border-radius: 12px !important; }
+.picker-jump { flex: none; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); } .picker-jump button { position: relative; flex: 1; min-width: 0; height: 33px; padding: 0; font-size: 17px; line-height: 1; text-align: center; opacity: .5; transition: opacity .12s; } .picker-jump button:is(:hover, :focus-visible, [aria-current]) { opacity: 1; }
+.picker-jump [aria-current]::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: -1px; height: 3px; border-radius: 3px; background: var(--lamp); }
+.picker-all { flex: 1; min-height: 0; contain: strict; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.picker-lines { position: relative; } .picker-lines > * { position: absolute; left: 0; right: 0; }
+.picker-lines h3 { margin: 0; height: 28px; padding: 7px 6px 0; line-height: 20px; color: var(--soft); font-size: 13.5px; font-weight: 600; }
+.picker-row, .picker-jump { font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; } .picker-row button, .picker-jump button { font-family: inherit; } /* seedha emoji ka font: warna browser har emoji ke liye system mein dhoondta hai */
+.picker-row { display: grid; height: 40px; contain: strict; will-change: transform; /* apni parat: nayi qataar aane par baqi emoji dobara draw nahi hote */ } .picker-row button { min-width: 0; height: 40px; padding: 0; font-size: 24px; line-height: 1; text-align: center; border-radius: 12px; } .picker-row button:active { transform: scale(.86); } @media (hover: hover) { .picker-row button:hover { background: var(--hover); } }
+.picker :is(img, i) { display: block; margin: auto; } .picker-row i { width: 22px; height: 22px; border-radius: 50%; background: var(--field); } .picker-jump img { width: 26px; height: 26px; }
 .picker-all .hint { padding: 14px 6px; }
-.react-any { width: min(400px, calc(100vw - 40px)); } .react-any .picker { height: min(400px, 62dvh); }
-.tray { flex: none; width: 100%; background: var(--deep); border-radius: 24px 24px 0 0; animation: rise .16s var(--glide); }
-.tray > .filters { max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; padding: 10px clamp(14px, 7% - 6px, 90px) 0; } .tray .emoji { animation: none; border-radius: 0; }
-.emoji.stickers { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding-top: 10px; } .stickers button { display: grid; place-items: center; height: 96px; } .stickers .sticker { width: 80px; height: 81px; margin: 0; }
+.react-any { width: min(344px, calc(100vw - 40px)); } .react-any .picker { height: min(330px, 56dvh); padding: 0; }
+/* computer par button ke upar chhoti khirki: messages apni jagah se nahi hilte */
+.tray-at { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); position: relative; z-index: 3; flex: none; height: 0; width: 100%; padding: 0 var(--edge); }
+.tray { position: absolute; bottom: 8px; width: min(352px, 100% - 2 * var(--edge)); background: var(--sheet); border-radius: 24px; box-shadow: 0 12px 36px rgb(24 32 70 / .2); overflow: hidden; animation: rise .14s var(--glide); }
+.tray > .filters { position: absolute; z-index: 1; top: 10px; left: 10px; } .tray > .filters button { height: 34px; padding: 2px 10px 0; font-size: 15px; }
+.tray .picker-find { margin-left: 150px; }
+.stickers { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 4px; height: min(316px, 50dvh); padding: 52px 10px 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; } .stickers button { display: grid; place-items: center; height: 80px; padding: 0; } .stickers button:hover { background: var(--hover); } .stickers .sticker { width: 68px; height: 69px; margin: 0; }
+@media (max-width: 760px) { .tray-at { height: auto; padding: 0; } .tray { position: relative; bottom: auto; width: 100%; background: var(--deep); border-radius: 22px 22px 0 0; box-shadow: none; } .tray :is(.picker, .stickers) { height: min(268px, 40dvh); } }
 
 /* dialogs */
 dialog { --panel: var(--sheet); width: min(440px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 24px 26px 26px; border: 0; border-radius: 28px; background: var(--panel); color: var(--ink); box-shadow: var(--lift); }
@@ -573,6 +580,12 @@ legend { font-size: calc(15px * var(--text)); font-weight: 500; color: var(--sof
 .me-card { display: flex; align-items: center; gap: 18px; width: calc(100% - 28px); margin: 6px 14px 12px; padding: 14px 12px; border-radius: 24px; } .me-card:hover { background: var(--hover); } .me-card .avatar { width: 92px; height: 88px; }
 .me-card strong { font-size: calc(23px * var(--text)); line-height: 1.25; } .me-card small { color: var(--soft); font-size: calc(16px * var(--text)); } .me-edit { color: var(--accent); font-size: calc(15px * var(--text)); font-weight: 600; }
 .sample { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 14px; margin: 6px 26px 12px; padding: 16px 18px; border-radius: 24px; background: var(--room); } [data-black] .sample { box-shadow: inset 0 0 0 2px var(--line); } .sample p { width: fit-content; padding: 7px 12px 5px; border-radius: 16px 16px 16px 5px; background: var(--sheet); font-size: calc(16.5px * var(--text)); line-height: 1.38; } .sample p.mine { border-radius: 16px 16px 5px; background: var(--mine); } .sample .mine { grid-column: 1 / -1; justify-self: end; margin: 0; max-width: 100%; }
+/* About */
+.about-head { display: grid; justify-items: center; gap: 2px; padding: 14px 26px 24px; text-align: center; } .about-head .logo { width: 104px; height: 104px; margin-bottom: 4px; } .about-head p { color: var(--soft); font-size: calc(17px * var(--text)); line-height: 1.35; text-wrap: balance; } #app-version { font-weight: 600; font-variant-numeric: tabular-nums; }
+.about-state { min-height: 1.5em; color: var(--soft); font-size: calc(16px * var(--text)); line-height: 1.5; } .about-state .link { font-weight: 600; color: var(--accent); text-decoration: underline; } .about-good { display: inline-flex; align-items: center; gap: 5px; color: var(--firoza); font-weight: 600; } .about-good svg { width: 17px; height: 17px; margin-top: -3px; stroke-width: 3; }
+.about-new { display: grid; margin-top: 8px; padding: 11px 18px 9px; border-radius: 18px; background: var(--lamp); color: var(--on-lamp); line-height: 1.35; } .about-head .about-words { max-width: 21em; margin-top: 12px; color: var(--ink); }
+.about-head + .lines { border-top: 2px solid var(--line); }
+a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); } .line .out { width: 18px; height: 18px; color: var(--soft); transform: rotate(180deg); }
 /* apna character */
 #character { width: min(480px, calc(100vw - 24px)); } @media (max-width: 760px) { #character { width: 100vw; } }
 .maker-stage { display: grid; place-items: center; padding: 4px 0 16px; } .maker-stage .avatar { width: 168px; height: 160px; transform-origin: 50% 100%; }
@@ -651,6 +664,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 [aria-checked=true] .switch { background: var(--lamp); box-shadow: none; } [aria-checked=true] .switch::after { transform: translateX(21px); background: var(--on-lamp); }
 .verify summary { cursor: pointer; list-style: none; } .verify summary::-webkit-details-marker { display: none; }
 .verify .hint { padding: 0 26px; }
+.verified-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--firoza); font-weight: 600; } .verified-tag svg, .verified-mark svg { width: 1em; height: 1em; }
+.verified-mark { display: inline-flex; margin-left: 6px; color: var(--firoza); vertical-align: -1px; }
+.verify-qr { display: grid; justify-items: center; margin: 4px 26px 10px; } .verify-qr .qr { width: min(200px, 60%); border-radius: 8px; }
+.verify-buttons { padding: 4px 26px 14px; } .verify-lost { color: var(--bad); }
 .safety { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px 10px; margin: 12px 26px 14px; font-size: calc(21px * var(--text)); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* message ka menu */
@@ -684,6 +701,9 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .strip button:focus-visible { background: var(--lamp); }
 .strip-out { position: absolute; right: -5px; top: -3px; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 9px; background: #fff; color: var(--dark); opacity: 0; } .strip-out svg { width: 14px; height: 14px; stroke-width: 2.4; }
 .strip li:hover .strip-out, .strip-out:focus-visible { opacity: 1; } @media (hover: none) { .strip-out { opacity: 1; } }
+.segments.quality { grid-template-columns: repeat(2, 1fr); gap: 6px; } .segments.quality span { font-size: calc(16px * var(--text)); }  @media (min-width: 761px) { .segments.quality { grid-template-columns: repeat(4, 1fr); } }
+.quality-open { flex: none; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 42px; margin-top: 10px; padding: 5px 12px 3px; border-radius: 14px; font-weight: 600; } .quality-open:hover { background: var(--hover); } .quality-open small { flex: 1; color: var(--soft); font-size: calc(15px * var(--text)); font-variant-numeric: tabular-nums; } .quality-open svg { width: 20px; height: 20px; margin-top: -3px; }
+.chosen .quality, .chosen .privacy-note { flex: none; padding-inline: 0; } .chosen:has(.quality) .preview-body { min-height: 60px; }
 .chosen-foot { flex: none; display: flex; align-items: flex-end; gap: 18px; margin-top: 12px; }
 .chosen-foot #caption { flex: 1; min-width: 0; padding: 12px 0 8px; font-size: calc(23px * var(--text)); font-weight: 600; color: var(--say); caret-color: var(--say); background: none; box-shadow: none; } .chosen-foot #caption::placeholder { color: var(--soft); font-weight: 500; }
 .once-switch { flex: none; display: flex; align-items: center; gap: 7px; min-height: 46px; padding: 4px 14px 2px 11px; border-radius: 15px; background: var(--field); font-weight: 600; white-space: nowrap; } .once-switch[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
@@ -735,7 +755,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 
 /* computer par koi chat na khuli ho to imarat poori screen par */
 @media (min-width: 761px) {
-  .app:not(.in-chat) .side-head { padding-top: 22px; padding-inline: 40px; } .app:not(.in-chat) .wordmark { font-size: 38px; } .app:not(.in-chat) .ground { margin-inline: 40px; }
+  .app:not(.in-chat) .side-head { padding-top: 22px; padding-inline: 40px; } .app:not(.in-chat) .wordmark { font-size: 38px; } .app:not(.in-chat) .sieve { padding-inline: 40px; }
   .app:not(.in-chat) .chats { --high: 200px; padding: 20px 40px 26px; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 26px 26px; }
   .app:not(.in-chat) .new { gap: 24px; grid-template-columns: calc(50% - 13px) minmax(0, 1fr); }
   .app:not(.in-chat) .new .row-last { font-size: calc(21px * var(--text)); -webkit-line-clamp: 3; } .app:not(.in-chat) .new .row-name { font-size: calc(20px * var(--text)); }
@@ -752,11 +772,10 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* neechi screen: chhat ka kuch hissa upar chala jaye, khane foran samne hon */
 @media (min-width: 761px) and (max-height: 700px) { .door { margin-top: calc(var(--p) * -.1); } }
 @media (max-width: 760px) {
-  .chat.waiting { left: 0; } .opening .row-last { display: none; } .tally:has(+ .filters:not([hidden])) { visibility: hidden; }
+  .chat.waiting { left: 0; } .opening .row-last { display: none; }
   .app.in-chat { grid-template-columns: minmax(0, 1fr); }
   .in-chat .side { display: none; }
-  .side-head { padding: 4px 18px 0; min-height: 60px; } .chats { padding: 12px 18px 26px; gap: 22px 16px; } .ground { margin-inline: 12px; padding-inline: 6px; } .ground > .icon { width: 37px; } .search input { padding-left: 33px !important; }
-  .ground:has(#search:focus) > .icon { display: none; } /* likhte waqt poori patti talash ki */
+  .side-head { padding: 4px 18px 0; min-height: 60px; } .chats { padding: 12px 18px 26px; gap: 22px 16px; } .sieve { padding-inline: 18px; } .ground { width: calc(100% - 20px); gap: 8px; }
   .chats { --high: 142px; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42%), 1fr)); }
   .row-chat.new { grid-template-columns: calc(50% - 8px) minmax(0, 1fr); gap: 16px; }
   .bar { padding: 0 8px; } .chat-head { gap: 11px; }
@@ -792,7 +811,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .rooms button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; border-radius: 3px; background: var(--lamp); transform: scaleX(0); transform-origin: 0 50%; transition: transform .26s var(--glide); }
 .rooms [aria-pressed=true]::after { transform: none; }
 .rooms .badge { letter-spacing: 0; }
-.rooms #list-toggle { margin: -4px -8px -2px auto; padding: 0; display: grid; border-radius: 12px; color: var(--soft); } #list-toggle::after { display: none; } #list-toggle:hover { color: var(--ink); }
+.rooms-end { display: flex; gap: 2px; margin: -4px -8px -2px auto; } .rooms-end button { padding: 0; display: grid; border-radius: 12px; color: var(--soft); } .rooms-end button::after { display: none; } .rooms-end button:hover { color: var(--ink); }
 .stories { --high: 158px; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 16px 22px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); align-content: start; gap: 22px 18px; }
 .window { min-width: 0; padding: 0; border-radius: 18px; text-align: center; display: grid; justify-items: center; }
 .window strong { max-width: 100%; margin-top: 8px; font-size: calc(18px * var(--text)); line-height: 1.3; } .window small { max-width: 100%; color: var(--soft); font-size: calc(14.5px * var(--text)); } .window.fresh small { color: var(--ink); font-weight: 600; }
@@ -862,20 +881,116 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 .compact .badge.bump { position: static; flex: none; width: auto; min-width: 30px; height: 28px; margin: -3px 0; padding: 6px 4px 0; font-size: 15px; }
 @media (min-width: 761px) { .app:not(.in-chat) .chats.compact { padding-inline: 30px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 4px 20px; } }
 
-/* bhejne se pehle: kitna chhota hoga, aur HD */
-.chosen-size { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; color: var(--soft); font-size: calc(16px * var(--text)); font-variant-numeric: tabular-nums; }
-.chosen-size .bad { color: var(--bad); font-weight: 600; } .chosen-size .once-switch { padding-inline: 16px; letter-spacing: .03em; }
-
-/* camera */
-.lens { cursor: auto; display: grid; place-items: center; } .lens video { width: 100%; height: 100%; object-fit: contain; } .lens .mirror { transform: scaleX(-1); }
-.lens-error { display: grid; justify-items: center; gap: 6px; max-width: 420px; padding: 24px; text-align: center; } .lens-error svg { width: 54px; height: 54px; stroke-width: 1.4; }
-.viewer .lens-foot { position: relative; display: flex; align-items: center; justify-content: center; min-height: 118px; padding-bottom: max(18px, env(safe-area-inset-bottom)); }
-#shutter { width: 84px; height: 80px; padding: 8px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp); color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .22s var(--hop); }
-#shutter:hover { transform: scale(1.06); } #shutter:active { transform: scale(.92); } #shutter:focus-visible { background: var(--lapis); color: #fff; } #shutter:disabled { opacity: .45; } #shutter svg { width: 32px; height: 32px; }
-#camera-turn { position: absolute; right: 22px; }
-
-/* About */
+/* About: khud ka taaruf */
 .about-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -4px; } .about-picks button { padding: 8px 13px 5px; border-radius: 14px; background: var(--field); font-size: calc(16px * var(--text)); font-weight: 600; } .about-picks [aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
-.about-app { display: grid; justify-items: center; gap: 4px; padding: 26px 26px 18px; } .about-app .logo { width: 92px; height: 92px; margin-bottom: 8px; } .about-app strong { font-size: calc(27px * var(--text)); line-height: 1.1; } .about-app span { color: var(--soft); font-size: calc(17px * var(--text)); }
-.about-text { padding: 0 26px 18px; text-align: center; }
-a.line { color: inherit; text-decoration: none; } a.line:hover { background: var(--hover); }
+
+/* Logged-in devices */
+.devices-note { padding: 0 26px 10px; margin: 0; }
+.device { cursor: default; } .device .row-main { min-width: 0; flex: 1; }
+.device-tag { margin-left: 8px; color: var(--firoza); font-weight: 600; }
+.quality-open .bad { color: var(--bad); font-weight: 600; }
+
+#preview-more { margin-left: auto; }
+/* message box ka camera. Frame ki shakal camera wali hai: jo nazar aata hai bilkul wohi photo mein aata hai */
+.lens .bar { padding-top: max(10px, env(safe-area-inset-top)); } .lens .icon[aria-pressed=true] { background: var(--lamp); color: var(--on-lamp); }
+.lens-stage { display: grid; place-items: center; cursor: default; container-type: size; touch-action: none; }
+.lens-frame { position: relative; grid-area: 1 / 1; width: min(100cqw, 100cqh * var(--wide)); aspect-ratio: var(--wide); border-radius: 22px; overflow: hidden; opacity: 0; } .lens-frame.on { opacity: 1; transition: opacity .22s; }
+.lens-frame video { width: 100%; height: 100%; display: block; object-fit: cover; }
+.lens-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.lens-wait, .lens-note { grid-area: 1 / 1; } .lens-note { display: grid; justify-items: center; gap: 10px; width: min(420px, 100% - 40px); max-height: 100%; overflow-y: auto; text-align: center; } .lens-note > svg { width: 48px; height: 48px; } .lens-note strong { font-size: calc(23px * var(--text)); line-height: 1.2; } .lens-note span { margin-bottom: 8px; color: rgb(255 255 255 / .8); }
+.viewer .lens-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-items: center; padding: 16px 22px max(22px, env(safe-area-inset-bottom)); }
+.lens-zoom { display: grid; place-items: center; min-width: 54px; height: 44px; padding: 0 10px; border-radius: 22px; background: rgb(255 255 255 / .14); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; } .lens-foot .icon { width: 54px; height: 54px; background: rgb(255 255 255 / .14); }
+.shutter { width: 82px; height: 78px; padding: 0; border-radius: 0; background: var(--lamp); -webkit-mask: var(--pent); mask: var(--pent); transition: transform .12s, opacity .16s; } .shutter:active { transform: scale(.9); } .shutter[aria-disabled=true] { opacity: .4; } .shutter:focus-visible { background: #fff; }
+@media (max-width: 379px) { .composer:has(#camera-open:not([hidden])) #mention { display: none; } } /* bahut tang phone: @ likhne par wapas */
+/* zinda kirdaar: hansi, mood, saalgirah, Eid. Sirf transform aur opacity chalte hain. Reduce motion mein sab ruk jata hai (upar). */
+.laugh-face { opacity: 0; } .avatar .tears { fill: #58b7f0; }
+.avatar[data-laugh] :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { opacity: 0; } .avatar[data-laugh] .laugh-face { opacity: 1; }
+.avatar[data-laugh] > :is(svg, img) { transform-origin: 50% 100%; animation: giggle .26s ease-in-out 10 alternate; } @keyframes giggle { from { transform: rotate(-3deg) translateY(0); } to { transform: rotate(3deg) translateY(-5%); } }
+.talking .mouth, .talking.asleep .mouth { opacity: 1; animation: chatter .9s ease-in-out infinite; } .talking.asleep .nap-mouth { opacity: 0; }
+@keyframes chatter { 0%, 100% { transform: scaleY(.5); } 14% { transform: scaleY(1.3); } 27% { transform: scaleY(.7); } 43% { transform: scaleY(1.45); } 58% { transform: scaleY(.45); } 72% { transform: scaleY(1.15); } 86% { transform: scaleY(.8); } }
+.chat-head .busy .look, .dots .look { transform: translate(5px, 9px); } .chat-head .avatar > svg { transition: transform .35s var(--hop); } .chat-head .avatar.busy > svg { transform: rotate(7deg) translateY(2px); }
+.dots { align-items: flex-end; } .dots .avatar { width: 52px; height: 49px; margin-right: 4px; } .dots .avatar > svg { transform-origin: 50% 100%; animation: peek .5s var(--hop) backwards; } @keyframes peek { from { opacity: 0; transform: translateY(40%) scale(.7); } }
+.avatar .steam { fill: none; stroke: var(--soft); stroke-width: 6; stroke-linecap: round; } .avatar .drops { fill: none; stroke: #58a9ee; stroke-width: 7; stroke-linecap: round; } .avatar .bags { stroke-opacity: .4; }
+.avatar .moon { fill: #ffc83d; stroke: var(--panel); stroke-width: 3; paint-order: stroke; }
+.mood-sign { flex: none; display: inline-flex; align-items: center; gap: 7px; } .mood-sign svg, .row-line .mood-sign svg { width: 20px; height: 20px; margin: 0; stroke: none; color: var(--soft); } .chat-head .mood-sign { margin-left: 7px; vertical-align: -3px; }
+.info-mood { display: flex; flex-wrap: wrap; gap: 4px 16px; } .info-mood:empty { display: none; } .info-mood svg { width: 24px; height: 24px; }
+.mood { padding: 2px 26px 12px; } .mood h3 { padding: 0 0 8px; }
+.mood-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mood-tiles button { display: grid; justify-items: center; align-content: end; gap: 7px; min-width: 0; padding: 20px 4px 8px; border-radius: 20px; background: var(--field); font-size: calc(15px * var(--text)); font-weight: 600; line-height: 1.15; text-align: center; transition: transform .2s var(--hop); } .mood-tiles button:active { transform: scale(.95); }
+.mood-tiles .avatar { width: 60px; height: 57px; } .mood-tiles [aria-pressed=true] { background: var(--sheet); box-shadow: inset 0 0 0 3px var(--accent); }
+.mood .segments { padding: 6px 0 0; }
+.birthday { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; } .birthday legend { padding: 0 0 4px; } .birthday .hint { grid-column: 1 / -1; margin: 0; }
+select { min-width: 0; width: 100%; padding: 12px 12px 9px; border: 0; border-radius: 16px; background: var(--field); color: var(--ink); font: inherit; font-size: calc(18px * var(--text)); font-weight: 500; } select:focus { outline: 0; box-shadow: inset 0 0 0 2.5px var(--accent); } option { color: #1e2547; background: #fff; }
+
+/* games: tic-tac-toe chat ke andar, Ludo apni mez par. Harkat sirf transform aur opacity. */
+.seat0 { --seat: #ee5f5b; } .seat1 { --seat: #3fae6a; } .seat2 { --seat: #f3b229; } .seat3 { --seat: #4a80ea; }
+.avatar.piece { --body: var(--seat); }
+.avatar.glad :is(.open-eyes, .shut-eyes, .mouth, .nap-mouth, .zzz) { opacity: 0; } .avatar.glad .laugh-face { opacity: 1; } .avatar.glad .tears { display: none; }
+.game { display: grid; gap: 12px; width: min(330px, 78vw); max-width: 100%; margin: 3px 0 7px; padding: 14px; border-radius: 24px; background: var(--sheet); color: var(--ink); }
+.game .primary, .game .quiet { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+.game-state { display: grid; gap: 1px; text-align: center; min-height: 26px; line-height: 1.3; } .game-state strong { font-size: calc(18px * var(--text)); } .game-state span { color: var(--soft); font-size: calc(15px * var(--text)); }
+.ttt-score { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ttt-side { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 10px 5px 6px; border-radius: 16px; background: var(--field); font-weight: 600; font-size: calc(15.5px * var(--text)); transition: box-shadow .2s; } .ttt-side .cut { flex: 1; } .ttt-side .avatar { width: 36px; height: 34px; } .ttt-side b { font-size: calc(20px * var(--text)); animation: pop .3s var(--glide); }
+.ttt-side.acting { box-shadow: inset 0 0 0 2.5px var(--accent); } .ttt-side.acting .look { transform: translateY(9px); }
+.ttt-board { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.ttt-board button { aspect-ratio: 1; min-width: 0; padding: 0; display: grid; place-items: center; border-radius: 18px; background: var(--field); transition: background-color .16s, transform .16s var(--hop); } .ttt-board button:not(:disabled) { cursor: pointer; } .ttt-board button:not(:disabled):hover { background: var(--hover); box-shadow: inset 0 0 0 2.5px var(--line); } .ttt-board button:not(:disabled):active { transform: scale(.93); } .ttt-board button:disabled { opacity: 1; }
+.ttt-board .won { background: var(--own); } .mark { display: grid; place-items: center; width: 76%; aspect-ratio: 1.05; } .mark .avatar { width: 100%; height: 100%; }
+.mark.landed { animation: landed .42s var(--hop); } @keyframes landed { from { opacity: 0; transform: translateY(-46%) scale(1.35) rotate(-14deg); } }
+.ended .won .mark { animation: cheer .5s .5s ease-in-out 4 alternate; } @keyframes cheer { to { transform: translateY(-9%) rotate(5deg); } }
+.strike { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; } .mark { position: relative; z-index: 1; } .strike path { stroke: var(--ink); stroke-opacity: .7; stroke-width: .075; stroke-dasharray: 1; } .strike.draw path { animation: draw .45s .25s var(--glide) backwards; }
+
+.ludo-ground { width: 100%; height: 100%; stroke: none; } .ludo-ground .own { fill: var(--seat); } .ludo-ground .floor { fill: var(--sheet); fill-opacity: .82; } .ludo-ground .cell { fill: var(--field); } .ludo-ground .star { fill: var(--soft); fill-opacity: .55; } .ludo-ground .star.on { fill: #fff; fill-opacity: .9; }
+.ludo-tokens { position: absolute; inset: 0; } .token { position: absolute; left: 0; top: 0; width: calc(100% / 15); height: calc(100% / 15); padding: 0; } .token > .hop, .token .fit { display: block; width: 100%; height: 100%; } .token .avatar { width: 100%; height: 100%; }
+.token .body { stroke: #fff; stroke-width: 14; paint-order: stroke; } .token .avatar .pen { stroke-width: 11; }
+.token.can { z-index: 4; cursor: pointer; border-radius: 50%; } .token.can::before { content: ""; position: absolute; inset: -38%; border-radius: 50%; background: var(--lamp); opacity: .55; animation: call .7s ease-in-out infinite alternate; } .token.can .hop { animation: beckon .7s ease-in-out infinite alternate; } @keyframes call { to { transform: scale(1.22); opacity: .3; } } @keyframes beckon { to { transform: translateY(-16%); } } .token.can::after { content: ""; position: absolute; inset: -30%; }
+.piece.gone, .ludo-chip.gone { opacity: .45; }
+/* chat ke andar: jitni jagah mile utni bari, aur wahin khelo */
+.message:has(.ludo-card) { width: min(540px, 100%); max-width: 100%; } .message.grouped:has(.ludo-card) { width: min(540px, calc(100% - 44px)); }
+.ludo { position: relative; display: grid; gap: 9px; } .ludo-card { width: 100%; padding: 12px; } .ludo > .burst { left: 50%; top: 45%; }
+.ludo-card .ludo-board { width: min(100%, max(270px, calc(100dvh - 400px))); } .ludo-card .ludo-foot { gap: 8px; } .ludo-open { color: var(--soft); } .ludo-chip small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ludo-card .ludo-foot { flex-wrap: wrap; justify-content: end; } .ludo-card .ludo-foot .game-state { flex: 1 1 calc(7.5em * var(--text)); min-width: 0; }
+@media (max-width: 760px) { .message.grouped .ludo-card { width: calc(100% + 44px); max-width: none; margin-left: -44px; } .message.grouped:has(.sender) .ludo-card { margin-top: 20px; } }
+/* poori screen */
+#ludo { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); border-radius: 0; }
+#ludo .ludo { min-height: 100%; align-content: space-between; max-width: 760px; margin: 0 auto; } #ludo .dialog-head { margin: 0; }
+#ludo .dice-button { --die: 62px; width: 92px; height: 92px; border-radius: 28px; } #ludo .ludo-chip { padding: 7px 14px 6px 8px; font-size: calc(17px * var(--text)); } #ludo .ludo-chip .avatar { width: 42px; height: 40px; }
+.ludo-board { position: relative; width: min(100%, max(250px, calc(100dvh - 380px))); justify-self: center; aspect-ratio: 1; }
+.ludo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ludo-chip { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 11px 3px 5px; border-radius: 15px; background: var(--field); font-weight: 600; font-size: calc(16px * var(--text)); } .ludo-chip .cut { flex: 1; } .ludo-chip .avatar { width: 36px; height: 34px; transition: transform .25s var(--hop); } .ludo-chip small { color: var(--soft); font-size: calc(14px * var(--text)); }
+.ludo-chip.acting { box-shadow: inset 0 0 0 3px var(--seat); } .ludo-chip.acting .avatar { transform: scale(1.08); }
+.ludo-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 78px; } .ludo-foot .game-state { flex: 1; text-align: start; } .ludo-foot .game-state strong { font-size: calc(20px * var(--text)); } .ludo-foot .row { justify-content: end; }
+.dice-button { --die: 52px; flex: none; display: grid; place-items: center; width: 78px; height: 78px; padding: 0; border-radius: 24px; box-shadow: inset 0 0 0 3px var(--seat); background: var(--field); transition: transform .16s var(--hop); } .dice-button:disabled { opacity: 1; } .dice-button.ready { cursor: pointer; background: color-mix(in oklab, var(--seat) 35%, var(--sheet)); } .dice-button.ready .dice { animation: nudge 1.6s .4s ease-in-out infinite; } .dice-button.ready:active { transform: scale(.92); } @keyframes nudge { 0%, 60%, 100% { transform: none; } 70% { transform: rotate(-9deg); } 80% { transform: rotate(8deg); } 90% { transform: rotate(-4deg); } }
+.dice { display: block; width: var(--die); height: var(--die); perspective: 340px; } .cube { position: relative; display: block; width: 100%; height: 100%; transform-style: preserve-3d; } .cube svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke: none; backface-visibility: hidden; } .cube rect { fill: #fff; stroke: #d3dbeb; stroke-width: 2; } .cube circle { fill: #1e2547; } .cube .one { fill: #e2483f; }
+.ludo-more { display: flex; flex-wrap: wrap; align-items: start; justify-content: end; gap: 8px; } .ludo-more details { flex: 1; min-width: 90px; color: var(--soft); font-size: calc(15px * var(--text)); line-height: 1.4; } .ludo-more details[open] { flex-basis: 100%; } .ludo-more summary { padding: 9px 0; font-weight: 600; cursor: pointer; } .ludo-more p + p { margin-top: 6px; }
+@media (min-width: 761px) and (min-aspect-ratio: 1), (orientation: landscape) and (max-height: 500px) { /* chauri screen: board poori oonchai, baqi sab us ke pehlu mein */
+  #ludo .ludo { --side: clamp(230px, 27vw, 340px); max-width: none; width: fit-content; min-height: 100%; grid-template-columns: auto var(--side); grid-template-rows: auto auto auto 1fr auto; column-gap: 28px; align-content: stretch; }
+  #ludo .ludo > * { grid-column: 2; } #ludo .ludo-board { grid-column: 1; grid-row: 1 / 6; align-self: center; width: min(calc(100dvh - 28px), calc(100vw - var(--side) - 60px)); }
+  #ludo .ludo-row { grid-template-columns: 1fr; } #ludo .ludo-row > span { display: none; } #ludo .ludo-row > :nth-child(1) { order: 2; } #ludo .ludo-row:nth-of-type(1) > :nth-child(1) { order: 0; }
+  #ludo .dice-button { --die: 84px; width: 124px; height: 124px; border-radius: 36px; } #ludo .ludo-foot { flex-direction: column; justify-content: center; text-align: center; } #ludo .ludo-foot .game-state { flex: none; text-align: center; }
+  #ludo .ludo > .burst { grid-column: 1; }
+}
+@media (orientation: landscape) and (max-height: 500px) { #ludo .ludo { gap: 5px 18px; } #ludo .ludo-chip { padding: 2px 10px 1px 4px; } #ludo .ludo-chip .avatar { width: 28px; height: 27px; } #ludo .ludo-foot { flex-direction: row; } #ludo .dice-button { --die: 44px; width: 66px; height: 66px; border-radius: 20px; } #ludo .ludo-foot .game-state { flex: 1; } }
+.game-maker { display: grid; gap: 14px; } .game-maker .dialog-head { margin-bottom: 0; } .game-types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.game-types button { display: grid; justify-items: center; gap: 2px; min-width: 0; padding: 14px 8px 10px; border-radius: 22px; background: var(--field); } .game-types [aria-pressed=true] { background: var(--sheet); box-shadow: inset 0 0 0 3px var(--accent); } .game-types strong { margin-top: 8px; font-size: calc(18px * var(--text)); } .game-types small { color: var(--soft); font-size: calc(15px * var(--text)); }
+.ttt-sample, .ludo-sample { width: 104px; height: 104px; } .ttt-sample { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; } .ttt-sample i { display: grid; place-items: center; border-radius: 9px; background: var(--sheet); } [aria-pressed=true] .ttt-sample i { background: var(--field); } .ttt-sample .avatar { width: 25px; height: 24px; }
+.segments.game-length { padding: 0; }
+.game-maker .pick-mark { position: absolute; right: 2px; top: 0; width: 32px; height: 31px; display: grid; place-items: center; background: var(--lapis); color: #fff; -webkit-mask: var(--pent); mask: var(--pent); pointer-events: none; animation: pop .22s var(--hop); } .pick-mark svg { width: 19px; height: 19px; stroke-width: 3.2; }
+
+/* sardiyan: home par barf. Sab kuch list ke peeche, sirf snowman dabta hai */
+.winter { position: absolute; inset: 0; pointer-events: none; overflow: hidden; } .winter canvas { position: absolute; inset: 0; width: 100%; height: 100%; color: oklch(.79 .06 var(--tone)); } [data-dark] .winter canvas { color: #fff; }
+.drift { --snow: #fff; position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(96px, 15vh, 150px); stroke: none; } .drift .far { fill: color-mix(in oklab, var(--snow) 55%, var(--panel)); } .drift .near { fill: var(--snow); } [data-dark] .drift { --snow: color-mix(in oklab, #fff 15%, var(--panel)); }
+:where(.scenic > *) { position: relative; z-index: 1; } .scenic > .ground { z-index: 3; } .scenic:has(> .chats.still) .side-head::after { display: none; } .scenic > :is(.winter, .night) { z-index: 0; }
+/* button se band: barf gir jati hai, teele neeche baith jate hain, snowman chhup jata hai */
+.winter canvas { transition: opacity .9s ease-in; } .winter .drift { transition: transform .8s cubic-bezier(.4, 0, .5, 1), opacity .8s; } .winter.off canvas { opacity: 0; } .winter.off .drift { transform: translateY(100%); opacity: 0; } .snow-cap { transition: opacity .6s, transform .7s ease-in; transform-origin: 50% 0; }
+@starting-style { .winter.fresh canvas { opacity: 0; } .winter.fresh .drift { transform: translateY(100%); opacity: 0; } .snowman.fresh { opacity: 0; transform: translateY(40px); } }
+#snow-toggle svg { transition: transform .6s var(--glide), opacity .3s; } #snow-toggle[aria-pressed=true] { color: var(--accent); } #snow-toggle[aria-pressed=false] svg { opacity: .6; transform: rotate(-60deg) scale(.86); }
+.snowman { z-index: 2; position: absolute; left: max(26px, calc(50% - 480px)); bottom: 26px; width: 112px; padding: 0; transition: opacity .25s, transform .4s var(--hop); touch-action: manipulation; } .snowman[data-away] { opacity: 0; transform: translateY(40px); pointer-events: none; } .snowman[hidden] { display: none; }
+.snowman svg { display: block; width: 100%; height: auto; overflow: visible; stroke: none; transform-origin: 50% 96%; } .snowman .ball { fill: #fff; stroke: #c9d6ea; stroke-width: 5; } .snowman .shape { fill: none; stroke: #dbe4f2; stroke-width: 9; stroke-linecap: round; } .snowman .coal { fill: #1e2547; } .snowman .nose { fill: #f58a3c; } .snowman .blush { fill: #ffc2c9; } .snowman .grin, .snowman .twig, .snowman .wire { fill: none; stroke: #1e2547; stroke-width: 6; stroke-linecap: round; } .snowman .twig { stroke: #8a6448; } .snowman .wire { stroke: var(--lapis-deep); stroke-width: 10; } .snowman .wool, .snowman .scarf { fill: var(--lapis); } .snowman .fold { fill: var(--lamp); } .snowman .tail { fill: var(--lapis-deep); transform-origin: 140px 182px; animation: flutter 2.6s ease-in-out infinite alternate; } .snowman .shades { fill: #1e2547; }
+.snowman .blink { transform-origin: 95px 86px; animation: wink 5.2s 1s infinite; } @keyframes wink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } } .snowman .wears { transform-box: fill-box; transform-origin: 50% 100%; } @keyframes flutter { from { transform: rotate(3deg); } to { transform: rotate(-9deg); } }
+.snow-cap { position: absolute; left: 9%; top: -4px; fill: #fff; stroke: none; pointer-events: none; filter: drop-shadow(0 1px 1px rgb(24 32 70 / .22)); }
+.plus-spot .snow-cap { width: 82%; height: auto; transform: none; } .plus-spot .snow-cap.off { opacity: 0; transform: translateY(7px) scaleY(.3); }
+/* dark mode: raat ka aasman */
+.night { position: absolute; inset: 0; overflow: hidden; pointer-events: none; transition: opacity 1s; } @starting-style { .night { opacity: 0; } } .night canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.night i { position: absolute; border-radius: 50%; background: #fff; box-shadow: 0 0 7px 1px rgb(200 216 255 / .6); animation: twinkle 4s ease-in-out infinite; } @keyframes twinkle { 0%, 100% { opacity: .9; transform: none; } 50% { opacity: .15; transform: scale(.6); } }
+.night b { position: absolute; left: 0; top: 0; width: 150px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgb(214 226 255 / .55) 70%, #fff); transform-origin: 0 50%; opacity: 0; }
+@media (max-width: 1060px) { .snowman { bottom: 70px; width: 92px; } .drift { height: 132px; } }
+@media (prefers-reduced-motion: reduce) { .winter canvas { display: none; } .snowman .tail, .snowman .blink, .night i { animation: none; } }

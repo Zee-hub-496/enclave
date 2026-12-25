@@ -1,14 +1,16 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { hue } from '../lib/format';
 import type { Look } from '../lib/look';
 import { photoUrl } from '../lib/media';
+import { isBirthday, isEid, moodNow, type MoodId } from '../lib/mood';
 import { directId, type Status } from '../state/select';
 import { useApp, useMe } from '../state/store';
 import { Character } from './Character';
 
-export type IconName = 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
+export type IconName = 'snow' | 'expand' | 'back' | 'send' | 'down' | 'close' | 'add' | 'group' | 'smile' | 'clip' | 'mic' | 'bin' | 'play' | 'pause' | 'file' | 'mute'
   | 'clock' | 'one' | 'two' | 'search' | 'inbox' | 'eye' | 'reply' | 'forward' | 'copy' | 'save' | 'edit' | 'photo' | 'camera' | 'video'
-  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info';
+  | 'bell' | 'block' | 'shield' | 'exit' | 'flag' | 'minus' | 'lock' | 'pin' | 'sun' | 'settings' | 'at' | 'star' | 'poll' | 'dots' | 'folder' | 'once' | 'book' | 'list' | 'grid' | 'info' | 'flip' | 'bolt' | 'dice';
 
 export const Icon = ({ name, className }: { name: IconName; className?: string }) => (
   <svg className={className} aria-hidden="true"><use href={`#i-${name}`} /></svg>
@@ -51,12 +53,16 @@ export const Ring = ({ part = 0, children }: { part?: number; children: ReactNod
   </span>
 );
 
-/** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka; us ne khud character chuna ho to wohi. look: banate waqt ka namoona. */
-export function Avatar({ photo, seed, face = seed, group, asleep, look, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; look?: Look | null; className?: string }) {
-  const own = useApp((s) => (group ? null : face === s.me?.username ? s.me.look : s.people.get(face)?.look));
+/** Har shakhs aur group ka kirdaar, ya us ki apni tasveer. Rang chat (seed) ka, chehra shakhs (face) ka; us ne khud character chuna ho to wohi. look, mood: banate waqt ka namoona, us par aaj ka mauqa nahi lagta. */
+export function Avatar({ photo, seed, face = seed, group, asleep, look, mood, sad, className = '' }: { photo?: string | null; seed: string; face?: string; group?: boolean; asleep?: boolean; look?: Look | null; mood?: MoodId | null; sad?: boolean; className?: string }) {
+  const sample = look !== undefined || mood !== undefined;
+  const [own, feels, birthday, eid] = useApp(useShallow((s) => {
+    const who = group ? null : face === s.me?.username ? s.me : s.people.get(face);
+    return [who?.look, moodNow(who?.mood), isBirthday(who?.birthday, s.today), !group && isEid(s.today)] as const;
+  }));
   const worn = look === undefined ? own : look;
   const url = photo ? photoUrl(photo) : undefined;
-  return <span className={`avatar k${worn?.colour ?? hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} look={worn} />}</span>;
+  return <span className={`avatar k${worn?.colour ?? hue(seed)} ${className}${url ? '' : ' who'}${asleep ? ' asleep' : ''}`} data-who={group ? undefined : face} aria-hidden="true">{url ? <img src={url} alt="" /> : <Character seed={face} group={group} look={worn} mood={sample ? mood : feels} birthday={!sample && birthday} eid={!sample && eid} sad={sad} />}</span>;
 }
 
 /** Contact ya ajnabi ki tasveer; rang woh hi jo us ki chat ka hai. */

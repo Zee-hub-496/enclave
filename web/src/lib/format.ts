@@ -9,6 +9,14 @@ export const amountText = (got: number, total: number) => (total < 1048576 ? `${
 export const leftText = (s: number) => (s < 60 ? `${Math.max(1, Math.ceil(s))} s left` : s < 3600 ? `${Math.ceil(s / 60)} min left` : `${Math.ceil(s / 3600)} h left`);
 export const midnight = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 
+/** Browser ke apne taaruf se "Chrome on Windows" jaisa naam. Pehchan na ho to "Unknown device". */
+export function deviceName(agent: string | null) {
+  if (!agent) return 'Unknown device';
+  const os = /Android/i.test(agent) ? 'Android' : /iPhone|iPad|iPod/i.test(agent) ? 'iOS' : /Windows/i.test(agent) ? 'Windows' : /Mac OS X|Macintosh/i.test(agent) ? 'macOS' : /CrOS/i.test(agent) ? 'ChromeOS' : /Linux/i.test(agent) ? 'Linux' : '';
+  const app = /Baithak|Enclave|; wv\)/i.test(agent) ? 'Enclave app' : /Edg\//i.test(agent) ? 'Edge' : /OPR\/|Opera/i.test(agent) ? 'Opera' : /Firefox\/|FxiOS/i.test(agent) ? 'Firefox' : /Chrome\/|CriOS/i.test(agent) ? 'Chrome' : /Safari\//i.test(agent) ? 'Safari' : '';
+  return app && os ? `${app} on ${os}` : app || os || 'Unknown device';
+}
+
 export function dayName(ts: number, now = Date.now()) {
   const days = Math.round((midnight(now) - midnight(ts)) / 86_400_000);
   if (days <= 0) return 'Today';
@@ -27,6 +35,9 @@ export function ageText(ts: number, now = Date.now()) {
   return m < 1 ? 'Just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`;
 }
 
+/** 5.3.0 ki jagah 5.3, jaise GitHub par likha hota hai. */
+export const shortVersion = (v: string) => v.replace(/^(\d+\.\d+)\.0$/, '$1');
+
 export const dueText = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 /** Poll kab band hoga: qareeb ho to baqi waqt, warna din aur waqt. */
 export function closesText(ms: number, now = Date.now()) {
@@ -40,7 +51,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const localTime = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 
 export const hue = (text: string) => [...text].reduce((n, c) => (n * 31 + c.codePointAt(0)!) >>> 0, 7) % 8;
-const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker'>, string> = { image: 'Photo', video: 'Video' };
+const LABEL: Record<Exclude<Kind, 'text' | 'voice' | 'file' | 'poll' | 'sticker' | 'game'>, string> = { image: 'Photo', video: 'Video' };
 /** *bold* _italic_ ~strike~ `code`: nishan lafz ke bilkul sath hon, taake 2*3*4 ya mera_naam_ali na badle. */
 export type Style = '*' | '_' | '~' | '`' | '|';
 export type Piece = string | { style: Style; inside: Piece[] };
@@ -68,6 +79,7 @@ export function previewOf(c: Content | null | undefined) {
   if (!c) return 'This message could not be opened';
   if (c.deleted) return 'This message was deleted';
   if (c.kind === 'poll') return `📊 ${plain(c.text)}`;
+  if (c.kind === 'game') return `🎲 ${c.text}`;
   if (c.kind === 'sticker') return `${c.sticker ? STICKERS[c.sticker] : ''} sticker`.trim();
   if (c.once) return 'View-once photo';
   if (c.text || c.kind === 'text') return plain(c.text);
@@ -78,8 +90,22 @@ export function previewOf(c: Content | null | undefined) {
 // Aik emoji: jhanda, number wala dabba, ya tasveer (jild ke rang aur jure hue emoji samet, jaise khandan)
 const ONE = String.raw`(?:\p{RI}\p{RI}|[#*0-9]\uFE0F?\u20E3|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)`;
 const BIG = new RegExp(`^${ONE}{1,3}$`, 'u');
+export const hasLaugh = (c: { text: string; deleted?: boolean; sticker?: string } | null | undefined) => !!c && !c.deleted && (c.sticker === 'laugh' || /😂|🤣|😹|😆/u.test(c.text));
 export const isBigEmoji = (text: string) => BIG.test(text);
 export const emojiIn = (text: string) => text.match(new RegExp(ONE, 'gu')) ?? [];
+/** Message ka link: sirf chat aur message ki pehchan, likhai nahi. # ke baad hota hai, is liye server ke log mein nahi jata. */
+export const messageLinkOf = (origin: string, chat: string, cid: string) => `${origin}/#${new URLSearchParams({ open: chat, message: cid })}`;
+/** Apne hi server ka message link ho to (chat, message), warna null. Bahar se aaya hai: shakal jaanch kar hi aage jata hai. */
+export function readMessageLink(href: string, origin: string): { chat: string; cid: string } | null {
+  try {
+    const url = new URL(href);
+    if (url.origin !== origin) return null;
+    const q = new URLSearchParams(url.hash.slice(1));
+    const chat = q.get('open');
+    const cid = q.get('message');
+    return chat && cid && /^[\w:.-]{1,100}$/.test(chat) && /^[\w-]{16,32}$/.test(cid) ? { chat, cid } : null;
+  } catch { return null; }
+}
 /** Taaq (odd) jagah wale tukre links hain. */
 export const splitLinks = (text: string) => text.split(/(https?:\/\/[^\s<>"']+)/g);
 export interface LinkInfo { host: string; title: string; icon: 'video' | 'photo' | 'file' | 'pin' | 'at' | 'play' | 'copy' }

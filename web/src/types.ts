@@ -1,7 +1,9 @@
+import type { Game, Play } from './lib/games';
 import type { Look } from './lib/look';
+import type { Birthday, Mood } from './lib/mood';
 import type { StickerId } from './lib/stickers';
 
-export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker';
+export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'poll' | 'sticker' | 'game';
 
 export interface FileInfo {
   id?: string;
@@ -29,6 +31,7 @@ export interface Content {
   closes?: number;    // sirf poll: is waqt ke baad vote nahi
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
+  game?: Game;
   album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }
@@ -45,6 +48,7 @@ export interface Item {
   content: Content | null; // null: khul nahi saka
   reactions: Reaction[];
   votes?: Vote[]; // kayi jawab chune hon to ek shakhs ke kayi
+  plays?: Record<string, Play>; // sirf game: har khiladi ka hissa
   opened?: string[]; // ek dafa wali photo kin logon ne khol li
   blob?: Blob; // sirf bhejne ke dauran
   squeeze?: 'normal' | 'hd'; // video abhi chhoti honi hai
@@ -90,10 +94,14 @@ export interface Person {
   online: boolean;
   lastSeen?: number | null;
   keyChanged: boolean;
+  verified: boolean;    // maine number milaya aur key wahi hai
+  wasVerified: boolean; // milaya tha, magar ab key badal gayi
   shared: Uint8Array;
   photo: string | null;
   about: string;
   look: Look | null; // apna chuna hua character; null: username wala
+  mood: Mood | null;
+  birthday: Birthday | null;
   realName?: string; // jab apna rakha hua naam (nickname) ho
 }
 export interface Me {
@@ -106,6 +114,8 @@ export interface Me {
   photo: string | null;
   about: string;
   look: Look | null;
+  mood: Mood | null;
+  birthday: Birthday | null;
   hidePresence: boolean;
   noReceipts: boolean;
   hideTyping: boolean;
@@ -146,7 +156,7 @@ export interface Settings {
 export interface MeResponse extends Settings {
   renew?: boolean; // login ki muddat barhane ke liye aik aam request chahiye
   me: { username: string; name: string; isAdmin: boolean; publicKey: string; profile?: Sealed | null; profileFor: string[]; hidePresence?: boolean; noReceipts?: boolean; hideTyping?: boolean };
-  members: (Omit<Person, 'keyChanged' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
+  members: (Omit<Person, 'keyChanged' | 'verified' | 'wasVerified' | 'shared' | 'photo' | 'about' | 'look'> & { profile?: Sealed | null })[];
   chats: RawChat[];
   token?: string; // yeh list kis lamhe ki hai; purana server nahi deta
 }
@@ -171,6 +181,10 @@ export type ServerEvent =
   | { type: 'hidden'; chat: string; ids: number[] }
   | { type: 'deleted'; chat: string; id: number; message?: RawMessage }; // message ho to us ki jagah rehti hai
 
+/** GET /api/about. update null: GitHub se pata nahi chal saka. */
+export interface Release { version: string; date: number; notes: { title: string; lines: string[] }[] }
+export interface About { version: string; repo: string; checking: boolean; checked: number | null; update: boolean | null; releases: Release[] }
+
 export type Relation = 'none' | 'sent' | 'received' | 'friends' | 'blocked';
 
 /** Android app ke andar MainActivity deta hai. */
@@ -194,3 +208,6 @@ declare global {
     baithak: { open(id: string): void; nudge(moved: boolean): void; back(): boolean };
   }
 }
+
+/** Login ki fehrist ka aik khana. current: yehi device. */
+export interface Device { id: string; created: number | null; device: string | null; current: boolean }

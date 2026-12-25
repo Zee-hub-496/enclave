@@ -11,6 +11,7 @@ import { WebSocketServer } from 'ws';
 import { lastBackup, startBackup } from './backup.js';
 import { directId, openDb, openLog, tidyLog } from './db.js';
 import { createPusher, isPushEndpoint, newVapidKey } from './push.js';
+import { createUpdates } from './updates.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const DAY = 86_400_000;
@@ -48,7 +49,7 @@ const checkSealed = (v) => {
 };
 
 const squeezed = new Map(); // file ka hash -> chhoti shakal. Tests aik hi process mein kayi server chalate hain: har dafa wohi files nahi dabatein
-export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, backupPath, backupDays = 3 }) {
+export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000, maxUserMb = 500, maxUsers = 2000, trustProxy = false, log = console.log, pushFetch, updates = {}, backupPath, backupDays = 3 }) {
   const db = openDb(dbPath);
   const events = openLog(db, token(9), LIST_SHAPE); // kisi bhi aur tabdeeli se pehle: is dafa ka shuru yahin se ginte hain
   mkdirSync(filesPath, { recursive: true });
@@ -81,6 +82,7 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   // open: koi bhi account bana sakta hai. invite: sirf admin ke link se.
   q("INSERT OR IGNORE INTO meta VALUES ('join', 'open')").run();
   if (!q("SELECT 1 FROM meta WHERE key = 'vapid'").get()) q("INSERT INTO meta VALUES ('vapid', ?)").run(newVapidKey());
+  const about = createUpdates(updates);
   const pusher = createPusher(setting('vapid'), pushFetch);
 
   // ---------- invites ----------
@@ -256,7 +258,8 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
   };
   const startSession = (req, res, username) => {
     const sid = token(32);
-    q('INSERT INTO sessions VALUES (?, ?, ?)').run(sha256(sid), username, Date.now() + SESSION_MS);
+    const device = String(req.headers['user-agent'] ?? '').slice(0, 200) || null; // sirf is login ki fehrist ke liye
+    q('INSERT INTO sessions (hash, username, expires, created, device) VALUES (?, ?, ?, ?, ?)').run(sha256(sid), username, Date.now() + SESSION_MS, Date.now(), device);
     res.setHeader('Set-Cookie', cookie(req, sid, SESSION_MS / 1000));
   };
   // Jo app istemal hoti rahe us ka login khatam nahi hota.
@@ -531,6 +534,9 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       };
     },
 
+    // Settings > About. GitHub ka jawab ghanta bhar yaad rehta hai, chahe kitne log kholein.
+    'GET /api/about': () => about(),
+
     'GET /api/messages'({ me, url }) {
       const id = url.searchParams.get('chat');
       if (id?.split(':').includes(me.username) && !q('SELECT 1 FROM chats WHERE id = ?').get(id)) return { messages: [], more: false };
@@ -769,6 +775,26 @@ export function createApp({ dbPath, filesPath, ttlDays = 7, maxStorageMb = 5000,
       for (const h of others) q('DELETE FROM sessions WHERE hash = ?').run(h);
       for (const ws of sockets.get(me.username) ?? []) if (!ws.sessionHash.equals(mine)) ws.close(4001);
       return { ok: true, loggedOut: others.length };
+    },
+
+    // Login ki fehrist: kahan kahan login hai. id sirf pehchan ke liye hai, us se login nahi ho sakta.
+    'GET /api/devices'({ me, req }) {
+      const mine = sessionHash(req);
+      const list = q('SELECT hash, created, device, expires FROM sessions WHERE username = ? AND expires > ? ORDER BY COALESCE(created, 0) DESC').all(me.username, Date.now());
+      return { devices: list.map((s) => ({ id: Buffer.from(s.hash).toString('hex').slice(0, 16), created: s.created, device: s.device, current: Buffer.from(s.hash).equals(mine) })) };
+    },
+    // Aik device (id) ya apne ke ilawa sab (others) se log out. Apna device logout se hota hai.
+    'POST /api/device-end'({ me, req, body }) {
+      const mine = sessionHash(req);
+      const all = q('SELECT hash FROM sessions WHERE username = ?').all(me.username).map((s) => Buffer.from(s.hash));
+      let gone;
+      if (body.others === true) gone = all.filter((h) => !h.equals(mine));
+      else if (typeof body.id === 'string' && /^[0-9a-f]{16}$/.test(body.id)) gone = all.filter((h) => h.toString('hex').slice(0, 16) === body.id && !h.equals(mine));
+      else fail(400, 'bad_request');
+      if (body.others !== true && !gone.length) fail(404, 'not_found');
+      for (const h of gone) q('DELETE FROM sessions WHERE hash = ?').run(h);
+      for (const ws of sockets.get(me.username) ?? []) if (gone.some((h) => h.equals(ws.sessionHash))) ws.close(4001);
+      return { ok: true, loggedOut: gone.length };
     },
 
     'POST /api/privacy'({ me, body }) {
@@ -1329,6 +1355,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     backupPath: process.env.BACKUP_PATH,
     backupDays: Number(process.env.BACKUP_DAYS ?? 3), // 0 = band
     trustProxy: process.env.TRUST_PROXY === '1',
+    updates: { on: process.env.UPDATE_CHECK !== '0' },
   });
   app.server.listen(port, () => {
     console.log(`Enclave is running: http://localhost:${port}`);
