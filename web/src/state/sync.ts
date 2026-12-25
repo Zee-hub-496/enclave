@@ -18,6 +18,7 @@ import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
+import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
@@ -62,6 +63,7 @@ async function refresh(early?: Promise<FreshList>) {
   if (!get().me) return;
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
   void loadStories();
+  void loadWalls();
   keepList(data, changed);
   for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
   // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
@@ -510,6 +512,8 @@ function onEvent(e: ServerEvent) {
   const s = get();
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
+  if (e.type === 'note') return noteCame(e.note);
+  if (e.type === 'note-gone') return noteGone(e.chat, e.id);
   if (loading) { held.push(e); return; }
   if (e.type === 'members' || e.type === 'chats') return resyncSoon();
   if (e.type === 'presence') {
@@ -542,11 +546,11 @@ function onEvent(e: ServerEvent) {
       if (!(chat.last?.id && chat.last.from !== s.me.username && chat.last.id > e.id)) { patchChat(chat.id, () => ({ unread: 0 })); keepNews({ ...chat, unread: 0 }); }
       return;
     case 'typing': {
-      const until = Date.now() + 5000;
-      patchChat(chat.id, (c) => ({ typing: new Map(c.typing).set(e.username, { kind: e.kind, until }) }));
-      setTimeout(() => {
-        if (get().chats.get(chat.id)?.typing.get(e.username)?.until === until) stopTyping(chat.id, e.username);
-      }, 5000);
+      const key = `${chat.id} ${e.username}`;
+      clearTimeout(typers.get(key));
+      typers.set(key, setTimeout(() => { typers.delete(key); stopTyping(chat.id, e.username); }, 5000));
+      // Likhte hue yeh khabar har dhai second aati hai: pehle se pata ho to list dobara na bane.
+      if (chat.typing.get(e.username)?.kind !== e.kind) patchChat(chat.id, (c) => ({ typing: new Map(c.typing).set(e.username, { kind: e.kind }) }));
       return;
     }
   }
@@ -584,11 +588,15 @@ function dropMessage(chat: Chat, id: number) {
     void messageOut(el?.dataset.shared === undefined ? el : null).then(drop); // album ki chhupi hui photo: poora album na hile
   } else drop();
 }
-const stopTyping = (id: string, username: string) => patchChat(id, (c) => {
-  const typing = new Map(c.typing);
-  typing.delete(username);
-  return { typing };
-});
+const typers = new Map<string, ReturnType<typeof setTimeout>>();
+function stopTyping(id: string, username: string) {
+  if (!get().chats.get(id)?.typing.has(username)) return; // message aa chuka
+  patchChat(id, (c) => {
+    const typing = new Map(c.typing);
+    typing.delete(username);
+    return { typing };
+  });
+}
 
 export function addMessage(id: string, raw: RawMessage) {
   const s = get();

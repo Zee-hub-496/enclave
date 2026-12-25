@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { autoDownload, type Auto } from '../lib/auto';
 import { appLock, compactList, lessData, snowfall, starry, type Folder, type Reminder, type Star } from '../lib/local';
+import type { Note, NoteBody, WallNews } from '../lib/board';
 import type { Skin } from './theme';
 import type { Chat, Item, Me, Person, Settings, Story, Stub } from '../types';
 
@@ -18,7 +19,7 @@ export type SettingsPage = 'home' | 'profile' | 'look' | 'privacy' | 'storage' |
 /** Khule hue dabbe (dialogs) aur menu. */
 export interface Ui {
   info: InfoView | null;
-  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' } | { menu: 'new' }) & { at: Spot | null } | null;
+  sheet: ({ menu: 'message'; chat: string; cid: string; view?: 'more' | 'delete' | 'react' } | { menu: 'chat'; chat: string; inside?: boolean } | { menu: 'attach' } | { menu: 'new' } | { menu: 'who'; chat: string; cid: string; emoji: string }) & { at: Spot | null } | null;
   viewer: { item: Item; url: string; from: Element | null } | null;
   once: { item: Item; url: string } | null; // ek dafa wali photo, abhi khuli hui
   preview: File[] | null;
@@ -39,7 +40,9 @@ export interface Ui {
   filing: string | null; // kis chat ke folders
   schedule: string | null; // kis chat ke liye baad mein bhejna
   watching: { who: string; cid: string; order: readonly string[] } | null; // khuli hui story, aur jin logon ki aage aani hain
-  storyMaker: boolean;
+  noteMaker: { chat: string; note?: Note; start?: Partial<NoteBody> } | null; // note: usi ko badalna
+  noteOpen: { chat: string; id: number } | null;
+  storyMaker: false | { ask?: string; photo?: File }; // ask: aaj ka sawal; photo: pehle se chuni hui
 }
 
 export interface State extends Ui {
@@ -53,7 +56,11 @@ export interface State extends Ui {
   people: ReadonlyMap<string, Person>;
   chats: ReadonlyMap<string, Chat>;
   stories: readonly Story[]; // purani pehle
-  tab: 'chats' | 'stories';
+  tab: 'chats' | 'stories' | 'wall';
+  wall: string | null; // khuli hui deewar (chat)
+  notes: ReadonlyMap<string, readonly Note[]>; // sirf jo deewarein khul chuki
+  wallNews: Readonly<Record<string, WallNews>>;
+  wallSeen: Readonly<Record<string, number>>;
   current: string | null;
   next: string | null; // khirki phailte waqt yeh chat parde ke peeche tayar hoti hai
   drafts: ReadonlyMap<string, Draft>;
@@ -84,12 +91,12 @@ export interface State extends Ui {
   today: number; // aadhi raat ko badalta hai, taake "Today" "Yesterday" ban jaye
 }
 
-const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false };
+const closed: Ui = { info: null, sheet: null, viewer: null, once: null, preview: null, camera: null, group: null, confirm: null, settings: null, character: false, go: false, add: false, deleting: false, emoji: false, game: null, gameMaker: null, poll: null, password: false, schedule: null, folder: null, filing: null, watching: null, storyMaker: false, noteMaker: null, noteOpen: null };
 const nobody = {
   ...closed,
   me: null,
   server: { ttlDays: 7, maxFile: 25 * 1024 * 1024, vapid: '', canInvite: false, reports: 0, requests: [], sent: [], blocked: [] },
-  people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
+  people: new Map(), chats: new Map(), stories: [], tab: 'chats' as const, wall: null, notes: new Map(), wallNews: {}, wallSeen: {}, current: null, next: null, drafts: new Map(), muted: {}, front: {}, saved: {}, stars: {}, archived: {}, removed: {}, marked: {}, reminders: {}, hush: {}, walls: {}, folders: {}, picked: null, offline: false, recording: null, toEnd: 0,
 };
 export const useApp = create<State>()(() => ({
   ...nobody, phase: 'boot', auth: 'login', waiting: '', inviteCode: '', joinOpen: false, locked: appLock.get() !== null, pin: false, skin: { theme: 'system', paint: 'enclave', black: false, text: 'normal' }, lessData: lessData.get(), auto: autoDownload.get(), compact: compactList.get(), snow: snowfall.get(), snowAt: -1e9, starry: starry.get(), today: new Date().setHours(0, 0, 0, 0),

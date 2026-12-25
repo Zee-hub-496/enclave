@@ -1,14 +1,14 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { amountText, clock, closesText, dayName, dueText, isBigEmoji, leftText, linkInfo, minutes, previewOf, readMessageLink, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
+import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
 import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
 import type { FileInfo, Item, Reaction } from '../types';
 import { jumpTo, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
-import { cancelSend, react, resend, vote } from '../state/outbox';
+import { cancelSend, resend, vote } from '../state/outbox';
 import { blockedBy, directId, personName, type Status } from '../state/select';
-import { get, myself, useApp, useMe } from '../state/store';
+import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { autoOn } from '../lib/auto';
 import { useAutoFetch } from '../state/auto';
@@ -16,6 +16,7 @@ import { withMentions } from './Mention';
 import { Sticker } from '../ui/Sticker';
 import { TttCard } from '../ui/Game';
 import { LudoTable } from '../ui/Ludo';
+import { Given, grouped } from '../ui/Who';
 import { Avatar, Button, Face, Icon, IconButton, Ring, STATUS, Tick, type IconName } from '../ui/basics';
 
 function usePrevious<T>(value: T) {
@@ -33,9 +34,19 @@ export const swipeSign = () => {
   return el;
 };
 
+/** Group mein kis ka kaun sa rang. Aamne saamne ki chat mein khaali. */
+export const Tints = createContext<ReadonlyMap<string, number>>(new Map());
+/** Jis ka rang group mein tay hai us ki class, warna khaali. own: khud likhne wala. */
+export function useTint(who: string | undefined) {
+  const tint = useContext(Tints).get(who ?? '');
+  return tint === undefined ? '' : ` tinted k${tint}`;
+}
+
 interface Props { item: Item; first: boolean; last: boolean; status: Status | null; group: boolean }
 export const MessageRow = memo(function MessageRow({ item, first, last, status, group }: Props) {
   const me = useMe();
+  const tint = useTint(item.from);
+  const quoteTint = useTint(item.content?.reply?.from);
   const li = useRef<HTMLLIElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const mine = item.from === me.username;
@@ -73,17 +84,24 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
     return () => { off.abort(); if (rows.get(cid) === el) rows.delete(cid); };
   }, []);
 
+  // Waqt likhai ki aakhri line mein baithta hai. Us ki jagah aik chhupi hui nakal roakti hai (room): jaga na bache to woh khud nayi line banati hai.
+  const snug = !!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll';
+  const meta = (
+    <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
+      {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</>
+  );
+
   // Chunte waqt message par dabana sirf chunta hai: link, photo ya awaz nahi khulti.
   return (
-    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
+    <li ref={li} className={`message ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}${picked ? ' picked' : ''}`}
       aria-selected={picking ? picked : undefined}
       onClickCapture={picking ? (e) => { e.preventDefault(); e.stopPropagation(); if (item.id) togglePick(item.cid); } : undefined}>
       {picking && item.id && <span className={`pick-box${picked ? ' on' : ''}`} aria-hidden="true">{picked && <Icon name="one" />}</span>}
       {(named || (group && !mine && talking)) && <Avatar photo={photo} seed={directId(me.username, item.from)} face={item.from} className={`face${talking ? ' talking' : ''}`} />}
-      <div className="bubble" ref={bubble}>
+      <div className={`bubble${c?.text && isRtl(c.text) ? ' rtl' : ''}`} ref={bubble}>
         {named && <div className="sender">{sender}</div>}
         {c?.forwarded && <div className="tag">Forwarded</div>}
-        {c?.reply && <Button className="quote" onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
+        {c?.reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(c.reply!.cid)}><strong>{quoted}</strong><span dir="auto">{c.reply.text}</span></Button>}
         {c?.file && <Attachment item={item} file={c.file} status={status} />}
         {!c ? <span className="body broken">{previewOf(null)}</span>
           : c.deleted ? <span className="body gone"><Icon name="block" />{mine ? 'You deleted this message' : 'This message was deleted'}</span>
@@ -92,8 +110,8 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
-        <span className="meta">{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
-          {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</span>
+        {snug && <span className="meta room" aria-hidden="true">{meta}</span>}
+        <span className={`meta${snug ? ' snug' : ''}`}>{meta}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
       {item.failed && <Button className="retry" onClick={() => resend(item)}>{item.failed} Try again</Button>}
@@ -213,16 +231,15 @@ function Poll({ item }: { item: Item }) {
 export function Reactions({ item, before }: { item: Item; before?: Reaction[] }) {
   const me = useMe();
   const people = useApp((s) => s.people);
-  const counts = new Map<string, string[]>();
-  for (const r of item.reactions) counts.set(r.emoji, [...(counts.get(r.emoji) ?? []), r.from]);
   return (
     <div className="reactions">
-      {[...counts].map(([emoji, who]) => {
+      {grouped(item.reactions).map(([emoji, who]) => {
         const names = who.map((u) => personName({ me, people }, u)).join(', ');
         const more = !!before && before.filter((r) => r.emoji === emoji).length < who.length;
+        const came = more ? who.filter((u) => u !== me.username && !before.some((r) => r.from === u && r.emoji === emoji)).at(-1) : undefined; // abhi abhi kis ne diya: naam lamha bhar upar
         return (
-          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} onClick={() => void react(item, emoji)}>
-            {who.length > 1 ? `${emoji} ${who.length}` : emoji}</Button>
+          <Button key={emoji} className={`${who.includes(me.username) ? 'own' : ''}${more ? ' fresh' : ''}`} title={names} aria-label={`${emoji} ${names}`} aria-haspopup="dialog" onClick={(e) => set({ sheet: { menu: 'who', chat: item.chat, cid: item.cid, emoji, at: spot(e, e.currentTarget) } })}>
+            <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(personName({ me, people }, came))}</b>}</Button>
         );
       })}
     </div>
@@ -269,7 +286,18 @@ const Stop = ({ stop, sending }: { stop: () => void; sending: boolean }) => (
 const limit = (n?: number) => Math.min(Math.max(n || 300, 90), 10000);
 function shapeOf(file: FileInfo): React.CSSProperties {
   const [w, h] = [limit(file.w), limit(file.h)];
-  return { width: Math.max(120, Math.min(380, w, (420 * w) / h)), maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+  return { width: `calc(${Math.max(120, Math.min(380, w, (420 * w) / h))}px * var(--pic, 1))`, maxWidth: '100%', aspectRatio: `${Math.max(w, h / 2)} / ${h}` };
+}
+/** Chat mein nazar aane wali ho to true, aur phir true hi rehta hai. Aik screen pehle se, taake pohanchne tak photo tayar ho. */
+function useNear(el: React.RefObject<HTMLElement | null>, skip: boolean) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || skip) return;
+    const watch = new IntersectionObserver((all) => { if (all.some((e) => e.isIntersecting)) setNear(true); }, { root: document.getElementById('scroll'), rootMargin: '100% 0px' });
+    watch.observe(el.current!);
+    return () => watch.disconnect();
+  }, [near, skip]);
+  return near;
 }
 export function Picture(p: FileProps) {
   const { item, file, fill } = p;
@@ -281,6 +309,9 @@ export function Picture(p: FileProps) {
   const auto = useApp((s) => autoOn(s, 'photos'));
   const [asked, setAsked] = useState(false);
   const waiting = !auto && !asked && !url && !!file.id && !hasFile(file.id);
+  const box = useRef<HTMLDivElement>(null);
+  const ready = !!url || !file.id || hasFile(file.id); // apni bheji hui, ya pehle se utri hui: intezar kis cheez ka
+  const far = !useNear(box, waiting || ready) && !asked && !ready;
   useEffect(() => {
     let gone = false;
     if (blob && !file.id) {
@@ -288,14 +319,14 @@ export function Picture(p: FileProps) {
       setUrl(local);
       return () => URL.revokeObjectURL(local);
     }
-    if (waiting) return;
+    if (waiting || far) return;
     setBroken(false);
     fileBlob(file).then((f) => { if (!gone) setUrl(f.url); }, () => { if (!gone) setBroken(true); });
     return () => { gone = true; };
-  }, [file.id, tries, waiting]);
+  }, [file.id, tries, waiting, far]);
   const sending = isSending(item);
   return (
-    <div className="parcel">
+    <div className="parcel" ref={box}>
       <Button className="picture" aria-label={waiting ? `Load photo, ${now.size}` : now.bad ? 'Load photo again' : 'Open photo'} onClick={(e) => (waiting ? setAsked(true) : now.bad ? setTries(tries + 1) : void openViewer(item, e.currentTarget))}
         style={fill ? undefined : shapeOf(file)}>
         <img alt={broken ? 'Photo could not be opened' : 'Photo'} className={url ? '' : 'blur'} src={url ?? (file.thumb ? photoUrl(file.thumb) : undefined)} />

@@ -1,38 +1,17 @@
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import * as crypt from '../lib/crypto';
 import { codeFrom, isUsername } from '../lib/format';
-import { native, session } from '../lib/local';
-import { calm, toast } from '../lib/motion';
+import { lookAt } from '../lib/life';
+import { session } from '../lib/local';
+import { toast } from '../lib/motion';
 import { api, codeOf, errorText, failure } from '../lib/net';
 import { contacts } from '../state/select';
 import { get, set, useApp } from '../state/store';
 import { start } from '../state/sync';
 import { Avatar, Button, Icon, Wordmark } from '../ui/basics';
 import { useForm } from '../ui/form';
-import { Install } from '../ui/Install';
-
-/** Darwaze ke gird rehne wale: kabhi koi jaagta hai, kabhi so jata hai. Password likhte waqt sab aankhein band kar lete hain. */
-const CROWD = 72;
-function Hero() {
-  const [shy, setShy] = useState(false);
-  const [asleep, setAsleep] = useState<ReadonlySet<number>>(() => new Set(Array.from({ length: CROWD }, (_, i) => i).filter((i) => (i * 7 + (i >> 2)) % 6 === 0)));
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (calm()) return;
-      setAsleep((was) => {
-        const now = new Set(was);
-        const n = Math.floor(Math.random() * CROWD);
-        if (!now.delete(n) && now.size < CROWD / 4) now.add(n);
-        return now;
-      });
-    }, 1600);
-    const watch = () => setShy((document.activeElement as HTMLInputElement | null)?.name === 'password');
-    document.addEventListener('focusin', watch);
-    document.addEventListener('focusout', watch);
-    return () => { clearInterval(t); document.removeEventListener('focusin', watch); document.removeEventListener('focusout', watch); };
-  }, []);
-  return <div id="hero" className={`hero${shy ? ' shy' : ''}`} aria-hidden="true">{Array.from({ length: CROWD }, (_, i) => <Avatar key={i} seed={`saathi ${i * 5}`} asleep={asleep.has(i)} />)}</div>;
-}
+import { GetApp } from '../ui/Install';
+import { Crowd, Keeper, type Feel } from './Crowd';
 
 /** Ghalti kis khane ki hai: usi ke neeche likhi jati hai aur wahin le jaya jata hai. */
 type Field = 'name' | 'username' | 'password' | 'invite';
@@ -97,9 +76,9 @@ function Invite({ wrong }: { wrong?: string }) {
 type Wrongs = Partial<Record<Field, string>>;
 const mouse = () => matchMedia('(pointer: fine)').matches;
 /** Dono forms saath rehte hain taake ek se doosre par jane se likha hua na mite. */
-function AuthForm({ id, title, label, busyLabel, children, action }: {
+function AuthForm({ id, title, label, busyLabel, children, action, onFeel }: {
   id: 'login' | 'signup'; title: string; label: string; busyLabel: string; children(wrongs: Wrongs): ReactNode;
-  action(values: Record<string, string>): Promise<void>;
+  action(values: Record<string, string>): Promise<void>; onFeel(feel: Feel): void;
 }) {
   const shown = useApp((s) => s.auth === id);
   const form = useRef<HTMLFormElement>(null);
@@ -113,6 +92,8 @@ function AuthForm({ id, title, label, busyLabel, children, action }: {
       requestAnimationFrame(() => { const box = form.current?.querySelector<HTMLInputElement>(`input[name=${field}]:not([type=hidden])`); box?.focus(); box?.select(); });
     }
   });
+  const wrong = Object.keys(wrongs).length > 0;
+  useEffect(() => { if (shown) onFeel(busy ? 'busy' : wrong ? 'wrong' : null); }, [shown, busy, wrong, onFeel]);
   // Phone par khud focus karne se keyboard safha dhaanp leta hai: wahan user khud khana chunta hai.
   useEffect(() => {
     if (shown && mouse()) [...form.current!.querySelectorAll('input')].find((i) => !i.value)?.focus();
@@ -175,41 +156,32 @@ async function signup({ invite = '', name = '', username = '', password = '' }) 
   if (code && s.me && !contacts(s).length && !s.me.isAdmin) toast('Your account is ready, but this invite link is no longer valid. Add your contact by username instead.');
 }
 
-function AndroidApp() {
-  const [there, setThere] = useState(false);
-  useEffect(() => {
-    if (native || !/Android/.test(navigator.userAgent)) return;
-    fetch('/enclave.apk', { method: 'HEAD' }).then((res) => setThere(res.ok), () => {});
-  }, []);
-  return there && (
-    <div id="apk" className="apk">
-      <a href="/enclave.apk" download>Download the Android app</a>
-      <p className="hint">Includes notifications. If you were sent an invite link, paste it into the app after installing.</p>
-    </div>
-  );
-}
-
 const VIEWS = [['login', 'Log in'], ['signup', 'Create account']] as const;
 export function Auth() {
   const auth = useApp((s) => s.auth);
   const waiting = useApp((s) => s.waiting);
+  const [feel, setFeel] = useState<Feel>(null);
   const [username, setUsername] = useState(''); // dono forms ka aik hi: dobara na likhna pare
   return (
-    <main id="auth" className="auth">
-      <Hero />
+    <main id="auth" className="auth" onInput={(e) => { // jahan likha ja raha hai sab wahin dekhte hain
+      const r = (e.target as Element).getBoundingClientRect();
+      lookAt(r.x + Math.min(r.width, 14 + (e.target as HTMLInputElement).value.length * 9), r.y + r.height / 2);
+    }}>
+      <Crowd feel={feel} />
       <div id="door" className="door"><div className="auth-card">
+        <Keeper username={username} feel={feel} />
         <h1 className="brand"><Wordmark /></h1>
         {auth === 'wait' ? <p id="wait" className="hint" role="status">{waiting}</p> : (
           <div className="views" role="group" aria-label="Log in or create an account">
             {VIEWS.map(([id, label]) => <Button key={id} data-show={id} aria-pressed={auth === id} onClick={() => set({ auth: id })}>{label}</Button>)}
           </div>
         )}
-        <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" action={login}>{(wrongs) => <>
+        <AuthForm id="login" title="Log in" label="Log in" busyLabel="Logging in…" action={login} onFeel={setFeel}>{(wrongs) => <>
           <Username wrong={wrongs.username} value={username} onValue={setUsername} />
           <Password wrong={wrongs.password} />
         </>}</AuthForm>
         {auth === 'login' && <Forgot />}
-        <AuthForm id="signup" title="Create your account" label="Create account" busyLabel="Creating account…" action={signup}>{(wrongs) => <>
+        <AuthForm id="signup" title="Create your account" label="Create account" busyLabel="Creating account…" action={signup} onFeel={setFeel}>{(wrongs) => <>
           <Row name="name" label="Your name" wrong={wrongs.name} autoComplete="name" autoCapitalize="words" maxLength={40} enterKeyHint="next" dir="auto" />
           <Username fresh wrong={wrongs.username} value={username} onValue={setUsername} />
           <Password fresh wrong={wrongs.password} />
@@ -218,8 +190,7 @@ export function Auth() {
         <p className="hint promise">{auth === 'signup'
           ? 'Keep your password somewhere safe. If you forget it, nobody can recover it or your messages.'
           : 'Messages are locked on your device before they are sent. The server only passes them on, it cannot open them.'}</p>
-        <AndroidApp />
-        <Install className="apk" />
+        <GetApp />
       </div></div>
     </main>
   );
