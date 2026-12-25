@@ -1,6 +1,6 @@
 import { createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { amountText, clock, closesText, dayName, dueText, isBigEmoji, isRtl, leftText, linkInfo, minutes, previewOf, readMessageLink, shortName, sizeText, splitLinks, styled, type Piece, type Style } from '../lib/format';
-import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, togglePlay, usePlayer } from '../lib/media';
+import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, squeeze, togglePlay, usePlayer } from '../lib/media';
 import { burst, centre, messageIn, move, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
@@ -85,7 +85,8 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
   }, []);
 
   // Waqt likhai ki aakhri line mein baithta hai. Us ki jagah aik chhupi hui nakal roakti hai (room): jaga na bache to woh khud nayi line banati hai.
-  const snug = !!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll';
+  const voice = c?.kind === 'voice' && !c.deleted && !c.once && !c.text; // us ka waqt bhi neeche wali line mein, lakeeron ke dayein
+  const snug = voice || (!!c?.text && !c.deleted && !big && !c.sticker && !c.game && c.kind !== 'poll');
   const meta = (
     <>{starred && <svg className="star" role="img" aria-label="Starred"><use href="#i-star" /></svg>}{c?.silent && <span className="silent-mark" title="Sent without sound" aria-label="Sent without sound">🔕</span>}{item.edited && 'edited '}{clock(item.ts)}
       {status && !item.failed && <Tick status={status} fresh={!!was && was !== status} />}</>
@@ -110,7 +111,7 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.sticker ? <Sticker id={c.sticker} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
         {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
-        {snug && <span className="meta room" aria-hidden="true">{meta}</span>}
+        {snug && !voice && <span className="meta room" aria-hidden="true">{meta}</span>}
         <span className={`meta${snug ? ' snug' : ''}`}>{meta}</span>
       </div>
       {item.reactions.length > 0 && <Reactions item={item} before={reactionsWere} />}
@@ -390,6 +391,16 @@ function PlainVideo(p: FileProps) {
 }
 
 const STILL = { cid: null, playing: false, at: 0 };
+const BAR = 5; // aik lakeer aur us ke baad ki khaali jagah, px
+/** Awaz ki lakeerein aik hi path mein: darjanon alag tukron ke bajaye. Lambi awaz ka dabba lamba, magar aik had tak. */
+function waveOf(peaks: number[], seconds: number) {
+  const n = Math.min(peaks.length || 28, Math.round(28 + 20 * Math.min(1, seconds / 40)));
+  const lines = squeeze(peaks.length ? peaks : [0], n).map((p, i) => {
+    const h = 1 + 11.5 * p ** 0.75;
+    return `M${i * BAR + BAR / 2} ${(14 - h).toFixed(1)}v${(2 * h).toFixed(1)}`;
+  });
+  return { width: n * BAR, d: lines.join('') };
+}
 function Voice(p: FileProps) {
   const { item, file } = p;
   const now = useProgress(p);
@@ -398,17 +409,26 @@ function Voice(p: FileProps) {
   const speed = usePlayer((p) => p.speed);
   const active = player.cid === item.cid;
   const seconds = file.seconds || 0;
-  const at = active ? Math.min(1, player.at / (seconds || 1)) : 0;
-  const peaks = file.peaks ?? [];
+  const { width, d } = useMemo(() => waveOf(file.peaks ?? [], seconds), [file.peaks, seconds]);
+  const off = isSending(item) || now.busy;
+  const play = () => togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); });
+  /** Lakeeron par dabana: wahin se sunein. Bajte hue khench bhi sakte hain. Ungli rakhte hi kuch nahi hota: shayad woh chat ko sirka raha ho. */
+  const seek = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const to = Math.max(0, Math.min(0.99, (e.clientX - r.left) / r.width)) * seconds;
+    if (active) seekVoice(item.cid, to); else if (e.type === 'click' && !off) void play()?.then(() => seekVoice(item.cid, to));
+  };
+  const lines = <svg viewBox={`0 0 ${width} 28`} preserveAspectRatio="none" aria-hidden="true"><path d={d} /></svg>;
   return (
-    <div className="voice">
-      <Button className="icon" disabled={isSending(item) || now.busy} aria-label={player.playing ? 'Pause' : 'Play voice note'}
-        onClick={() => { togglePlay(item.cid, file, item.from)?.catch((e: unknown) => { if (codeOf(e) !== 'stopped') toast(errorText(e)); }); }}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
-      <span className="wave" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); seekVoice(item.cid, ((e.clientX - r.left) / r.width) * seconds); }}>
-        {peaks.map((p, i) => <i key={i} className={i / peaks.length < at ? 'on' : ''} style={{ height: `${Math.max(10, p * 100)}%` }} />)}
-      </span>
-      <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>
-      <span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
+    <div className={`voice${active ? ' active' : ''}${player.playing ? ' playing' : ''}`}>
+      <Button className="icon" disabled={off} aria-label={player.playing ? 'Pause' : 'Play voice note'} onClick={() => void play()}>{now.busy ? now.percent : <Icon name={player.playing ? 'pause' : 'play'} />}</Button>
+      <div className="voice-main" style={{ width, '--at': active ? Math.min(1, player.at / (seconds || 1)) : 0 } as React.CSSProperties}>
+        <span className="wave" onClick={seek} onPointerDown={(e) => { if (active && !e.button) e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={(e) => { if (e.movementX && e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}>
+          {lines}{active && <><span className="heard">{lines}</span><i /></>}
+        </span>
+        <span className="voice-info"><span className="voice-time">{minutes(active && player.at ? player.at : seconds)}</span>
+          {active && <Button className="speed" aria-label={`Playback speed ${speed}x, change`} title="Playback speed" onClick={nextSpeed}>{speed}x</Button>}</span>
+      </div>
     </div>
   );
 }

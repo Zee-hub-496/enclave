@@ -271,7 +271,7 @@ export async function startRecording(onTick: (seconds: number, level: number) =>
     async finish() {
       const seconds = elapsed();
       await stop();
-      return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 36) };
+      return { blob: new Blob(chunks, { type }), seconds, peaks: squeeze(levels, 48) };
     },
   };
 }
