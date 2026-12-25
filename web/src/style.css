@@ -195,6 +195,14 @@ label input { color: var(--ink); font-weight: 500; }
 .chats { --high: 158px; position: relative; isolation: isolate; flex: 1; overflow-y: auto; scrollbar-width: thin; padding: 14px 22px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-rows: calc(var(--high) + 56px * var(--text)); grid-auto-flow: dense; align-content: start; gap: 22px 18px; }
 .row-chat { position: relative; min-width: 0; transform-origin: 0 0; display: grid; align-content: start; gap: 9px; border-radius: 0; }
 .row-chat:focus-visible { border-radius: 20px; outline-offset: 5px; }
+/* Ungli ke ishare: list ko kheench kar taaza, qatar khiskana. Browser ka apna "kheench kar reload" nahi chalta. */
+.chats, .stories { overscroll-behavior-y: contain; }
+.pull-sign { position: absolute; z-index: 4; left: 50%; top: calc(env(safe-area-inset-top) + 96px); display: grid; place-items: center; width: 36px; height: 36px; margin-left: -18px; border-radius: 50%; background: var(--field); color: var(--soft); opacity: 0; transform: translateY(calc(var(--pull, 0px) - 40px)); pointer-events: none; }
+.pull-sign svg { width: 20px; height: 20px; transition: transform .15s; }
+.side.pulling .pull-sign { opacity: 1; } .side.pull-ready .pull-sign { color: var(--accent); } .side.pull-ready .pull-sign svg { transform: rotate(180deg); }
+.side.pulling .chats, .side.pulling .stories { transform: translateY(var(--pull)); }
+.row-sign { position: absolute; top: 50%; display: grid; place-items: center; width: 32px; height: 32px; margin-top: -16px; color: var(--soft); opacity: 0; pointer-events: none; }
+.row-sign.right { left: -38px; } .row-sign.left { right: -38px; } .row-sign.ready { color: var(--accent); } .row-sign svg { width: 22px; height: 22px; }
 .row-chat .avatar, .niche { width: 100%; height: var(--high); }
 .row-chat .avatar > svg, .row-chat .avatar img { transition: transform .32s var(--hop); }
 .row-chat:hover .avatar > svg { transform: translateY(-7px); } .row-chat:active .avatar > svg { transform: scale(.95, .9); transform-origin: 50% 100%; } .row-chat:hover img { transform: scale(.94); }
@@ -336,6 +344,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .info-preview { margin: 0; padding: 4px 26px 0; font-size: calc(17px * var(--text)); }
 .info-hint { padding: 0 26px 10px; }
 .privacy-note { padding: 0 26px 8px; margin: 0; }
+.lock-after { padding: 6px 26px 10px; }
 .member-row { display: flex; align-items: center; gap: 8px; padding-right: 20px; } .member-row .person { flex: 1; min-width: 0; }
 .notify-strip { display: flex; align-items: center; gap: 10px; margin: 6px 14px 4px; padding: 6px 6px 6px 10px; border-radius: 20px; background: color-mix(in oklab, var(--lamp) 24%, var(--panel)); font-size: calc(16px * var(--text)); font-weight: 600; line-height: 1.25; animation: rise .26s var(--glide); }
 .notify-strip .tile-icon { width: 34px; height: 32px; } .notify-strip > span { flex: 1; padding-top: 2px; } .notify-strip .small-act { padding: 8px 14px 6px; border-radius: 14px; font-size: calc(15.5px * var(--text)); } .notify-strip .icon { width: 38px; height: 38px; color: var(--ink); }
@@ -378,7 +387,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .lock { width: 100vw; max-width: none; height: 100dvh; max-height: none; padding: 24px; border-radius: 0; background: var(--ground); transform: none; transition: none; }
 .lock[open] { display: grid; place-items: center; }
 .lock-box { display: grid; gap: 12px; width: min(340px, 100%); text-align: center; }
-.lock-box input { text-align: center; font-size: 24px; letter-spacing: .3em; }
+.lock-box input { text-align: center; font-size: 24px; letter-spacing: .3em; background: var(--panel); box-shadow: inset 0 0 0 2px var(--soft); }
 /* chat ka parda */
 .open[data-wall] .scroll { background-attachment: local; }
 .open[data-wall=dots] .scroll { background-image: radial-gradient(color-mix(in oklab, var(--soft) 22%, transparent) 1.4px, transparent 1.6px); background-size: 22px 22px; }
@@ -1131,6 +1140,8 @@ select { min-width: 0; width: 100%; padding: 12px 12px 9px; border: 0; border-ra
 .bd-readers { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; margin: 10px 0 0; font-size: calc(16px * var(--text)); font-weight: 600; } .bd-readers span:first-child { margin-right: 3px; }
 .bd-draft textarea.bd-lined { min-height: 150px; margin-top: 8px; padding: 12px 14px; border-radius: 6px; background: #fffdf8; font-size: calc(18px * var(--text)); font-weight: 550; line-height: 1.45; }
 @media (max-width: 420px) { .rooms { gap: clamp(12px, 4.6vw, 22px); } .rooms button:not(.icon) { font-size: min(calc(22px * var(--text)), 5.9vw); } }
+/* teen tab aur teen button: chhote phone par ginti tab ke kone par, warna aakhri button bahar chala jata hai */
+@media (max-width: 420px) { .rooms { gap: clamp(12px, 4vw, 18px); } .rooms-end { gap: 0; } .rooms-end button { width: 34px; } .rooms .badge { position: absolute; top: -13px; right: -15px; min-width: 21px; height: 20px; padding: 4px 2px 0; font-size: 12px; line-height: 14px; } }
 @media (max-width: 760px) { .board { padding: 8px 12px 16px; } .bd-picks { margin: 0 -12px; padding-inline: 14px; } .bd-wall { padding: 16px 13px 12px; border-radius: 24px; } .board .bd-kinds { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(calc(56px * var(--text)), 1fr)); gap: 7px; } .board .bd-kinds button { flex-direction: column; justify-content: center; gap: 1px; min-height: 60px; padding: 9px 2px 5px; font-size: calc(15.5px * var(--text)); } .board .bd-kinds svg { width: 24px; height: 24px; margin: 0; } .board .bd-full { display: none; } .board .bd-brief { display: inline; } }
 @media (min-width: 761px) { .app:not(.in-chat) .board { padding: 14px 40px 26px; } .app:not(.in-chat) .bd-picks { margin: 0 -40px; padding-inline: 40px; } .app:not(.in-chat) .bd-wall { padding: 24px 28px 18px; } }
 @media (prefers-reduced-motion: reduce) { .bd-space.settled .bd-spot, .bd-tilt { transition: none; } .bd-count.is-today strong, .bd-ghosts i, .is-ready .bd-wax, .bd-shot.is-fresh img, .bd-clock b { animation: none; } }

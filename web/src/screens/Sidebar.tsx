@@ -2,9 +2,10 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { useShallow } from 'zustand/react/shallow';
 import { clock, dayName } from '../lib/format';
 import { isWinter } from '../lib/snow';
-import { calm, centre, hasMouse, move, toast } from '../lib/motion';
+import { calm, centre, hasMouse, move, onListGestures, toast } from '../lib/motion';
+import { nextTab, rowAction } from '../lib/gesture';
 import type { Chat, Item, Kind } from '../types';
-import { goToMessage, loadEverything, MAX_FOLDERS, setCompact, setSnow } from '../state/actions';
+import { goToMessage, loadEverything, lockNow, markUnread, MAX_FOLDERS, setCompact, setSnow, toggleArchive } from '../state/actions';
 import { closeChat, openChat, warmUp } from '../state/open';
 import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
@@ -24,6 +25,11 @@ const folderIn = (view: View) => (view.startsWith('folder:') ? view.slice(7) : n
 const FILTERS: [View, string][] = [['all', 'All'], ['unread', 'Unread'], ['groups', 'Groups'], ['archived', 'Archived']];
 
 const MAC = /Mac|iP/.test(navigator.platform);
+/** Chhoti list mein qatar khiskane ke kaam: wohi jo chat ke menu mein hain. */
+const ROW_MOVES = {
+  unread: { icon: 'one', act: (id: string) => { const on = !get().marked[id]; markUnread(id, on); toast(on ? 'Marked as unread' : 'Marked as read'); } },
+  archive: { icon: 'inbox', act: toggleArchive },
+};
 
 /** Dewar ka khulasa: kitni batiyan jali hain, kitni khirkiyon mein nayi baat hai. */
 function Tally() {
@@ -41,12 +47,14 @@ function Rooms() {
   const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
   const winter = useApp((s) => !s.current && isWinter(s.today));
   const snow = useApp((s) => s.snow);
+  const lockOn = useApp((s) => s.lockOn);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
   return <div className="rooms" role="group" aria-label="Chats, stories or wall">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}{room('wall', 'Wall', stuck, 'with something new')}
-    <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
+    <span className="rooms-end"><IconButton id="lock-now-home" icon="lock" label={lockOn ? 'Lock now' : 'Set up app lock'} title={lockOn ? 'Lock now' : 'Set up app lock'} onClick={() => (lockOn ? lockNow() : set({ pin: true }))} />
+    {winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
     {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
 /** Grid (dense) kitni qataarein banayega: naya message do khane leta hai. */
@@ -97,8 +105,22 @@ export function Sidebar() {
   };
   const winter = useWinter();
   const night = useNight();
+  const side = useRef<HTMLElement>(null);
+  const latest = useRef(refresh);
+  latest.current = refresh;
+  useEffect(() => {
+    const off = new AbortController();
+    onListGestures(side.current!, {
+      refresh: () => void latest.current(),
+      canTab: (way) => nextTab(get().tab, way) !== null,
+      tab: (way) => { const tab = nextTab(get().tab, way); if (tab) set({ tab }); },
+      row: (way) => (get().compact && get().tab === 'chats' ? ROW_MOVES[rowAction(way)] : null),
+    }, off.signal);
+    return () => off.abort();
+  }, []);
   return (
-    <aside className={`side${winter.shown || night ? ' scenic' : ''}`}>
+    <aside ref={side} className={`side${winter.shown || night ? ' scenic' : ''}`}>
+      <span className="pull-sign" aria-hidden="true"><Icon name="down" /></span>
       {night && <Night />}
       {winter.shown && <Winter people={!away && !search.trim()} on={winter.on} />}
       <header className="side-head">

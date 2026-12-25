@@ -642,7 +642,7 @@ export function signOut() {
   native?.signedOut();
   clearInterval(reminding);
   appLock.clear(); // taala is device ke us account ka tha
-  set({ locked: false });
+  set({ locked: false, lockOn: false });
   if (!native) forgetPush();
   session.clear();
   clearTimeout(retryTimer);

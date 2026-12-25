@@ -1,6 +1,6 @@
 import { Component, createRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { dayName, midnight } from '../lib/format';
-import { calm, centre, move, onPhone, toast } from '../lib/motion';
+import { calm, centre, move, onEdgeBack, onPhone, toast } from '../lib/motion';
 import { usePlayer } from '../lib/media';
 import { errorText } from '../lib/net';
 import { paintRoom } from '../state/theme';
@@ -36,6 +36,12 @@ export function ChatView({ chat }: { chat: Chat }) {
   useLayoutEffect(() => (shown ? paintRoom(room.current!) : undefined), [skin, tint, shown]);
   // Chat band ho to chunna bhi khatam.
   useEffect(() => () => { if (get().picked?.chat === chat.id) stopPicking(); }, [chat.id]);
+  // Phone par baayein kinare se daayein khiskao: wapas list par, jaise back ka button.
+  useEffect(() => {
+    const off = new AbortController();
+    onEdgeBack(room.current!, goBack, off.signal);
+    return () => off.abort();
+  }, []);
   return (
     <div id="open" ref={room} data-wall={wall || undefined} className={`open k${tint}${picking ? ' selecting' : ''}${seeking ? ' seeking' : ''}${lit ? ' lit' : ''}`}
       onDragOver={(e) => { if (!e.dataTransfer.types.includes('Files')) return; e.preventDefault(); if (!changed) setDropping(true); }}
