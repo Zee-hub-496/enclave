@@ -7,7 +7,7 @@ import { STICKERS, type StickerId } from '../lib/stickers';
 import { Sticker } from '../ui/Sticker';
 import { canWrite, offerFiles, sendSticker, sendText } from '../state/outbox';
 import { CANCEL_AT, finishRecording, holdToRecord, LIMIT, pauseRecording, record, resumeRecording, togglePreview, useMeter } from '../state/recorder';
-import { membersOf, personName, previewIn, titleOf } from '../state/select';
+import { membersOf, personName, previewIn } from '../state/select';
 import { emptyDraft, endEdit, get, patchDraft, set, useApp } from '../state/store';
 import { halfWritten } from '../lib/mention';
 import { Button, Icon, IconButton } from '../ui/basics';
@@ -18,7 +18,6 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
   const { text, reply, edit } = useApp((s) => s.drafts.get(chat.id) ?? emptyDraft);
   const about = useApp((s) => (reply ? personName(s, reply.from) : ''));
   const recording = useApp((s) => !!s.recording);
-  const title = useApp((s) => titleOf(s, chat));
   const emoji = useApp((s) => s.emoji);
   const hushed = useApp((s) => !!s.hush[chat.id]);
   const me = useApp((s) => s.me?.username);
@@ -45,15 +44,6 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
     patchDraft(chat.id, { text: t.value });
     setWord(null);
     t.focus();
-  };
-  const startCall = () => {
-    const t = box.current!;
-    t.focus();
-    if (word !== null) return setWord(null);
-    const before = t.value.slice(0, t.selectionStart);
-    t.setRangeText(before && !/[\s(]$/.test(before) ? ' @' : '@', t.selectionStart, t.selectionEnd, 'end');
-    patchDraft(chat.id, { text: t.value });
-    listen();
   };
 
   // Likha hua browser khud sambhalta hai (Urdu keyboard aur autocorrect na tootein); hum sirf bahar se aayi tabdeeli lagate hain.
@@ -119,7 +109,7 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
       <form id="composer" className="composer" hidden={recording} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="box">
           <IconButton id="emoji-open" icon="smile" label="Emoji and stickers" title="Emoji and stickers" aria-expanded={emoji} onPointerEnter={() => { warmEmoji().catch(() => {}); }} onClick={() => set({ emoji: !get().emoji })} />
-          <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={`Write to ${title}`} aria-label="Message" disabled={blocked}
+          <textarea id="text" ref={box} rows={1} maxLength={8000} dir="auto" placeholder={reply ? 'Reply' : 'Message'} aria-label="Message" disabled={blocked}
             aria-autocomplete={group ? 'list' : undefined} aria-controls={choices.length ? 'mention-list' : undefined} aria-activedescendant={choices.length ? `mention-${Math.min(at, choices.length - 1)}` : undefined}
             onSelect={listen} onBlur={() => setWord(null)}
             onInput={(e) => {
@@ -145,7 +135,6 @@ export function Composer({ chat, blocked }: { chat: Chat; blocked: boolean }) {
           <IconButton id="attach" icon="clip" label="Attach a photo or file"
             onClick={(e) => set({ sheet: { menu: 'attach', at: e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : centre(e.currentTarget) } })} />
           {!hasText && !edit && <IconButton id="camera-open" icon="camera" label="Take a photo" title="Take a photo" disabled={blocked} onClick={() => { if (canWrite()) openCamera('chat'); }} />}
-          {group && <IconButton id="mention" icon="at" label="Mention someone" title="Mention someone" disabled={blocked} aria-expanded={choices.length > 0} onPointerDown={(e) => e.preventDefault()} onClick={startCall} />}
         </div>
         <button id="send" className="primary send" aria-label="Send" hidden={!hasText && !edit}><Icon name="send" /></button>
         <Button id="mic" className="primary send" aria-label="Record a voice note" title="Record a voice note" hidden={hasText || !!edit} onContextMenu={(e) => e.preventDefault()}
