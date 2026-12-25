@@ -190,6 +190,23 @@ function fillGaps(db) {
   // Version 15. Login ki fehrist: kab login hua aur kis device se. Purane logins mein khali rehta hai.
   add('sessions', 'created', 'INTEGER');
   add('sessions', 'device', 'TEXT');
+  // Version 16. Wall: har chat ki saanjhi deewar. Messages ki muddat in par nahi lagti: utarne tak lage rehte hain.
+  // file: polaroid ki photo. opens aur letter: band lifafa. Khat alag se lock hai, aur us waqt se pehle server kisi aur ko nahi deta.
+  // note_marks: har shakhs ka apna aik nishan (tick, jagah, reaction). Lock shuda: server ko nahi pata kis ne kya tick kiya.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      chat TEXT NOT NULL REFERENCES chats ON DELETE CASCADE,
+      owner TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, ts INTEGER NOT NULL, edited INTEGER NOT NULL DEFAULT 0,
+      file TEXT, opens INTEGER, letter TEXT,
+      UNIQUE (owner, cid));
+    CREATE INDEX IF NOT EXISTS notes_chat ON notes (chat, id);
+    CREATE TABLE IF NOT EXISTS note_marks (
+      note INTEGER NOT NULL REFERENCES notes ON DELETE CASCADE,
+      username TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+      cid TEXT NOT NULL, box TEXT NOT NULL, keys TEXT NOT NULL, PRIMARY KEY (note, username));
+  `);
 }
 
 export function openDb(path) {
@@ -200,7 +217,7 @@ export function openDb(path) {
   const { user_version: version } = db.prepare('PRAGMA user_version').get();
   db.exec('BEGIN');
   try {
-    if (version < 15) upgrade(db, version);
+    if (version < 16) upgrade(db, version);
     keepLog(db); // har dafa: triggers hamesha isi code wale hon
     db.exec('COMMIT');
   } catch (e) {
@@ -219,7 +236,7 @@ function upgrade(db, version) {
   if (version < 5) db.exec(V5);
   if (version < 6) db.exec(V6);
   fillGaps(db);
-  db.exec('DELETE FROM runs; PRAGMA user_version = 15'); // database ki shakal badli: sab ko ek dafa poori list
+  db.exec('DELETE FROM runs; PRAGMA user_version = 16'); // database ki shakal badli: sab ko ek dafa poori list
 }
 
 /**

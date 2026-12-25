@@ -413,15 +413,19 @@ export async function keepOut(chat: Chat, username: string) {
 // ---------- app ka taala ----------
 export function setPin(pin: string) {
   appLock.set(crypt.pinHash(pin));
+  set({ lockOn: true });
   toast('App lock is on.');
 }
 export function checkPin(pin: string) {
   const lock = appLock.get();
   return !!lock && crypt.pinHash(pin, lock.salt).hash === lock.hash;
 }
+export function lockNow() {
+  if (appLock.get()) set({ pin: false, settings: null, locked: true }); // Settings khuli ho to woh bhi band
+}
 export function removePin() {
   appLock.clear();
-  set({ locked: false });
+  set({ locked: false, lockOn: false });
   toast('App lock is off.');
 }
 

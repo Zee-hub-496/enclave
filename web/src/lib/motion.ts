@@ -240,6 +240,11 @@ export function onDoubleTap(el: HTMLElement, action: () => void, signal: AbortSi
   }, { signal });
 }
 
+/** Dabba ya us ke andar ki koi list (jaise group ke log) neeche scroll ho chuki hai: neeche kheenchna phir scroll hai, band karna nahi. */
+function scrolled(from: Element, sheet: HTMLElement) {
+  for (let el: Element | null = from; el; el = el === sheet ? null : el.parentElement) if (el.scrollTop > 0) return true;
+  return false;
+}
 /** Neeche se khulne wala dabba (phone par): upar se neeche kheencho to band. Andar scroll ho raha ho to nahi. */
 export function onPullDown(sheet: HTMLElement, close: () => void, signal: AbortSignal) {
   let start: { x: number; y: number } | null = null;
@@ -255,7 +260,7 @@ export function onPullDown(sheet: HTMLElement, close: () => void, signal: AbortS
   sheet.addEventListener('touchstart', (e) => {
     const t = e.touches[0]!;
     const target = e.target as Element;
-    start = e.touches.length === 1 && onPhone() && sheet.scrollTop <= 0 && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all') ? { x: t.clientX, y: t.clientY } : null;
+    start = e.touches.length === 1 && onPhone() && !scrolled(target, sheet) && !target.closest('input, textarea, select, [role=slider], .stickers, .picker-all') ? { x: t.clientX, y: t.clientY } : null;
     way = undefined;
     by = 0;
   }, { passive: true, signal });
@@ -315,7 +320,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   side.addEventListener('touchstart', (e) => {
     reset();
     const target = e.target as Element;
-    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, dialog')) return;
+    if (e.touches.length !== 1 || target.closest('input, textarea, select, .ground, .filters, .bd-picks, dialog')) return;
     const t = e.touches[0]!;
     start = { x: t.clientX, y: t.clientY };
     scroller = target.closest<HTMLElement>('.chats, .stories');
@@ -323,6 +328,7 @@ export function onListGestures(side: HTMLElement, moves: ListMoves, signal: Abor
   }, { passive: true, signal });
   side.addEventListener('touchmove', (e) => {
     if (!start) return;
+    if (e.defaultPrevented) { reset(); return; } // Wall par note uthaya hua hai: yeh us ki harkat hai
     const t = e.touches[0]!;
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;

@@ -16,11 +16,10 @@ export function wayOf(dx: number, dy: number): Way | null | undefined {
 /** Kheenchne par cheez ungli se thora peeche chalti hai, aur hadd se aage nahi jati. */
 export const drag = (d: number, max: number) => Math.min(max, Math.max(0, d) * 0.55);
 
-/** Chats par baayein (left) khiskao to Stories, Stories par daayein (right) to Chats. Aage kuch nahi. */
-export function nextTab(tab: 'chats' | 'stories', way: 'left' | 'right'): 'chats' | 'stories' | null {
-  if (way === 'left') return tab === 'chats' ? 'stories' : null;
-  return tab === 'stories' ? 'chats' : null;
-}
+const TABS = ['chats', 'stories', 'wall'] as const;
+type Tab = (typeof TABS)[number];
+/** Baayein (left) khiskao to agla tab, daayein (right) to pichla: Chats, Stories, Wall. Kinaron ke aage kuch nahi. */
+export const nextTab = (tab: Tab, way: 'left' | 'right'): Tab | null => TABS[TABS.indexOf(tab) + (way === 'left' ? 1 : -1)] ?? null;
 
 /** Qatar ka kaam: daayein = parha/na parha, baayein = archive. */
 export const rowAction = (way: 'left' | 'right') => (way === 'right' ? 'unread' : 'archive');
