@@ -393,9 +393,16 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .wave-hello span { font-size: calc(26px * var(--text)); line-height: 1; transform-origin: 70% 80%; } .wave-hello:hover span { animation: hello .7s ease-in-out; }
 @keyframes hello { 20%, 60% { transform: rotate(16deg); } 40%, 80% { transform: rotate(-10deg); } }
 .unread-line { color: var(--say); } .unread-line::after { background: currentColor; }
-.skeleton { display: grid; gap: 16px; animation: rise .3s .18s backwards; }
-.skeleton i { border-radius: 9px; height: 18px; width: 46%; background: var(--field); animation: blink .8s infinite alternate; }
-.skeleton i:nth-child(even) { margin-left: 24%; width: 38%; } .skeleton i:nth-child(3) { width: 62%; }
+/* saaye: pehle lamha khaali, phir narmi se. Sirf opacity chalti hai */
+.ghosts { --ghost: color-mix(in oklab, var(--ink) 11%, transparent); animation: fade .3s .2s backwards; pointer-events: none; }
+.ghosts > :not(.sr) { animation: ghost 1.1s calc(var(--turn, 0s) + .2s) ease-in-out infinite alternate; } @keyframes ghost { from { opacity: 1; } to { opacity: .45; } }
+.bar-ghost { display: block; height: 11px; margin: 5px 0; border-radius: 6px; background: var(--ghost); }
+.ghosts svg { fill: var(--ghost); stroke: none; } .ghosts .nap { fill: none; stroke: color-mix(in oklab, var(--ink) 22%, transparent); stroke-width: 6; stroke-linecap: round; }
+.talk-ghost { display: flex; flex-direction: column; justify-content: flex-end; min-height: 100%; margin: 0 max(-20px, (100% - 860px) / 2); padding: 0 20px; }
+.talk-ghost > div { position: relative; max-width: 420px; margin-top: 5px; } .talk-ghost > .first { margin-top: 18px; } .talk-ghost .bubble { display: block; padding: 9px 14px; } .talk-ghost.group .theirs { margin-left: 44px; } .talk-ghost svg { position: absolute; left: -48px; top: 0; width: 40px; height: 38px; }
+.lines-ghost { padding: 2px 26px 14px; } .lines-ghost > div { padding: 9px 0; }
+#home-ghost .row-main { width: 100%; } #home-ghost .bar-ghost + .bar-ghost { height: 9px; } .ghosts .avatar > svg { fill: var(--ghost); }
+.older[data-busy] { animation: ghost .6s ease-in-out infinite alternate; }
 
 /* baat: koi dabba nahi, alfaz seedhe deewar par. Doosre ki safed, baayein se; apni batti ke rang mein, aik qadam andar. */
 .message { position: relative; width: fit-content; max-width: 86%; margin-top: 5px; touch-action: pan-y; }
