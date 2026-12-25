@@ -717,6 +717,8 @@ label.person, button.person { cursor: pointer; } label.person:hover, button.pers
 .lines:empty { display: none; }
 .lines h3 { margin: 0; padding: 8px 26px 4px; }
 .lines .person { padding: 7px 26px; }
+/* Reactions ki fehrist: har emoji ka khana */
+.reaction-tabs { flex-wrap: wrap; gap: 4px; padding: 4px 10px 6px; } .reaction-tabs button { font-size: calc(16px * var(--text)); }
 .line { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 52px; padding: 10px 26px 8px; border-radius: 0; font-size: calc(18px * var(--text)); text-align: left; line-height: 1.3; }
 .line > span { flex: 1; } .line small { color: var(--soft); font-size: calc(16px * var(--text)); }
 button.line:hover, summary.line:hover { background: var(--hover); }

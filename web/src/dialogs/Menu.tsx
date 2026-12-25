@@ -5,7 +5,7 @@ import { block, cancelReminder, clearChat, deleteChat, markUnread, REMIND, remin
 import { native } from '../lib/local';
 import { react, removeMessage } from '../state/outbox';
 import { openChat } from '../state/open';
-import { blockedBy, contacts, named, peer, personName } from '../state/select';
+import { blockedBy, contacts, named, peer, personName, reactionView } from '../state/select';
 import { get, set, useApp, useMe, type Spot } from '../state/store';
 import { Button, Face, Icon, type IconName } from '../ui/basics';
 import { Dialog } from '../ui/Dialog';
@@ -135,17 +135,23 @@ function WhoMenu({ chatId, cid, emoji }: { chatId: string; cid: string; emoji: s
   const people = useApp((s) => s.people);
   const item = useApp((s) => s.chats.get(chatId)?.items.get(cid));
   const locked = useApp((s) => { const c = s.chats.get(chatId); return !c || !!blockedBy(s, c); });
+  const [pick, setPick] = useState<string | null>(null); // null: sab
   const list = item?.reactions ?? [];
   const none = !list.length;
   useEffect(() => { if (none) close(); }, [none]); // aakhri bhi hat gaya
   if (!item || none) return null;
+  const { kinds, chosen, people: shown } = reactionView(list, me.username, pick);
   const own = list.find((r) => r.from === me.username)?.emoji;
   const usable = !!item.content && !item.content.deleted && !!item.id && !locked;
   const give = (e: string) => { close(); void react(item, e); };
   return (
     <>
       {usable && <div className="quick" role="group" aria-label="React">{QUICK.map((e) => <Button key={e} className={own === e ? 'own' : ''} aria-label={`React with ${e}`} aria-pressed={own === e} onClick={() => give(e)}>{e}</Button>)}</div>}
-      <ul className="who-list">{[...list].sort((a, b) => Number(b.emoji === emoji) - Number(a.emoji === emoji)).map((r) => {
+      {kinds.length > 1 && <div id="reaction-tabs" className="filters reaction-tabs" role="group" aria-label="Filter reactions">
+        <Button aria-pressed={!chosen} onClick={() => setPick(null)}>All {list.length}</Button>
+        {kinds.map((k) => <Button key={k.emoji} aria-pressed={chosen === k.emoji} aria-label={`${k.emoji}, ${k.count}`} onClick={() => setPick(k.emoji)}>{k.emoji} {k.count}</Button>)}
+      </div>}
+      <ul className="who-list">{shown.sort((a, b) => Number(b.emoji === emoji) - Number(a.emoji === emoji)).map((r) => {
         const mine = r.from === me.username;
         const row = <><Face username={r.from} /><strong className="cut" dir="auto">{mine ? 'You' : personName({ me, people }, r.from)}</strong>{mine && usable && <small>Remove</small>}<span className="who-emoji">{r.emoji}</span></>;
         return <li key={r.from}>{mine && usable ? <Button id="who-remove" onClick={() => give(r.emoji)}>{row}</Button> : <div>{row}</div>}</li>;
