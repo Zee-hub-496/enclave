@@ -28,8 +28,6 @@ sudo docker logs baithak
 
 The Docker container and volume are still called `baithak`, the app's first name, so that existing data stays attached.
 
-If your server already offers an APK, copy `public/enclave.apk` from the old folder into this one before updating. It is not part of this repository.
-
 If the new version does not start, the script goes back to the old one and its data. Settings such as `MESSAGE_DAYS` only have to be given once; later updates keep them.
 
 ## Automatic updates from GitHub
@@ -48,7 +46,7 @@ Enclave is unreachable for a few seconds during the switch. A version that faile
 
 - **Whoever can push to `main` decides what runs on your server.** Read a pull request before it is merged, and turn on two-factor login for GitHub. If others can merge too, add a ruleset for `main` on GitHub (Settings > Rules) that requires your approval. A push can change the app inside its container, but not the scripts that run as root on your computer. After a change to `update.sh`, `restore.sh` or `auto-update.sh`, run `auto-update.sh on` again.
 - The server uses the built files in `public/`. A change in `web/` only shows up after `npm run build` in `web/`, with the new `public/` in the same push.
-- The Android app is not updated this way. Its APK contains your server's address and is not on GitHub. Your current `public/enclave.apk` stays in place. After building a new one, copy it there and run `update.sh`.
+- The Android app (APK) is no longer made or linked. If `public/enclave.apk` is still in your server's folder, delete it and run `update.sh`.
 - A fork must change `REPO` at the top of `auto-update.sh`.
 
 ## Install on a VPS with a domain

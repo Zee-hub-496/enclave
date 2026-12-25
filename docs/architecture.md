@@ -8,7 +8,6 @@ How Enclave is built, and why. For what is and is not protected, see [Security a
 flowchart LR
     W["Web app and PWA<br/>React 19, TypeScript"] -->|"HTTPS: /api/*"| P
     W <-->|"WebSocket: /ws"| P
-    A["Android app<br/>Kotlin, notifications without Google"] --> P
     P["Reverse proxy<br/>Tailscale Funnel or Caddy"] --> S
     subgraph D["Docker container"]
         S["server.js<br/>HTTP, WebSocket, timers"] --> DB[("SQLite, WAL<br/>db.js")]
@@ -134,7 +133,7 @@ The WebSocket carries these events to the client: `hello`, `chats`, `members`, `
 | Built `public/` committed to git | The server needs no build step | Merge conflicts in built files. A stale build can ship |
 | The server sees metadata | It can enforce timers, admins, slow mode and story audiences | Less private than Signal |
 | Own HTTP router | Almost no dependencies | A long `server.js`. Every new route is hand-checked |
-| The web app's code comes from the server | Nothing to install | A taken-over server could change the code. The Android app does not have this problem |
+| The web app's code comes from the server | Nothing to install | A taken-over server could change the code. |
 
 ## Limits
 

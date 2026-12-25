@@ -8,7 +8,7 @@
 
 Messages, photos, voice notes and stories are locked on the sender's device.<br>Only the people they are meant for can open them. The server cannot.
 
-[![Version 6.0](https://img.shields.io/badge/Version-6.0-ffc83d)](https://github.com/sananmalik/enclave/releases) ![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
+[![Version 6.1](https://img.shields.io/badge/Version-6.1-ffc83d)](https://github.com/sananmalik/enclave/releases) ![Node.js 22.20+](https://img.shields.io/badge/Node.js-22.20%2B-1e2547?logo=nodedotjs&logoColor=white) ![React 19](https://img.shields.io/badge/React-19-1e2547?logo=react&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-strict-1e2547?logo=typescript&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-built%20in-1e2547?logo=sqlite&logoColor=white) ![End-to-end encrypted](https://img.shields.io/badge/Encryption-end--to--end-ffc83d)
 
 [Features](#features) · [Quick start](#quick-start) · [Put it online](#put-it-online) · [How it works](#how-it-works) · [Documentation](#documentation)
 
@@ -23,7 +23,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - **Yours.** It runs on a computer at home or a small VPS. Accounts and messages stay on your server.
 - **Private.** Everything you write or send in a chat is encrypted before it leaves your device.
 - **Small.** One Node.js process, one SQLite file, two server dependencies.
-- **On every device.** Any modern browser, installable on phones and computers, plus an Android app whose notifications do not pass through Google.
+- **On every device.** Any modern browser, installable on phones and computers from the browser.
 - **Offline too.** Recent chats open without internet, and what you write is sent when you are back.
 
 ## A look inside
@@ -219,7 +219,6 @@ sequenceDiagram
 | Database | SQLite in WAL mode, through Node's built-in driver |
 | Encryption | libsodium: X25519, XSalsa20-Poly1305, Argon2id |
 | Smaller videos | WebCodecs, with Mediabunny |
-| Android app | Kotlin, Android 8 or later |
 | Hosting | Docker, with Tailscale Funnel at home or Caddy on a VPS |
 | Tests | Node's test runner for the server, Vitest for the web app |
 
@@ -255,7 +254,6 @@ web/src/
   dialogs/       Settings, contacts, groups, photos, story viewer
   ui/            Characters, buttons, icons, dialogs
 public/          What web/ builds into. Not edited by hand
-android/         The Android app
 test/, web/test/ Tests
 ```
 
@@ -269,7 +267,7 @@ Comments and test names in the code are in Roman Urdu.
 |---|---|
 | [Architecture](docs/architecture.md) | The parts, encryption, data model, API, sync and design trade-offs |
 | [Running a server](docs/server.md) | Installing, updating, backups and settings |
-| [Phones and computers](docs/devices.md) | Installing the app, notifications, and building the Android app |
+| [Phones and computers](docs/devices.md) | Installing the app, and notifications |
 | [Security and privacy](docs/security.md) | What the server can and cannot see, and the known limits |
 
 ## Team
