@@ -4,6 +4,7 @@ import { readLook } from '../lib/look';
 import { readBirthday, readMood } from '../lib/mood';
 import * as crypt from '../lib/crypto';
 import { isSticker } from '../lib/stickers';
+import { isUsername } from '../lib/format';
 import type { GroupInfo, Star } from '../lib/local';
 import type { Chat, Content, FileInfo, Item, Kind, Me, Person, RawChat, RawMessage, RawStory, Reaction, Sealed, Story, Vote } from '../types';
 
@@ -18,6 +19,12 @@ export function sharedWith({ me, people }: Eyes, username: string): Uint8Array |
   if (username === me.username) return me.self;
   const p = people.get(username);
   return p && !p.keyChanged ? p.shared : null;
+}
+
+/** Bheja hua contact: sahi username ho to card, warna sirf likhai (jo purane app bhi dikhate hain). */
+function readContact(v: unknown) {
+  if (!isObject(v) || typeof v.username !== 'string' || !isUsername(v.username)) return null;
+  return { contact: { username: v.username, name: text(v.name).slice(0, 60) || v.username } };
 }
 
 export const MAX_OPTIONS = 10;
@@ -52,7 +59,8 @@ export function checked(c: unknown, from = ''): Content | null {
   return { kind, text: game ? GAME_NAMES[game.type] : kind === 'poll' ? text(c.text).slice(0, 300) : text(c.text), file, reply, forwarded: !!c.forwarded, ...(options && { options }), ...(game && { game }),
     ...(kind === 'poll' && c.multi === true && { multi: true }), ...(kind === 'poll' && number(c.closes) > 0 && { closes: number(c.closes) }),
     ...(kind === 'image' && c.once === true && { once: true }), ...(kind === 'sticker' && isSticker(c.sticker) && { sticker: c.sticker }), ...(c.silent === true && { silent: true }),
-    ...((kind === 'image' ? c.once !== true : kind === 'video' && !!file?.thumb) && text(c.album) && { album: text(c.album).slice(0, 40) }) };
+    ...((kind === 'image' ? c.once !== true : kind === 'video' && !!file?.thumb) && text(c.album) && { album: text(c.album).slice(0, 40) }),
+    ...(kind === 'text' && readContact(c.contact)) };
 }
 
 /** Mitaye hue message ki is device par rakhi nakal (sitara, yaad dihani) bhi mitao, chahe khabar baad mein aaye. */

@@ -18,6 +18,8 @@ export interface FileInfo {
   peaks?: number[];
 }
 export interface Quote { cid: string; from: string; text: string }
+/** Chat mein bheja hua contact. Naam bhejne wale ka likha hua hai; pehchan sirf username se. */
+export interface SharedContact { username: string; name: string }
 export interface Content {
   kind: Kind;
   text: string;
@@ -32,6 +34,7 @@ export interface Content {
   once?: boolean;     // sirf photo: har shakhs ek hi dafa khol sakta hai
   sticker?: StickerId;
   game?: Game;
+  contact?: SharedContact; // bheja hua contact: dabane par request
   album?: string;     // sirf photo aur tasveer wali video: ek sath bheji hui, ek grid mein dikhti hain
 }
 export interface Reaction { from: string; emoji: string }

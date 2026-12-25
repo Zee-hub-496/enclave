@@ -243,6 +243,10 @@ export function sendPoll(chat: string, question: string, options: string[], mult
 export function sendGame(chat: string, game: Game) {
   queue(chat, { kind: 'game', text: GAME_NAMES[game.type], game, reply: takeReply(chat) });
 }
+/** Contact bhejna. Likhai purane app ke liye: un mein card nahi, yeh likha nazar aata hai. */
+export function sendContact(chat: string, person: { username: string; name: string }) {
+  queue(chat, { kind: 'text', text: `Contact: ${person.name} (@${person.username})`, contact: { username: person.username, name: person.name }, reply: takeReply(chat) });
+}
 export function sendSticker(chat: string, sticker: StickerId) {
   queue(chat, { kind: 'sticker', text: '', sticker, reply: takeReply(chat) });
 }

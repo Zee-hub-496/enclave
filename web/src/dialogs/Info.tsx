@@ -8,11 +8,11 @@ import { api, errorText } from '../lib/net';
 import type { Chat, Device, Item, Person, Relation, Stub } from '../types';
 import { block, clearChat, deleteChat, keepOut, letIn, loadEdits, makeGroupLink, setGroupRules, setNickname, setVerified, setWallpaper, SLOW, stopGroupLink, WALLPAPERS, exportChat, runsGroup, setAdmin, setTimer, TIMERS, goToMessage, leaveGroup, openViewer, relate, removeContact, removePerson, toggleMute, unstar } from '../state/actions';
 import { openChat } from '../state/open';
-import { forward, sendTextTo } from '../state/outbox';
+import { forward, sendContact, sendTextTo } from '../state/outbox';
 import { ScheduledList } from './Schedule';
 import { QR } from '../ui/QR';
 import { readStar } from '../state/read';
-import { blockedBy, chatList, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
+import { blockedBy, chatList, contacts, directId, onlyAdmins, peer, personName, photoOf, photosOf, previewIn, relationOf, tintOf, titleOf } from '../state/select';
 import { ask, get, set, useApp, useMe, type InfoView } from '../state/store';
 import { resync } from '../state/sync';
 import { Avatar, Button, Face, Icon, IconButton, Line, PersonLine } from '../ui/basics';
@@ -47,6 +47,7 @@ function View({ info }: { info: InfoView }) {
     case 'person': return <GroupMember person={info.person} />;
     case 'report': return <Report person={info.person} />;
     case 'forward': return <Forward item={info.item} />;
+    case 'share-contact': return <ShareContact chatId={info.chat} />;
     case 'requests': return <Requests />;
     case 'blocked': return <Blocked />;
     case 'admin': return <Admin />;
@@ -460,6 +461,28 @@ function Forward({ item }: { item: Item }) {
   );
 }
 
+// ---------- contact bhejna ----------
+/** Apne contacts mein se kisi ko is chat mein bhejo. Jis ke sath yeh chat hai woh fehrist mein nahi. */
+function ShareContact({ chatId }: { chatId: string }) {
+  const [list] = useState(() => {
+    const s = get();
+    const chat = s.chats.get(chatId);
+    const them = chat ? peer(s, chat)?.username : undefined;
+    return contacts(s).filter((p) => p.username !== them).sort((a, b) => a.name.localeCompare(b.name));
+  });
+  return (
+    <Sheet title="Share a contact">
+      {!list.length && <p className="hint info-hint">You have no other contacts to share yet.</p>}
+      <div className="people">
+        {list.map((p) => (
+          <Button key={p.username} className="person" onClick={() => { close(); sendContact(chatId, { username: p.username, name: p.name }); }}>
+            <Face username={p.username} /><span className="row-main"><strong className="cut" dir="auto">{p.name}</strong><small>@{p.username}</small></span>
+          </Button>
+        ))}
+      </div>
+    </Sheet>
+  );
+}
 // ---------- message ki maloomat: kis ne parha, kis tak pohancha ----------
 function MessageInfo({ chatId, cid }: { chatId: string; cid: string }) {
   const me = useMe();

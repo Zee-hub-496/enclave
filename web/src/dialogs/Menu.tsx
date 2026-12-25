@@ -47,6 +47,7 @@ export function Menu({ picks }: { picks: Picks }) {
           <Act icon="camera" onClick={() => openCamera('chat')}>Camera</Act>
           {!native && matchMedia('(pointer: coarse)').matches && <Act icon="camera" onClick={() => phoneCamera('chat')}>Phone's camera app</Act>}
           <Act icon="file" onClick={() => picks.file()}>File</Act>
+          <Act icon="add" onClick={() => { const id = get().current; if (id) set({ info: { view: 'share-contact', chat: id } }); }}>Contact</Act>
           <Act icon="mute" onClick={() => { const id = get().current; if (id) toggleHush(id); }}>{hushOn ? 'Send with sound again' : 'Send without sound'}</Act>
           <Act icon="dice" onClick={() => set({ gameMaker: get().current })}>Game</Act>
           {groupOpen && <Act icon="poll" onClick={() => set({ poll: get().current })}>Poll</Act>}

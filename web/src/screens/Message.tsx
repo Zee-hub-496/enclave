@@ -4,10 +4,11 @@ import { fileBlob, hasFile, nextSpeed, photoUrl, seekVoice, squeeze, togglePlay,
 import { burst, centre, messageIn, move, onDoubleTap, onLongPress, onSwipe, SPRING, toast } from '../lib/motion';
 import { codeOf, errorText } from '../lib/net';
 import { stopTransfer, useTransfers } from '../lib/transfers';
-import type { FileInfo, Item, Reaction } from '../types';
-import { goToQuoted, openMenu, openMessageLink, openOnce, openViewer, replyTo, saveFile, togglePick } from '../state/actions';
+import type { FileInfo, Item, Reaction, SharedContact } from '../types';
+import { goToQuoted, openMenu, openMessageLink, openOnce, openViewer, relate, replyTo, saveFile, togglePick } from '../state/actions';
+import { openChat } from '../state/open';
 import { cancelSend, react, resend, vote } from '../state/outbox';
-import { blockedBy, directId, personName, type Status } from '../state/select';
+import { blockedBy, directId, personName, relationOf, type Status } from '../state/select';
 import { get, myself, set, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { autoOn } from '../lib/auto';
@@ -125,8 +126,9 @@ export const MessageRow = memo(function MessageRow({ item, first, last, status, 
           : c.kind === 'poll' ? <Poll item={item} />
           : c.game ? (c.game.type === 'ttt' ? <TttCard item={item} /> : <LudoTable item={item} inline />)
           : c.sticker ? <Sticker id={c.sticker} />
+          : c.contact ? <ContactCard contact={c.contact} />
           : c.text ? <span className={`body${big ? ' big' : ''}`} dir="auto"><Linked text={c.text} group={group} /></span> : null}
-        {c && c.kind !== 'poll' && !c.game && c.text && <LinkCard text={c.text} />}
+        {c && c.kind !== 'poll' && !c.game && !c.contact && c.text && <LinkCard text={c.text} />}
         {snug && !voice && <span className="meta room" aria-hidden="true">{meta(true)}</span>}
         <span className={`meta${snug ? ' snug' : ''}`}>{meta()}</span>
       </div>
@@ -261,6 +263,32 @@ export function Reactions({ item, before }: { item: Item; before?: Reaction[] })
             <Given emoji={emoji} count={who.length} />{came && <b className="came" aria-hidden="true">{shortName(nameOf(came))}</b>}</Button>
         );
       })}
+    </div>
+  );
+}
+
+/** Bheja hua contact. Naam bhejne wale ka likha hai; jaan pehchan ho to us ka apna naam. Dabane par chat, ya contact request. */
+function ContactCard({ contact }: { contact: SharedContact }) {
+  const me = useMe();
+  const known = useApp((s) => s.people.get(contact.username));
+  const relation = useApp((s) => relationOf(s, contact.username));
+  const [busy, setBusy] = useState(false);
+  const name = known?.name ?? contact.name;
+  const add = async () => {
+    setBusy(true);
+    if (await relate('request', contact.username)) toast(`Contact request sent to ${name}`);
+    setBusy(false);
+  };
+  return (
+    <div className="contact-card">
+      <Face username={contact.username} />
+      <span className="row-main"><strong className="cut" dir="auto">{name}</strong><small>@{contact.username}</small></span>
+      {contact.username === me.username ? <small className="contact-note">This is you</small>
+        : relation === 'friends' ? <Button className="quiet" onClick={() => void openChat(directId(me.username, contact.username))}>Message</Button>
+        : relation === 'sent' ? <small className="contact-note">Request sent</small>
+        : relation === 'received' ? <Button className="quiet" onClick={() => set({ info: { view: 'requests' } })}>Answer request</Button>
+        : relation === 'blocked' ? <small className="contact-note">Blocked</small>
+        : <Button className="quiet" disabled={busy} onClick={() => void add()}>Add contact</Button>}
     </div>
   );
 }

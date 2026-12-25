@@ -12,7 +12,7 @@ export type InfoView =
   | { view: 'chat'; chat: string }
   | { view: 'person'; person: Person }
   | { view: 'report'; person: Stub }
-  | { view: 'forward'; item: Item }
+  | { view: 'forward'; item: Item } | { view: 'share-contact'; chat: string }
   | { view: 'requests' } | { view: 'blocked' } | { view: 'admin' } | { view: 'starred' } | { view: 'contacts' } | { view: 'notifications' } | { view: 'devices' } | { view: 'edits'; chat: string; cid: string } | { view: 'message'; chat: string; cid: string };
 export interface Spot { x: number; y: number }
 
