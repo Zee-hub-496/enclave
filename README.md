@@ -58,7 +58,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
 - Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
 - Photos and videos sent together show as one album. On a phone, swipe between them, pinch to zoom and pull down to close
-- Voice notes: hold the button and let go to send, or tap to record, pause and listen first. Play them at 1x, 1.5x or 2x
+- Voice notes: one click or tap to record, then pause, listen or send. On a phone you can also hold the button and let go to send. Drag along the wave to move, and play at 1x, 1.5x or 2x
 - View-once photos, which the server deletes once everyone has opened them
 - Sixteen stickers, text hidden as a spoiler, silent messages and scheduled messages
 - Typing, online and last seen, with sent, delivered and seen ticks

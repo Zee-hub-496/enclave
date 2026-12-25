@@ -501,16 +501,18 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .parcel { position: relative; width: fit-content; max-width: 100%; }
 .halt { position: absolute; right: 6px; top: 6px; }
 .picture + .halt { background: rgb(8 9 13 / .78); color: #fff; border-radius: 14px; } .picture + .halt:hover { background: #08090d; }
-.voice { display: flex; align-items: center; gap: 12px; width: 330px; max-width: 100%; padding: 3px 0; font-size: calc(16px * var(--text)); font-weight: 400; letter-spacing: 0; }
-.voice .icon { width: 54px; height: 51px; padding-top: 5px; border-radius: 0; background: currentColor; -webkit-mask: var(--pent); mask: var(--pent); } .theirs .voice .icon { background: var(--ink); } .mine .voice .icon { background: var(--say); }
-.voice .icon:disabled { opacity: 1; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--room); }
-.voice .icon svg { width: 25px; height: 25px; color: var(--room); }
-.voice .icon:focus-visible { background: var(--lapis); }
-.wave { flex: 1; height: 44px; display: flex; align-items: center; gap: 2px; cursor: pointer; }
-.wave i { border-radius: 3px; flex: 1; min-height: 4px; background: currentColor; opacity: .42; }
-.wave i.on { opacity: 1; }
-.voice-time { min-width: 32px; font-variant-numeric: tabular-nums; }
-.speed { border-radius: 9px; padding: 3px 8px 1px; font-weight: 600; background: var(--field); }
+.voice { --ink-of: var(--say); display: flex; align-items: center; gap: 11px; max-width: 100%; padding: 1px 0; letter-spacing: 0; }
+.voice .icon { flex: none; width: 46px; height: 44px; padding-top: 4px; border-radius: 0; background: var(--ink-of) !important; -webkit-mask: var(--pent); mask: var(--pent); transition: transform .25s var(--hop); } .voice .icon:hover { transform: scale(1.07); } .voice .icon:active { transform: scale(.94); }
+.voice .icon:disabled { opacity: 1; transform: none; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--room); }
+.voice .icon svg { width: 22px; height: 22px; color: var(--room); animation: turn .18s var(--glide); }
+.voice .icon:focus-visible { background: var(--lapis) !important; }
+.voice-main { flex: 0 1 auto; min-width: min(136px * var(--text), 100% - 57px); } .bubble:has(> .meta > :is(.star, .silent-mark)) .voice-main { min-width: min(172px * var(--text), 100% - 57px); } /* neeche waqt, raftar aur nishan sab aik line mein */
+.wave { position: relative; display: block; height: 28px; color: var(--ink-of); cursor: pointer; touch-action: pan-y; } .wave svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 3; opacity: .32; }
+.heard { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--at) * 100%) 0 0); } .heard svg { opacity: 1; }
+.wave i { position: absolute; left: 0; top: 50%; width: 100%; height: 0; transform: translateX(calc(var(--at) * 100%)); pointer-events: none; } .wave i::before { content: ""; position: absolute; left: -5.5px; top: -5.5px; width: 11px; height: 11px; border-radius: 50%; background: var(--ink-of); box-shadow: 0 0 0 2.5px var(--card, var(--sheet)); } .mine .wave { --card: var(--mine); }
+.playing :is(.heard, .wave i) { transition: clip-path .27s linear, transform .27s linear; }
+.voice-info { display: flex; align-items: center; gap: 7px; height: 19px; margin-top: 1px; font-size: calc(13px * var(--text)); font-weight: 500; color: color-mix(in oklab, var(--ink) 32%, var(--soft)); } .voice-time { padding-top: 2px; font-variant-numeric: tabular-nums; }
+.speed { border-radius: 8px; padding: 2px 7px 0; font-size: calc(12px * var(--text)); font-weight: 700; line-height: 16px; background: color-mix(in oklab, var(--say) 14%, transparent); color: var(--say); }
 .file { display: flex; align-items: center; gap: 13px; width: 370px; max-width: 100%; margin: 3px 0; padding: 10px 13px; border-radius: 20px; background: var(--field); letter-spacing: 0; }
 .moving .file { padding-right: 52px; } .file + .halt { top: 50%; margin-top: -21px; color: inherit; }
 .file.full .ring > span { color: var(--say); animation: rise .3s var(--glide); }
@@ -538,7 +540,8 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 /* likhna: alfaz wahin, usi size mein, jahan woh deewar par lagenge */
 .to-mention { bottom: 148px; background: var(--lamp); color: var(--on-lamp); font-size: calc(22px * var(--text)); font-weight: 700; padding-top: 2px; }
 /* likhne ki patti: ghar ki neeche wali patti jaisi, kamre se zara uthi hui */
-.composer, .context { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); }
+/* --edge aik hi jagah: likhne ki patti, jawab, emoji ka dabba aur @ ki list hamesha aik seedh mein */
+.composer, .context, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); }
 .composer { flex: none; display: flex; align-items: flex-end; gap: 10px; margin: 0 var(--edge); padding: 8px 0 max(14px, env(safe-area-inset-bottom)); }
 .composer .box { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px; border-radius: 26px; background: var(--sheet); box-shadow: 0 6px 22px rgb(24 32 70 / .13); transition: box-shadow .16s; }
 .composer .box:has(textarea:focus) { box-shadow: 0 6px 22px rgb(24 32 70 / .13), inset 0 0 0 2px color-mix(in oklab, var(--say) 55%, transparent); }
@@ -547,13 +550,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .composer textarea:placeholder-shown { white-space: nowrap; overflow: hidden; -webkit-mask: linear-gradient(to left, transparent, #000 26px); mask: linear-gradient(to left, transparent, #000 26px); } /* lamba naam: harf beech se nahi kat-ta */
 .composer textarea::placeholder { color: var(--soft); font-weight: 500; }
 /* @: group ke saathi likhne ke khane ke upar aa khare hote hain */
-.callers { position: relative; z-index: 2; height: 0; width: 100%; max-width: calc(820px + 2 * clamp(20px, 7%, 96px)); margin: 0 auto; }
-.callers-row { position: absolute; bottom: 6px; left: clamp(12px, 7%, 96px); max-width: calc(100% - 2 * clamp(12px, 7%, 96px)); display: flex; gap: 2px; padding: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px rgb(24 32 70 / .16); transform-origin: 20% 100%; animation: speak .24s var(--hop); }
+.callers { position: relative; z-index: 2; height: 0; width: 100%; }
+.callers-row { position: absolute; bottom: 6px; left: var(--edge); max-width: calc(100% - 2 * var(--edge)); display: flex; gap: 2px; padding: 8px; overflow-x: auto; scrollbar-width: none; border-radius: 24px; background: var(--sheet); box-shadow: 0 10px 30px rgb(24 32 70 / .16); transform-origin: 20% 100%; animation: speak .24s var(--hop); }
 .callers-row button { flex: none; display: grid; justify-items: center; gap: 4px; width: 88px; padding: 11px 6px 5px; border-radius: 18px; font-size: calc(14.5px * var(--text)); font-weight: 600; } .callers-row .cut { max-width: 100%; }
 .callers-row .avatar { width: 58px; height: 55px; } .callers-row .avatar > svg { transition: transform .26s var(--hop); }
 .callers-row [aria-selected=true] { background: var(--hover); } .callers-row [aria-selected=true] .avatar > svg { transform: translateY(-5px) scale(1.06); }
 .mention { display: inline-block; max-width: 100%; padding: .1em .36em 0; border-radius: .42em; font-weight: 700; line-height: 1.16; text-align: start; background: color-mix(in oklab, var(--body) 34%, transparent); } button.mention:hover { background: color-mix(in oklab, var(--body) 55%, transparent); }
 .mention.me { background: var(--lamp); color: var(--on-lamp); }
+@media (min-width: 761px) { .composer .box { padding: 4px 7px; border-radius: 25px; } .composer .icon { height: 40px; } .composer textarea { padding-block: 8px 4px; font-size: calc(18.5px * var(--text)); } .composer .send { width: 56px; height: 53px; padding-top: 5px; } }
 .composer .icon[aria-expanded=true] { color: var(--say); background: var(--field); }
 .send { width: 62px; height: 59px; padding: 6px 0 0; display: grid; place-items: center; border-radius: 0; background: var(--lamp) !important; color: var(--on-lamp); -webkit-mask: var(--pent); mask: var(--pent); }
 .send { transition: transform .22s var(--hop); } .send:hover { transform: scale(1.08); } .send:active { transform: scale(.94); } .send:focus-visible { background: var(--lapis) !important; color: #fff; }
@@ -573,6 +577,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .hold-lock { position: absolute; right: 9px; bottom: calc(100% + 14px); display: grid; justify-items: center; gap: 2px; width: 40px; padding: 10px 0 7px; border-radius: 20px; background: var(--sheet); color: var(--soft); box-shadow: 0 6px 22px rgb(24 32 70 / .16); animation: rise .2s var(--glide); } .hold-lock svg { width: 20px; height: 20px; } .hold-lock .up { width: 16px; height: 16px; animation: blink .8s infinite alternate; }
 .rec-time { min-width: 48px; font-size: calc(24px * var(--text)); font-weight: 500; font-variant-numeric: tabular-nums; }
 .rec-wave { flex: 1; height: 42px; display: flex; align-items: center; justify-content: flex-end; gap: 3px; overflow: hidden; color: var(--say); }
+.recording:not(.holding) .rec-wave { background: radial-gradient(circle, color-mix(in oklab, currentColor 26%, transparent) 1.6px, transparent 2px) right center / 7px 7px repeat-x; } /* khaali rasta: abhi bola nahi gaya */
 .rec-wave i { border-radius: 2px; flex: none; width: 4px; min-height: 4px; background: currentColor; }
 .context { display: flex; align-items: center; gap: 8px; margin: 6px var(--edge) 0; padding: 8px 8px 6px 14px; border-radius: 20px; background: var(--sheet); animation: rise .18s var(--glide); }
 .context > div { flex: 1; min-width: 0; display: grid; padding: 1px 0 0 12px; border-left: 4px solid var(--say); font-size: calc(16px * var(--text)); line-height: 1.3; }
@@ -593,7 +598,7 @@ kbd { display: inline-block; min-width: 1.7em; padding: 3px 6px 1px; font: inher
 .picker-all .hint { padding: 14px 6px; }
 .react-any { width: min(344px, calc(100vw - 40px)); } .react-any .picker { height: min(330px, 56dvh); padding: 0; }
 /* computer par button ke upar chhoti khirki: messages apni jagah se nahi hilte */
-.tray-at { --edge: max(clamp(20px, 7%, 96px), (100% - 820px) / 2); position: relative; z-index: 3; flex: none; height: 0; width: 100%; padding: 0 var(--edge); }
+.tray-at { position: relative; z-index: 3; flex: none; height: 0; width: 100%; padding: 0 var(--edge); }
 .tray { position: absolute; bottom: 8px; width: min(352px, 100% - 2 * var(--edge)); background: var(--sheet); border-radius: 24px; box-shadow: 0 12px 36px rgb(24 32 70 / .2); overflow: hidden; animation: rise .14s var(--glide); }
 .tray > .filters { position: absolute; z-index: 1; top: 10px; left: 10px; } .tray > .filters button { height: 34px; padding: 2px 10px 0; font-size: 15px; }
 .tray .picker-find { margin-left: 150px; }
@@ -805,8 +810,8 @@ button.line:hover, summary.line:hover { background: var(--hover); }
 /* chauri screen: maloomat kamre ke sath, usi ke rang mein */
 .app.beside { padding-right: 372px; }
 @media (min-width: 1500px) {
-  .open { --pic: 1.18; } .messages { margin-inline: max(-20px, (100% - 1040px) / 2); } .composer, .context { --edge: max(clamp(20px, 7%, 96px), (100% - 1000px) / 2); }
-  .bubble { padding: 9px 15px 6px; font-size: calc(18px * var(--text)); } .meta { font-size: calc(13.5px * var(--text)); } .album { width: min(450px, 100%); } .open .to-end { right: max(18px, (100% - 1000px) / 2 - 62px); }
+  .open { --pic: 1.18; } .messages { margin-inline: max(-20px, (100% - 940px) / 2); } .composer, .context, .tray-at, .callers { --edge: max(clamp(20px, 7%, 96px), (100% - 900px) / 2); }
+  .bubble { padding: 9px 15px 6px; font-size: calc(18px * var(--text)); } .meta { font-size: calc(13.5px * var(--text)); } .album { width: min(450px, 100%); } .open .to-end { right: max(18px, (100% - 900px) / 2 - 62px); }
 }
 .page.right.beside { background: var(--deep); position: fixed; z-index: 4; inset: 0 0 0 auto; width: 372px; box-shadow: none; }
 .beside .info-head { background: none; padding-top: 10px; } .beside .shots button { background: var(--field); }
@@ -851,7 +856,7 @@ button.line:hover, summary.line:hover { background: var(--hover); }
   .message { max-width: 90%; } .mine { max-width: 85%; } .message.grouped { max-width: calc(100% - 44px); }
   .poll { padding: 16px 12px 12px; } .poll-q { font-size: calc(23px * var(--text)); } .poll-option { gap: 9px; padding-inline: 10px 11px; font-size: calc(17px * var(--text)); } .poll-share { min-width: 0; }
 
-  .composer, .context { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(19px * var(--text)); padding-inline: 3px; } .send { width: 58px; height: 55px; }
+  .composer, .context, .callers { --edge: 10px; } .composer { gap: 8px; padding-top: 6px; } .composer .box { padding: 5px 5px; gap: 0; } .composer.recording .box { gap: 9px; padding-right: 8px; } .composer .icon { width: 38px; } .composer textarea { font-size: calc(19px * var(--text)); padding-inline: 3px; } .send { width: 58px; height: 55px; }
   .hero { inset: -10px -30px; grid-template-columns: repeat(auto-fill, 84px); grid-auto-rows: 80px; gap: 16px 18px; }
   .door { width: calc(100% - 44px); padding: 0 24px max(30px, env(safe-area-inset-bottom)); box-shadow: 0 0 0 10px var(--lapis); }
   .door { margin-top: 156px; min-height: calc(100% - 156px); }
