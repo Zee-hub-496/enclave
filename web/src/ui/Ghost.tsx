@@ -32,7 +32,7 @@ export function HomeGhost() {
   return (
     <div className="app"><aside className="side">
       <header className="side-head"><h1 className="brand"><Wordmark /></h1><span className="my-door ghosts"><span className="avatar small"><Face /></span></span></header>
-      <div className="rooms" aria-hidden="true"><button type="button" disabled aria-pressed>Chats</button><button type="button" disabled>Stories</button><span className="rooms-end"><IconButton icon="list" label="" disabled style={{ visibility: 'hidden' }} /></span></div>
+      <div className="rooms" aria-hidden="true"><button type="button" disabled aria-pressed>Chats</button><button type="button" disabled>Stories</button><button type="button" disabled>Wall</button><span className="rooms-end"><IconButton icon="list" label="" disabled style={{ visibility: 'hidden' }} /></span></div>
       <Ghosts id="home-ghost" className={`chats still${compact ? ' compact' : ''}`}>
         {NAMES.map((wide, i) => <div key={i} className="row-chat" style={turn(i)}><span className="avatar"><Face /></span><span className="row-main"><Bar wide={wide} /><Bar wide="84%" /></span></div>)}
       </Ghosts>

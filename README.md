@@ -53,7 +53,7 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 ### Messages
 
 - Direct chats and groups with replies, reactions, forwarding and editing. Earlier versions of an edited message are kept
-- React with any of 1,849 emoji, and find them by name
+- React with any of 1,849 emoji, and find them by name. Tap a reaction to see who gave it
 - Photos, videos and files up to 25 MB, with progress, time left and cancel
 - Photos and videos are made smaller on your device before they are encrypted, so a large video from a phone can still be sent. Choose the quality: data saver, standard, high or original. The size is shown before sending, and the location is removed
 - Take a photo from the message bar: switch camera, zoom, turn on the light where the phone allows it, and add more photos before sending
@@ -69,7 +69,15 @@ Everyone in Enclave is a character. It is awake while that person is online, asl
 - One lit segment on a person's window for each story you have not seen
 - A new question every day to help you start, and one button that plays every new story
 - Contacts without a story sit in their own windows, asleep when they are offline; tap one to open the chat
-- Choose who can see them, see who watched, and reply or react in the chat
+- Choose who can see them, see who watched and what they reacted with, and reply or react in the chat
+
+### Wall
+
+- A shared wall for every chat and group, for the things that should not scroll away: notes, photos, lists and countdowns
+- Seal a letter in an envelope and choose when it opens. Until then the server gives it to no one but its writer
+- Anyone can tick a list or add to it, and each tick shows the face of whoever did it
+- Hold a note and move it; everyone sees the new order at once
+- React to a note, change your own, or take it down
 
 ### Groups
 

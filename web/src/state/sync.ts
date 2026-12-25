@@ -18,6 +18,7 @@ import { dropRecording } from './recorder';
 import { forgetProfiles, keptProfile, lockFor, onGone, readGroup, readMessage, type Eyes } from './read';
 import { callsMe, contacts, directId, firstSaved, personName, previewIn, sorted, titleOf } from './select';
 import { gameNews } from './games';
+import { loadWalls, noteCame, noteGone } from './board';
 import { loadStories } from './stories';
 import { dropIds, dropItem, forgetEveryone, get, myself, newChat, patchChat, set } from './store';
 
@@ -62,6 +63,7 @@ async function refresh(early?: Promise<FreshList>) {
   if (!get().me) return;
   if (data.renew) fetch('/api/me?brief=1').catch(() => {}); // login ki muddat sirf aam request barha sakti hai
   void loadStories();
+  void loadWalls();
   keepList(data, changed);
   for (const id of changed) outdated.set(id, (outdated.get(id) ?? 0) + 1);
   // Khuli chat resync() foran dobara mangwata hai; baqi tab jab koi unhein khole.
@@ -510,6 +512,8 @@ function onEvent(e: ServerEvent) {
   const s = get();
   if (!s.me) return;
   if (e.type === 'stories') return void loadStories();
+  if (e.type === 'note') return noteCame(e.note);
+  if (e.type === 'note-gone') return noteGone(e.chat, e.id);
   if (loading) { held.push(e); return; }
   if (e.type === 'members' || e.type === 'chats') return resyncSoon();
   if (e.type === 'presence') {

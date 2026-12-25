@@ -10,6 +10,8 @@ import { resync, signedOut } from '../state/sync';
 import { NotifyStrip } from '../dialogs/Notifications';
 import { chatList, contacts, folderList, groupTints, isRemoved, named, peer, personName, photoOf, previewIn, readTints, statusOf, tellers, tintOf, titleOf, typingText, unreadCalls, type Filter } from '../state/select';
 import { get, set, useApp, useMe } from '../state/store';
+import { freshWall } from '../lib/board';
+import { Board } from './Board';
 import { Stories } from './Stories';
 import { Avatar, Button, Face, Icon, IconButton, Tick, Wordmark, type IconName } from '../ui/basics';
 import { MoodSign } from '../ui/Mood';
@@ -30,19 +32,20 @@ function Tally() {
   const parts = [online && `${online} online`, unread && `${unread} unread`].filter(Boolean);
   return <p id="tally" className="tally">{parts.join(', ')}</p>;
 }
-/** Do alag deewarein: chats aur stories. */
+/** Teen alag deewarein: chats, stories aur wall. */
 function Rooms() {
   const tab = useApp((s) => s.tab);
   const unread = useApp((s) => [...s.chats.values()].filter((c) => c.unread > 0 && !s.archived[c.id]).length);
   const compact = useApp((s) => s.compact);
   const fresh = useApp((s) => (s.me ? tellers(s.stories, s.me.username).filter((t) => t.fresh).length : 0));
+  const stuck = useApp((s) => Object.keys(s.wallNews).filter((id) => freshWall(s, id) && s.chats.has(id)).length);
   const winter = useApp((s) => !s.current && isWinter(s.today));
   const snow = useApp((s) => s.snow);
   const room = (id: typeof tab, label: string, count: number, what: string) => (
     <Button id={`tab-${id}`} aria-pressed={tab === id} onClick={() => set({ tab: id })}>{label}
       {tab !== id && count > 0 && <b className="badge" aria-label={`${count} ${what}`}>{count}</b>}</Button>
   );
-  return <div className="rooms" role="group" aria-label="Chats or stories">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}
+  return <div className="rooms" role="group" aria-label="Chats, stories or wall">{room('chats', 'Chats', unread, 'unread')}{room('stories', 'Stories', fresh, 'with new stories')}{room('wall', 'Wall', stuck, 'with something new')}
     <span className="rooms-end">{winter && <IconButton id="snow-toggle" icon="snow" label="Snow" aria-pressed={snow} title={snow ? 'Stop the snow' : 'Let it snow'} onClick={() => setSnow(!snow)} />}
     {tab === 'chats' && <IconButton id="list-toggle" icon={compact ? 'grid' : 'list'} label={compact ? 'Show large chats' : 'Show compact list'} title={compact ? 'Large chats' : 'Compact list'} onClick={() => setCompact(!compact)} />}</span></div>;
 }
@@ -71,6 +74,8 @@ export function Sidebar() {
   const many = useApp((s) => s.chats.size >= 4);
   const stored = useApp((s) => Object.keys(s.archived).some((id) => s.chats.has(id)));
   const stories = useApp((s) => s.tab === 'stories') && !search.trim(); // talash hamesha chats mein hoti hai
+  const board = useApp((s) => s.tab === 'wall') && !search.trim();
+  const away = stories || board; // chats ki list samne nahi
   const sieve = many || stored || filter !== 'all'; // chand chats hon to chhantne ki zaroorat nahi
   const hasFolders = Object.keys(folders).length > 0;
   const [busy, setBusy] = useState(false);
@@ -95,14 +100,14 @@ export function Sidebar() {
   return (
     <aside className={`side${winter.shown || night ? ' scenic' : ''}`}>
       {night && <Night />}
-      {winter.shown && <Winter people={!stories && !search.trim()} on={winter.on} />}
+      {winter.shown && <Winter people={!away && !search.trim()} on={winter.on} />}
       <header className="side-head">
         <h1 className="brand"><Button id="refresh" className={`brand-button${busy ? ' busy' : ''}`} title="Refresh" aria-label="Enclave, refresh" onClick={() => void refresh()}><Wordmark /></Button></h1>
         <Tally />
         <MyDoor />
       </header>
       <Rooms />
-      {!stories && (sieve || hasFolders) && (
+      {!away && (sieve || hasFolders) && (
         <div className="sieve">
           {sieve && <div id="filters" className="filters" role="group" aria-label="Filter chats">
             {FILTERS.filter(([id]) => id !== 'archived' || stored || filter === 'archived').map(([id, label]) => <Button key={id} data-filter={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>)}
@@ -117,8 +122,8 @@ export function Sidebar() {
         </div>
       )}
       <p id="offline" className="offline" role="status" hidden={!offline}><i />Connection lost. Reconnecting…</p>
-      {!offline && !stories && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
-      {stories ? <Stories /> : <ChatList search={search} filter={filter} />}
+      {!offline && !away && <NotifyStrip open={() => set({ info: { view: 'notifications' } })} />}
+      {board ? <Board /> : stories ? <Stories /> : <ChatList search={search} filter={filter} />}
       {search.trim().length >= 2 && <Hits search={search} />}
       <Ground search={search} setSearch={setSearch} />
     </aside>
