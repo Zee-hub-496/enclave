@@ -9,7 +9,7 @@ import { blockedBy, directId, personName, type Status } from '../state/select';
 import { get, myself, useApp, useMe } from '../state/store';
 import { fresh, rows } from '../state/sync';
 import { Avatar, Button, Icon, Tick } from '../ui/basics';
-import { Linked, Picture, Reactions, spot, swipeSign, Video } from './Message';
+import { Linked, Picture, Reactions, spot, swipeSign, useTint, Video } from './Message';
 
 const SHOWN = 4;
 interface Props { items: Item[]; first: boolean; last: boolean; status: Status | null; group: boolean }
@@ -17,12 +17,14 @@ export const AlbumRow = memo(function AlbumRow({ items, first, last, status, gro
   const me = useMe();
   const li = useRef<HTMLLIElement>(null);
   const lead = items[0]!;
+  const tint = useTint(lead.from);
   const mine = lead.from === me.username;
   const named = group && !mine && first;
   const sender = useApp((s) => (named ? personName(s, lead.from) : ''));
   const photo = useApp((s) => (named ? s.people.get(lead.from)?.photo : null));
   const picking = useApp((s) => s.picked?.chat === lead.chat);
   const reply = items.find((i) => i.content?.reply)?.content?.reply;
+  const quoteTint = useTint(reply?.from);
   const quoted = useApp((s) => (reply ? personName(s, reply.from) : ''));
   const texts = items.filter((i) => i.content?.text);
   const failed = items.filter((i) => i.failed);
@@ -61,11 +63,11 @@ export const AlbumRow = memo(function AlbumRow({ items, first, last, status, gro
   }, [items, shown.length]);
 
   return (
-    <li ref={li} className={`message album-row ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${picking ? ' picking' : ''}`}>
+    <li ref={li} className={`message album-row ${mine ? 'mine' : 'theirs'}${first ? ' first' : ''}${last ? ' last' : ''}${group && !mine ? ' grouped' : ''}${tint}${picking ? ' picking' : ''}`}>
       {named && <Avatar photo={photo} seed={directId(me.username, lead.from)} face={lead.from} className="face" />}
       <div className="bubble">
         {named && <div className="sender">{sender}</div>}
-        {reply && <Button className="quote" onClick={() => jumpTo(reply.cid)}><strong>{quoted}</strong><span dir="auto">{reply.text}</span></Button>}
+        {reply && <Button className={`quote${quoteTint}`} onClick={() => jumpTo(reply.cid)}><strong>{quoted}</strong><span dir="auto">{reply.text}</span></Button>}
         <div className={`album n${Math.min(shown.length, 5)}`} role="group" aria-label={`${items.length} photos and videos`}>
           {shown.map((item, i) => <Tile key={item.cid} item={item} status={status} alone={items.length === 1} more={i === shown.length - 1 ? more : 0} picking={picking} />)}
         </div>
