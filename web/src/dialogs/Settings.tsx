@@ -261,7 +261,7 @@ function Privacy() {
             {LOCK_AFTERS.map((ms) => <option key={ms} value={ms}>{AFTER_LABELS[ms]}</option>)}
           </select>
         </label>
-        <p className="hint privacy-note">You can also lock from the lock button at the top of your chats.</p>
+        <p className="hint privacy-note">You can also lock from the lock button next to the snow at the top of your chats.</p>
       </>}
     </div>
     <div className="lines">
